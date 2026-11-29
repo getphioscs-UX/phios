@@ -1,6 +1,6 @@
 // Trust anchor for the existing Institution public registry. Not a second registry or an admission API.
 export const INSTITUTION_PUBLIC_REGISTRY_PATH='/data/institution/public-network.json';
-export const INSTITUTION_PUBLIC_REGISTRY_SHA256='138f2a4925bdb503e3f10acc489b2a9b99ac81429afad6faf153b0aa211ae0d4';
+export const INSTITUTION_PUBLIC_REGISTRY_SHA256='548ad3ee59bf821c3d8880d5c5f8c90f2606784ba902110c7121ad864433c712';
 export const INSTITUTION_ARTICLE_MANIFEST_SHA256='02b3f206728979a91da516ee2a932d7952c8113539e4a1fbffb56424511f7983';
 export const institutionDigest=async value=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))].map(x=>x.toString(16).padStart(2,'0')).join('');
 const privatePath=/__institution_review|private-inputs|private-receptions|(?:^|[\s"'])[A-Z]:[\\/]|file:\/\/|\/content\/world\/world-country-public-evidence-r[12]-/i;
