@@ -1,3 +1,4 @@
+import {institutionArticleRow,admittedInstitutionArticleManifest,admittedInstitutionPublishedArticle} from '../../assets/js/knowledge/institution-admission.js';
 import {ASK_CONTEXT_SOURCE_REGISTRY,contextDefinition} from './context-source-registry.js';
 const freeze=v=>{if(v&&typeof v==='object'&&!Object.isFrozen(v)){Object.freeze(v);for(const x of Object.values(v))freeze(x)}return v};
 const clean=v=>String(v??'').trim();
@@ -88,7 +89,7 @@ export async function resolveSelectedArticle(env,slug,locale='en') {
   const manifests=await Promise.all(paths.map(read));
   const admitted=[];
   for(let i=0;i<manifests.length;i++){
-   const m=manifests[i],state=String(m?.status||'')+' '+String(m?.humanDecision||'');
+   const m=manifests[i];if(i===0&&!await admittedInstitutionArticleManifest(m))continue;const state=String(m?.status||'')+' '+String(m?.humanDecision||'');
    if(/WITHDRAWN|REVOKED|REJECTED/i.test(state))continue;
    if(/PENDING|CANDIDATE/i.test(state)){
     const receipt=await read(paths[i].replace(/visual-article-release\.json$/,'human-acceptance-successor-v1.json'));
@@ -104,11 +105,13 @@ export async function resolveSelectedArticle(env,slug,locale='en') {
   if(!row?.path?.startsWith('/content/knowledge/public/'))return null;
   const article=await read(row.path);
   if(article?.publicationStatus!=='published'||article?.reviewStatus!=='approved'||article?.locale!==locale||article?.slug!==row.slug)return null;
+  const institution=institutionArticleRow(row)||institutionArticleRow(article);
+  if(institution&&!await admittedInstitutionPublishedArticle(manifests.find(m=>m?.records?.includes(row)),row,article,locale))return null;
   const paragraphs=(article.sections||[]).flatMap((s,sectionIndex)=>{const anchor=/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s.anchor)?s.anchor:`article-section-${sectionIndex+1}`;const blocks=Array.isArray(s.blocks)&&s.blocks.length?s.blocks.map(b=>b.text||b.statement||''):Array.isArray(s.paragraphs)?s.paragraphs:[];return blocks.filter(text=>typeof text==='string'&&text.trim()).map(text=>({text,anchor}));});
   if(!paragraphs.length)return null;
   const href=article.publicHref||row.href;
   if(!href?.startsWith('/articles/')||href.startsWith('//'))return null;
-  const bookCode=article.publicationContext?.bookCode || (article.nodeCode?.match(/^KN-B([1-8])/i)?.[1]?'BOOK-'+article.nodeCode.match(/^KN-B([1-8])/i)[1]:null);
-  return {slug:article.slug,title:article.title,href,locale,sourceVersion:article.version||null,nodeCode:article.nodeCode,bookCode,articleContext:article.askContext||null,sourceReading:article.sourceReading||null,atlasLinks:article.connections?.relatedAtlasEntries||[],sources:paragraphs.map((p,i)=>({sourceId:'ARTICLE:'+slug+':'+i,fragmentCode:slug+'-'+i,sourceVersion:article.version||null,sourceType:'PUBLISHED_CANONICAL_ARTICLE',authorityClass:'PUBLISHED_ARTICLE_AUTHORITY',nodeCode:article.nodeCode,bookCode,title:article.title,href:href+'#'+p.anchor,locale,text:p.text,scopeMatch:true,selected:true,articleSlug:slug}))};
+  const bookCode=institution?null:article.publicationContext?.bookCode || (article.nodeCode?.match(/^KN-B([1-8])/i)?.[1]?'BOOK-'+article.nodeCode.match(/^KN-B([1-8])/i)[1]:null);
+  return {publicationScope:article.publicationScope||null,slug:article.slug,title:article.title,href,locale,sourceVersion:article.version||null,nodeCode:article.nodeCode,bookCode,articleContext:article.askContext||null,sourceReading:article.sourceReading||null,atlasLinks:article.connections?.relatedAtlasEntries||[],sources:paragraphs.map((p,i)=>({sourceId:'ARTICLE:'+slug+':'+i,fragmentCode:slug+'-'+i,sourceVersion:article.version||null,sourceType:'PUBLISHED_CANONICAL_ARTICLE',publicationScope:article.publicationScope||null,authorityClass:'PUBLISHED_ARTICLE_AUTHORITY',nodeCode:article.nodeCode,bookCode,title:article.title,href:href+'#'+p.anchor,locale,text:p.text,scopeMatch:true,selected:true,articleSlug:slug}))};
  }catch{return null;}
 }
