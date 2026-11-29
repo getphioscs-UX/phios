@@ -1,3 +1,4 @@
+import {institutionArticleRow,admittedInstitutionArticleManifest,admittedInstitutionPublishedArticle} from './institution-admission.js';
 import { normalizeLocale } from '../i18n.js';
 import {
   createPublicArticleProjection
@@ -294,20 +295,22 @@ async function loadLocale(locale) {
       );
     }));
 
+    const institutionManifestAccepted=await admittedInstitutionArticleManifest(visualReleaseManifest);
+    const institutionMetadata=(visualReleaseManifest.records||[]).filter(row=>institutionArticleRow(row)&&institutionManifestAccepted&&row.locale===normalizedLocale&&row.status==='published').map(row=>({...row,publicHref:row.href,contentStatus:'content_reviewed',reviewStatus:'approved',publicationStatus:'published'}));
     const visualArticles = await Promise.all(
       [
-        ...(visualReleaseManifest.records || []),
+        ...(institutionManifestAccepted ? visualReleaseManifest.records || [] : []),
         ...(ablBilingualReleaseManifest.records || []),
         ...(book4PublicationSuccessorManifest.records || [])
       ]
         .filter(record => (
-          record.locale === normalizedLocale &&
+          !institutionArticleRow(record) && record.locale === normalizedLocale &&
           record.status === 'published'
         ))
         .map(record => fetchJson(record.path))
     );
     const publishedByNode = new Map(
-      [...loaded.filter(Boolean), ...visualArticles]
+      [...loaded.filter(Boolean), ...visualArticles, ...institutionMetadata]
         .map(article => [article.nodeCode, article])
     );
 
@@ -331,10 +334,13 @@ export function loadPublishedArticles(locale) {
 
 export async function loadPublishedArticleBySlug(slug, locale) {
   // Successor manifests carry route metadata. Fetch only the selected body.
-  const manifests = await Promise.all([...(['book4-article-018','book4-article-041'].includes(slug) ? [fetchJson(BOOK4_PUBLICATION_SUCCESSOR_MANIFEST).catch(() => ({records:[]}))] : []), loadBook5PublicationMetadata().catch(() => ({records:[]})), loadBook6PublicationMetadata().catch(() => ({records:[]}))]);
+  const manifests = await Promise.all([fetchJson(VISUAL_RELEASE_MANIFEST),...(['book4-article-018','book4-article-041'].includes(slug) ? [fetchJson(BOOK4_PUBLICATION_SUCCESSOR_MANIFEST).catch(() => ({records:[]}))] : []), loadBook5PublicationMetadata().catch(() => ({records:[]})), loadBook6PublicationMetadata().catch(() => ({records:[]}))]);
   const row = manifests.flatMap(manifest => manifest.records || []).find(record => record.slug === slug && record.locale === normalizeLocale(locale) && record.status === 'published');
   if (row) {
-    const article = canonicalizeSuccessorArticleContext(await fetchJson(row.path));
+    if(manifests[0].records?.includes(row)&&!await admittedInstitutionArticleManifest(manifests[0]))return null;
+    const raw=await fetchJson(row.path);
+    if(institutionArticleRow(row)||institutionArticleRow(raw)){const manifest=manifests.find(m=>m.records?.includes(row));return await admittedInstitutionPublishedArticle(manifest,row,raw,normalizeLocale(locale))?raw:null;}
+    const article = canonicalizeSuccessorArticleContext(raw);
     return isApprovedPublication(article) && article.slug === row.slug && article.locale === row.locale ? article : null;
   }
   const articles = await loadLocale(locale);

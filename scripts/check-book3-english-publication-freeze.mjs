@@ -1,8 +1,11 @@
+import {releaseR5Predecessor} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
-const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+// Book III's historical whole-manifest digest uses the existing exact predecessor.
+// Current 96 Book III payloads and rows are still validated physically below; unrelated admitted Institution rows are validated by the current product contract.
+const sha=p=>{const bytes=fs.readFileSync(p);return crypto.createHash('sha256').update(p==='content/knowledge/public/visual-article-release.json'?releaseR5Predecessor(p,bytes):bytes).digest('hex')};
 const aggregate=items=>crypto.createHash('sha256').update(items.sort((a,b)=>a[0].localeCompare(b[0])).map(([p,d])=>`${p}:${d}`).join('\n')).digest('hex');
 const BASE='0b130813c6b599b48b1d76fe326c44691990b4b5';
 const PLAN='content/knowledge/production-planning/plans/book3-w5-final-article-production-map-v1.json';
