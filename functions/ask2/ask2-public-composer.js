@@ -1,3 +1,7 @@
+import {isServerDecisionBundle} from '../reality-orchestration/reality-orchestrator.js';
+import {isServerCurrentEvidence} from '../current-web-authority/current-web-authority-runtime.js';
+const serverAnswers=new WeakSet();
+export const isServerAsk2Answer=answer=>serverAnswers.has(answer);
 function text(value) { return typeof value === 'string' ? value.trim() : ''; }
 function list(value) { return Array.isArray(value) ? value.map(text).filter(Boolean) : []; }
 
@@ -64,13 +68,26 @@ export function buildAsk2ClientProjection({ plan, composition = null, execution 
       : (zh ? '这个问题以现实证据为主，不需要 symbolic lens。' : 'This question is primarily about reality evidence and does not require a symbolic lens.');
   }
 
+  let sourceGrounding=[],claimCoverage=[];
+  if(plan?.serverFactsRequest===true){
+    const reading=composition?.decisionReading,provenance=composition?.sourceProvenance||[];
+    if(reading&&isServerDecisionBundle(plan.decisionBundle)){
+      directAnswer=(plan.decisionBundle.lanes.syntheticOnly?(zh?'合成企业案例，不是真实客户记录。':'Synthetic enterprise case, not real customer records.')+'\n\n':'')+reading.directAnswer;answerState='PARTIALLY_ANSWERED';unknown=[...reading.unknown,...(composition.sourceRejections||[]).map(x=>zh?'部分背景来源不可用，未改变已核内部算式。':'Some background source is unavailable; verified internal calculations are unchanged.')];observe=provenance.filter(x=>x.owner!=='FINANCIAL').map(x=>x.contextStatement).filter(Boolean);sourceGrounding=provenance.map(x=>({sourceId:x.sourceId,title:x.owner,sourceVersion:x.sourceVersion,href:x.sourceUrl,excerpt:x.contextStatement|| (zh?'本期合成企业记录及可重放算式。':'This period synthetic enterprise records and reproducible formulas.'),sourceClass:x.sourceClass}));claimCoverage=reading.assertions;
+      directAnswer+='\n\n'+(zh?'背景与参考（不证明企业现金变化原因）：':'Background and references (not proof of company cash-flow causation):')+'\n'+observe.join('\n');
+    }else{
+      const evidence=(plan.currentReality?.external||[]).filter(isServerCurrentEvidence),topics=plan.requestedTopics||[];const label=topic=>({FX:(plan.requestedFactContext?.currencyPair?[plan.requestedFactContext.currencyPair.base,plan.requestedFactContext.currencyPair.quote].join('/')+' ':'')+(zh?'参考汇率':'reference exchange rate'),INTEREST_RATE:zh?'公开利率':'Public interest rate',COMPANY_RESULTS:zh?'公司财务业绩':'Company financial results',ANNOUNCEMENT:zh?'发行人公告':'Issuer announcement',POLICY:zh?'公共政策':'Public policy',LIVE_PRICE:zh?'今日股价':'Today share price'})[topic]||topic;
+      claimCoverage=(topics.length?topics:['CURRENT_FACT']).map(topic=>{const e=evidence.find(x=>x.topic===topic);if(!e)return{topic,status:'UNKNOWN',reason:plan.sourceLimitations?.[0]||'NO_SUPPORTED_CURRENT_SOURCE',text:label(topic)+': Unknown — '+(zh?'没有独立、及时获准且支持本问题的来源。':'no independently admitted timely source supports this question.')+' '+(plan.sourceLimitations?.length?(zh?'来源未通过时效、范围或逐条支持核对。':'The source failed freshness, scope or claim-support checks.'):'')};return{topic,status:'SUPPORTED',sourceId:e.sourceId,sourceVersion:e.sourceVersion,observedAt:e.observedAt,publishedAt:e.publishedAt,checkedAt:e.checkedAt,sourceLocator:e.sourceLocator,text:label(topic)+': '+(topic==='FX'?'1 '+e.currencyPair.base+' = '+e.value+' '+e.currencyPair.quote:e.claimText)+' · '+(zh?'观察：':'Observed: ')+e.observedAt+' · '+e.publisher+(e.referenceOnly?' · '+(zh?'仅为参考，不是可成交报价。':'Reference only, not an executable quote.'):'')}});
+      sourceGrounding=evidence.map(e=>({sourceId:e.sourceId,title:e.title,sourceVersion:e.sourceVersion,href:e.sourceUrl,excerpt:e.claimText,sourceClass:'SERVER_VERIFIED_EXTERNAL_FACT'}));directAnswer=claimCoverage.map(x=>x.text).join('\n\n');if(evidence.some(x=>x.fixtureOnly))directAnswer=(zh?'合成离线验收数据，不是实际当前行情。':'Synthetic offline acceptance data, not an actual current market observation.')+'\n\n'+directAnswer;answerState=claimCoverage.every(x=>x.status==='SUPPORTED')?'ANSWERED':'PARTIALLY_ANSWERED';unknown=claimCoverage.filter(x=>x.status==='UNKNOWN').map(x=>x.text);unknown.push(zh?'公开事实不证明私人适用性，也不是投资、税务或法律建议。':'Public facts do not establish private applicability or investment, tax or legal advice.');
+    }
+  }
+
   const whyThisMayHappen = plan?.orchestrationState === 'CURRENT_CONTEXT_REQUIRED' && plan?.taxonomy === 'RELATIONSHIP'
     ? [zh
       ? '你的问题涉及两个人之间的互动，因此这里先按关系情境处理；在没有具体互动资料前，不推断对方的隐藏感受、意图或心理状态。'
       : 'Your question concerns interaction between two people, so it is handled as relationship context first; without concrete interaction evidence, hidden feelings, intentions or mental states are not inferred.']
     : (plan?.whyThisLens?.reason ? [plan.whyThisLens.reason] : []);
-  return Object.freeze({
-    answerState,
+  const client=Object.freeze({
+    sourceGrounding,claimCoverage,answerState,
     question: plan?.question || '',
     directAnswer,
     whyThisMayHappen,
@@ -79,4 +96,5 @@ export function buildAsk2ClientProjection({ plan, composition = null, execution 
     disclosure: Object.freeze({ primary, supporting, why: plan?.whyThisLens?.reason || null }),
     boundaries: Object.freeze({ runtimeFirst: true, modelMayCalculate: false, currentEvidenceMayBeMutatedByLens: false })
   });
+  if(plan?.serverFactsRequest===true)serverAnswers.add(client);return client;
 }

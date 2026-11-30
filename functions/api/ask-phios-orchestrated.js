@@ -1,3 +1,5 @@
+import {isServerCurrentEvidence} from '../current-web-authority/current-web-authority-runtime.js';
+import {authorizedDecisionBundle} from '../reality-orchestration/reality-orchestrator.js';
 import { onRequestPost as runCkaConsumption } from './ask-phios-consumption.js';
 import { runAsk2Consumption } from '../ask2/ask2-consumption-runtime.js';
 import { createPtrcAskRequestContract } from '../_lib/ptrc-ask-contract.js';
@@ -82,6 +84,7 @@ export async function onRequestPost(context) {
   const question = String(body?.q || body?.question || '').trim();
   if (!question) return json({ ok: false, error: { code: 'ASK2_QUESTION_REQUIRED' } }, 400);
   try {
+    if((body.currentExternalEvidence||[]).length)return json({ok:false,error:{code:'ASK2_SERVER_RESOLVED_REFERENCES_REQUIRED'}},403);
     const requestContract = createPtrcAskRequestContract(body);
     const governedBody = {...body, q: requestContract.question, locale: requestContract.locale, ptrcRequestContract: requestContract};
     const result = await runAsk2Consumption({ body: {...governedBody,publicRequest:true,internalAccessClass:null}, env: context.env || {}, requestUrl: context.request.url, fetcher: fetch,allowRuntimeExecution:context.data?.ask2RuntimeExecutionAuthorized===true });
@@ -113,3 +116,11 @@ export async function onRequestPost(context) {
 }
 
 export async function onRequestGet() { return json({ ok: false, error: { code: 'ASK2_ORCHESTRATED_POST_ONLY' } }, 405); }
+
+// Same existing orchestration owner, in-process to preserve server evidence
+// identity. No request body can grant a resolver, bundle or admission capability.
+export async function runServerAdmittedAsk(context,{question,locale,currentFacts=null,decisionBundle=null}={}){
+ if(decisionBundle&&!authorizedDecisionBundle(decisionBundle,context))throw Object.assign(Error('ASK2_DECISION_OWNER_REQUIRED'),{status:403});
+ const evidence=currentFacts?.evidence||[];if(evidence.some(e=>!isServerCurrentEvidence(e)))throw Object.assign(Error('ASK2_SERVER_EVIDENCE_REQUIRED'),{status:403});
+ return runAsk2Consumption({body:{q:question,locale,publicRequest:true,currentExternalEvidence:evidence,externalCurrentRequired:!decisionBundle},env:context.env||{},requestUrl:context.request.url,allowRuntimeExecution:false,decisionBundle,serverFactsRequest:true,sourceLimitations:currentFacts?.limitations||[]});
+}

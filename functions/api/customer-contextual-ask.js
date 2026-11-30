@@ -1,3 +1,5 @@
+import {runServerAdmittedAsk} from './ask-phios-orchestrated.js';
+import {authorizedDecisionBundle} from '../reality-orchestration/reality-orchestrator.js';
 import {boundedBeliefGuidance,beliefGuidanceView,guidanceExecution} from '../customer-projection/codex3-belief-reality-guidance-r13.js';
 import {resolveCodex3PublicAnswer,codex3PublicScope} from '../customer-projection/codex3-public-answer.js';
 import {investigateScam,scamAskResponse,scamSourceDirectory,scamJurisdictions,validScamExposure} from '../external-reality-impact/consumer-scam-navigation.js';
@@ -11,7 +13,7 @@ import {normalizeAskContext} from '../../assets/customer-ui/js/ask-context-contr
 import {resolveSelectedArticle} from '../contextual-ask/contextual-ask-runtime.js';
 import {knowledgeNavigationIntent} from '../../assets/customer-ui/js/navigation-intent.js';
 import {onRequestPost as runAskOrchestrated} from './ask-phios-orchestrated.js';
-import {retrieveCurrentFacts} from '../current-facts-gateway/current-facts-gateway.js';
+import {retrieveCurrentFacts,classifyCurrentFactNeed} from '../current-facts-gateway/current-facts-gateway.js';
 import {projectKnowledgeAnswerForCustomer} from '../customer-projection/knowledge-customer-projection.js';
 import {projectContextualAskForCustomer} from '../customer-projection/contextual-ask-customer-projection.js';
 import {buildAskContextAvailability,resolveExplicitAskContexts,isPublicKnowledgeContextRef} from '../contextual-ask/contextual-ask-runtime.js';
@@ -87,6 +89,14 @@ export async function onRequestPost(context){let body;try{body=await context.req
   }
   return json({ok:true,guidedRoute,choices,view:projectContextualAskForCustomer({surface:'ASK',locale,state:guidedRoute.mode,question,answer:{text:choices.length?(locale==='zh-Hans'?`${choices[0].title}可能是一个有用的起点，你也可以选择其他方法。`:`${choices[0].title} may be a useful starting point; you can choose another method.`):(locale==='zh-Hans'?'可以先说明你想了解当前运行、长期结构，还是时间阶段。':'You can clarify whether you want to explore current operation, baseline structure, or timing.'),supporting:[]},basedOn:{sources:[],statement:''},limits:{items:[]},relatedKnowledge:choices,handoff:{available:false}},{contexts:[],locale})});
  }
+ const decisionBundle=context.data?.currentDecisionBundle;
+ if(decisionBundle&&/profit|cash|owner|利润|现金|业主/i.test(question)){
+  if(!authorizedDecisionBundle(decisionBundle,context))return json({ok:false,error:'ASK2_DECISION_OWNER_REQUIRED'},403);
+  const result=await runServerAdmittedAsk(context,{question,locale,decisionBundle});
+  const base=projectKnowledgeAnswerForCustomer({}, {locale,serverAsk2Client:result.client});
+  return json({ok:true,view:projectContextualAskForCustomer(base,{contexts:[],locale}),claimCoverage:result.client.claimCoverage,execution:{generationMode:'EXISTING_BFT_ASK2_DETERMINISTIC',providerCalls:0,providerInvoked:false},governance:{syntheticOnly:decisionBundle.lanes.syntheticOnly===true,persisted:false}});
+ }
+
  let contexts;try{contexts=resolveExplicitAskContexts({requested:requestedContexts(body),guidedContext:body?.guidedContext||{},contextConsent:body?.contextConsent||{},resolvedContexts:Array.isArray(context.data?.resolvedAskContexts)?context.data.resolvedAskContexts:[],locale})}catch(error){return json({ok:false,error:error.code||error.message||'ASK_CONTEXT_REJECTED',contextNotUsed:true},error.status||422)}
  // General guidance cannot replace a selected article, private source or method result.
  if(codex3PublicScope({body,contexts})){const text=boundedBeliefGuidance(question,locale);if(text)return json({ok:true,view:beliefGuidanceView(question,locale,text),execution:guidanceExecution,governance:{privateMaterialsRead:false,automaticallySaved:false,silentAccountContextSweep:false}});}
@@ -94,14 +104,21 @@ export async function onRequestPost(context){let body;try{body=await context.req
   const direct=await resolveCodex3PublicAnswer({question,locale,body,contexts,env:context.env||{},origin:context.request.url});
   if(direct)return json({ok:true,mode:direct.mode,view:projectContextualAskForCustomer(direct.view,{contexts,locale}),sourceBinding:direct.sourceBinding,execution:direct.execution,followUp:direct.followUp||null,governance:{silentAccountContextSweep:false,currentFactsCanonicalKnowledge:false,privateMaterialsRead:false,automaticallySaved:false}});
  }catch(error){return json({ok:false,error:error.code||'PUBLIC_ANSWER_UNAVAILABLE'},error.status||503);}
+ if(codex3PublicScope({body,contexts})&&classifyCurrentFactNeed(question).publicFact){
+  const currentFacts=await retrieveCurrentFacts({question,env:context.env||{},sourceResolver:context.data?.currentFactsResolver,publicFree:true});
+  const result=await runServerAdmittedAsk(context,{question,locale,currentFacts});
+  const base=projectKnowledgeAnswerForCustomer({}, {locale,currentFacts,serverAsk2Client:result.client});
+  return json({ok:true,view:projectContextualAskForCustomer(base,{contexts,currentFacts,locale}),claimCoverage:result.client.claimCoverage,execution:{generationMode:'SERVER_SOURCE_CWA_ASK2_DETERMINISTIC',providerCalls:0,providerInvoked:false},governance:{privateMaterialsRead:false,persisted:false,publicFactsAreNotPersonalAdvice:true}});
+ }
+
  const navigation=knowledgeNavigationIntent(question,locale);if(navigation){const base={surface:'ASK',locale,state:'NAVIGATION',question,answer:{text:navigation.text,supporting:[]},basedOn:{sources:[],statement:''},limits:{items:[]},relatedKnowledge:[{title:navigation.title,href:navigation.href}],possibleNextStep:{kind:'RELATED_KNOWLEDGE',label:navigation.title},handoff:{available:false},currentFacts:{state:'NOT_USED',evidence:[]}};return json({ok:true,view:projectContextualAskForCustomer(base,{contexts:[],locale}),governance:{navigationOnly:true,rawAskRuntimeExposed:false}});}if(externalRealityQuestionNeed(question)){const external=projectExternalRealityContext(context,{locale});const zh=locale==='zh-Hans';const view={surface:'ASK',locale,state:'EXTERNAL_CURRENT_REVIEW_BOUNDARY',question,answer:{text:external.message,supporting:external.items.map(i=>i.statement)},basedOn:{sources:external.items.map(i=>({label:i.publisher||i.originalTitle,href:i.sourceUrl,excerpt:i.statement,retrievedAt:i.retrievedAt,jurisdiction:i.jurisdiction})),statement:zh?'外部信息不会自动确定个人适用性。':'External information does not automatically establish individual applicability.'},limits:{items:[zh?'税务、法律和私人健康判断仍受相应专业与同意边界约束。':'Tax, legal and private-health judgments remain subject to professional and consent boundaries.']},relatedKnowledge:[],possibleNextStep:{kind:'REVIEW_REALITY',label:zh?'复核当前处境与相关辖区':'Review your current situation and relevant jurisdiction'},currentFacts:{state:external.state,evidence:[]},externalReality:external,handoff:{available:false}};return json({ok:true,view,governance:{providerCalls:0,paidProviderInvoked:false,externalFactsCreatePersonalFacts:false,navigationMutated:false,privateHealthRead:false}});}
- const currentFacts=await retrieveCurrentFacts({question,env:context.env||{},fetcher:fetch});
+ const currentFacts=await retrieveCurrentFacts({question,env:context.env||{},sourceResolver:context.data?.currentFactsResolver,publicFree:true});
  if(body.guidedRouting===true&&!contexts.some(c=>c.contextType!=='KNOWLEDGE'||c.contextRef!=='PHIOS_GOVERNED_KNOWLEDGE')){
   const route=routeGuidedAsk({question,confirmedReality:contexts.some(x=>x.contextType==='CURRENT_REALITY')?true:null});
   if(route.mode==='CLARIFY'){const base={surface:'ASK',locale,state:'CLARIFY',question,answer:{text:locale==='zh-Hans'?'现在具体发生了什么？你最希望弄清哪一件事？':'What is happening now, and what would be most useful to understand?',supporting:[]},basedOn:{sources:[],statement:''},limits:{items:[]},relatedKnowledge:[],handoff:{available:false}};return json({ok:true,guidedRoute:route,view:projectContextualAskForCustomer(base,{contexts:[],locale})});}
  }
  if(contexts.length===0){const base=questionOnlyView(question,locale,currentFacts);return json({ok:true,view:projectContextualAskForCustomer(base,{contexts,currentFacts,locale}),governance:{rawAskRuntimeExposed:false,silentAccountContextSweep:false}})}
- const currentRealitySelected=contexts.some(x=>x.contextType==='CURRENT_REALITY');const currentExternalEvidence=(currentFacts.evidence||[]).map(e=>({sourceId:e.sourceId,claimText:e.claimText,title:e.title,sourceUrl:e.sourceUrl,authorityClass:e.authorityClass,publisher:e.publisher,retrievedAt:e.retrievedAt,freshnessState:e.freshnessState}));const entryContext=explicitKnowledgeEntryContext(contexts,body);let selectedArticle=null;
+ const currentRealitySelected=contexts.some(x=>x.contextType==='CURRENT_REALITY');const currentExternalEvidence=[];const entryContext=explicitKnowledgeEntryContext(contexts,body);let selectedArticle=null;
  if(entryContext?.articleCode){const selected=await resolveSelectedArticle(context.env||{},entryContext.articleCode,locale);if(!selected)return json({ok:false,error:'SELECTED_SOURCE_UNAVAILABLE',contextNotUsed:true},422);if(body.knowledgeContext?.sourceVersion&&body.knowledgeContext.sourceVersion!==selected.sourceVersion)return json({ok:false,error:'SELECTED_SOURCE_VERSION_CHANGED',contextNotUsed:true},409);selectedArticle=selected;entryContext.articleCode=selected.slug;entryContext.bookCode=selected.bookCode;entryContext.articleContext=selected.articleContext;entryContext.contextLabel=selected.title;entryContext.entryRoute=selected.href;entryContext.contextSummary=null;contexts=contexts.map(c=>c.contextRef===entryContext.contextId?{...c,label:selected.title}:c);}
  if(entryContext)Object.assign(entryContext,await resolveFormationEntry(entryContext.contextId,context.env||{}));
  const forwarded={q:question,locale,followUpContext:{parentAnswerId:clean(body.followUpContext?.parentAnswerId)||null,groundingBundleId:clean(body.followUpContext?.groundingBundleId)||null,followUpDepth:Number.isInteger(body.followUpContext?.followUpDepth)?body.followUpContext.followUpDepth:0},taxonomyHint:body?.taxonomyHint||null,guidedContext:currentRealitySelected?(body?.guidedContext||{}):{},publicRequest:true,currentExternalEvidence,externalCurrentRequired:currentFacts.state==='AVAILABLE'?true:null,contextualAsk:true,...(entryContext?{entryContext}:{})};

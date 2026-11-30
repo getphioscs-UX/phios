@@ -6,6 +6,7 @@
     "#cmp-production-api": "./functions/canonical-meaning-production/api-method-meaning-handler.js"
   },
   "scripts": {
+    "check:post-pr23-decision-intelligence-r1": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-post-pr23-decision-intelligence-r1.mjs && node scripts/check-current-web-authority-w0-w10.mjs && node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-ask2-w0-w3-runtime-orchestration.mjs && node scripts/check-ask2-w4-w10-public-consumption.mjs && node scripts/check-fcr-runtime.mjs && node scripts/check-far-fcr-boundary.mjs",
     "check:world-country-observation:p2": "node scripts/run-zero-cost-regression.mjs check:world-country-observation:p2",
     "check:subject-country-spw-fin-r1": "node scripts/run-zero-cost-regression.mjs check:subject-country-spw-fin-r1",
     "check:bazi-s05-market": "node scripts/run-zero-cost-regression.mjs check:bazi-s05-market",
