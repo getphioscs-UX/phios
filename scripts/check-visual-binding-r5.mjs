@@ -44,7 +44,7 @@ globalThis.fetch=async url=>{assert.ok(resolverFixtures.has(url),'UNEXPECTED_RES
 for(const [id,name]of [['HERO-021','RELATIONSHIP'],['HERO-022','PERSONAL-EVIDENCE'],['HERO-023','MEMBERSHIP-CONTINUITY']]){const a=await resolvePublicAssetForWeb(id);assert.ok(a.src.endsWith('PHIOS-HERO-'+name+'-v2.webp'),'WRONG_HERO_IDENTITY');assert.ok(a.width>0&&a.height>0);await assert.rejects(()=>resolvePublicAssetForWeb(id,{variant:'invented-en'}));}
 const old='content/customer-experience-rebuild/authority/customer-visual-asset-registry-v3.json';assert.equal(fs.readFileSync(old,'utf8'),execFileSync('git',['show','HEAD:'+old],{encoding:'utf8',maxBuffer:8*1024*1024}),'PREDECESSOR_CHANGED');
 const source=fs.readFileSync('assets/js/pages/knowledge-spine-visuals.js','utf8');assert.ok(source.includes('resolveSevenVolumeCustomerAsset'));assert.ok(source.includes('BOOK-'));assert.ok(!source.includes("'book-5':'HERO-023'"),'BOOK_MEMBERSHIP_ALIAS_COLLISION');
-const financialPath='professional/financial/index.html',financial=fs.readFileSync(financialPath,'utf8'),priorFinancial=execFileSync('git',['show','HEAD:'+financialPath],{encoding:'utf8'});
+const financialPath='professional/financial/index.html',financial=fs.readFileSync(financialPath,'utf8'),priorFinancial=execFileSync('git',['show','b11bae0fde97326ceddc71eb897e418020f0f21c:'+financialPath],{encoding:'utf8'});
 const formInputs=html=>[...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)].map(x=>x[0]);
 // Preserve the original field contract through the finite accepted Main view.
 assert.deepEqual(formInputs(currentFourPerspectiveMainView('professional/financial/index.html',Buffer.from(financial)).toString('utf8')),formInputs(priorFinancial),'FINANCIAL_INPUT_CONTRACT_CHANGED');
