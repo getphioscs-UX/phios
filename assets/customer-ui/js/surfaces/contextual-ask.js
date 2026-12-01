@@ -42,6 +42,8 @@ const scopeLabel=value=>{
 
 const systemLabel=value=>({
   AVAILABLE:tr('Available','可使用'),
+  DATED_REFERENCE_AVAILABLE:tr('Approved for the stated date only','仅限已批准的指定日期'),
+  DATED_REFERENCE_ONLY:tr('Locked date; not current','锁定日期，不代表当前'),
   CURRENT:tr('Current at retrieval','取得时为当前资料'),
   FRESH:tr('Recently retrieved','近期取得'),
   STALE:tr('May be out of date','可能已经过时'),
@@ -160,8 +162,9 @@ function renderTemporal(){
   const node=document.querySelector('[data-cx-current-facts-disclosure]');
   if(!node)return;
   if(!facts.state||facts.state==='NOT_USED'||facts.state==='NOT_REQUIRED'){node.innerHTML='';return;}
+  const dated=facts.state==='DATED_REFERENCE_AVAILABLE';
   const limitations=arr(facts.limitations).map(systemLabel).filter(Boolean);
-  node.innerHTML=`<div class="cx-p1-callout"><strong>${esc(tr('Current public information','当前公共信息'))}: ${esc(systemLabel(facts.state))}</strong>${facts.retrievedAt?`<p>${esc(tr('Retrieved','取得时间'))}: ${esc(facts.retrievedAt)}</p>`:''}${facts.freshness?`<p>${esc(tr('Status at retrieval','取得时状态'))}: ${esc(systemLabel(facts.freshness))}</p>`:''}${limitations.length?`<p>${esc(tr('Keep in mind','需要注意'))}: ${esc(limitations.join(' · '))}</p>`:''}<p>${esc(tr('Time-sensitive public information is kept separate from PHI OS reference knowledge.','时间敏感的公共信息会与 PHI OS 的参考知识分开显示。'))}</p></div>`;
+  node.innerHTML=`<div class="cx-p1-callout"><strong>${esc(dated?tr('Dated public reference','公共日期参考'):tr('Current public information','当前公共信息'))}: ${esc(systemLabel(facts.state))}</strong>${facts.retrievedAt?`<p>${esc(tr('Retrieved','取得时间'))}: ${esc(facts.retrievedAt)}</p>`:''}${facts.freshness?`<p>${esc(tr('Status at retrieval','取得时状态'))}: ${esc(systemLabel(facts.freshness))}</p>`:''}${limitations.length?`<p>${esc(tr('Keep in mind','需要注意'))}: ${esc(limitations.join(' · '))}</p>`:''}<p>${esc(dated?tr('This locked observation does not establish a live quote or today’s policy status.','这份锁定记录不证明实时报价或今天的政策状态。'):tr('Time-sensitive public information is kept separate from PHI OS reference knowledge.','时间敏感的公共信息会与 PHI OS 的参考知识分开显示。'))}</p></div>`;
 }
 
 function renderProvenance(){

@@ -20,7 +20,7 @@ export async function retrieveCurrentFacts({question,env={},sourceResolver,publi
  if(!need.required)return Object.freeze({...base,state:'NOT_REQUIRED'});
  if(typeof question!=='string'||question.length>2000)return Object.freeze({...base,state:'REJECTED',limitations:['CURRENT_FACTS_QUERY_SIZE_INVALID']});
  if(isCurrentSourceResolver(sourceResolver)){
-  try{const r=await sourceResolver.resolve(need);return Object.freeze({...base,state:r.evidence.length?'AVAILABLE':r.conflicts.length?'SOURCE_CONFLICTED':'NO_ADMITTED_EVIDENCE',evidence:r.evidence,freshness:r.evidence.map(x=>x.freshnessState).join(','),rejected:r.rejected,conflicts:r.conflicts,limitations:[...r.rejected.map(x=>x.reason),...r.conflicts.map(x=>x.state)],providerDisclosure:{serverSide:true,browserDirectRetrieval:false,externalRetrieval:false}})}catch(error){return Object.freeze({...base,state:'NO_ADMITTED_EVIDENCE',limitations:[error.code||error.message]})}
+  try{const r=await sourceResolver.resolve(need);return Object.freeze({...base,state:r.evidence.length?(r.evidence.every(x=>x.temporalScope==='LOCKED_DATED_REFERENCE')?'DATED_REFERENCE_AVAILABLE':'AVAILABLE'):r.conflicts.length?'SOURCE_CONFLICTED':'NO_ADMITTED_EVIDENCE',evidence:r.evidence,freshness:r.evidence.map(x=>x.freshnessState).join(','),rejected:r.rejected,conflicts:r.conflicts,limitations:[...r.rejected.map(x=>x.reason),...r.conflicts.map(x=>x.state)],providerDisclosure:{serverSide:true,browserDirectRetrieval:false,externalRetrieval:false}})}catch(error){return Object.freeze({...base,state:'NO_ADMITTED_EVIDENCE',limitations:[error.code||error.message]})}
  }
  // Source discovery, paid retrieval and admission are separate capabilities.
  // No public free request can start an outbound Provider call, even if configured.
