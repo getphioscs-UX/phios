@@ -1,15 +1,24 @@
+import {verifyCloudflareAccessJwt} from './iching-limited-production/iching-limited-production-v1.js';
 import { maintenanceMode, guardD1Binding, d1ViolationCount, maintenanceResponse } from './_lib/d1-maintenance-guard.js';
-import {financialQaPath,rawWorldSnapshotPath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
+import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
 import {classifyStatelessFreeRequest, sealStatelessFreeBindings} from './_lib/stateless-free-request-r3.js';
 
 export async function onRequest(context) {
+  // Reuse verified Cloudflare Access, not header presence or a client authority flag.
+  // Account/OIDC identity, adult consent and product rights remain independent.
+  if(context.env?.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&!['127.0.0.1','localhost','[::1]'].includes(new URL(context.request.url).hostname)){
+    const env=context.env,u=new URL(context.request.url);
+    if(env.PHIOS_ENVIRONMENT!=='qa'||env.PHIOS_D1_MAINTENANCE_MODE!=='READ_ONLY'||u.origin!==env.PHIOS_ISOLATED_TEST_ORIGIN)return new Response('Test environment unavailable',{status:503,headers:{'Cache-Control':'no-store'}});
+    const jwt=context.request.headers.get('cf-access-jwt-assertion')||'';
+    try{if(!jwt||jwt.length>10000)throw Error('ACCESS_REQUIRED');const access=await verifyCloudflareAccessJwt({jwt,teamDomain:env.PHIOS_TEST_ACCESS_TEAM_DOMAIN,audiences:new Set(String(env.PHIOS_TEST_ACCESS_AUD||'').split(',').filter(Boolean)),allowedEmails:new Set(String(env.PHIOS_TEST_ACCESS_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),fetchImpl:(url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(10000)})});context.data||={};context.data.isolatedTestAccess=access;}catch{return new Response('Authorised test access required',{status:403,headers:{'Cache-Control':'no-store'}});}
+  }
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
   const entryUrl = new URL(context.request.url);
   if (['GET','HEAD'].includes(context.request.method) && ['/reality-entry','/reality-entry/','/reality-entry.html'].includes(entryUrl.pathname)) {
     entryUrl.pathname = '/reality/';
     return Response.redirect(entryUrl.href,308);
   }
-  if(financialQaPath(new URL(context.request.url).pathname)||rawWorldSnapshotPath(new URL(context.request.url).pathname)||privateReportSourcePath(new URL(context.request.url).pathname)||retiredResearchTopicPath(new URL(context.request.url).pathname))return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+  if(lockedLocalEvidencePath(new URL(context.request.url).pathname)||financialQaPath(new URL(context.request.url).pathname)||rawWorldSnapshotPath(new URL(context.request.url).pathname)||privateReportSourcePath(new URL(context.request.url).pathname)||retiredResearchTopicPath(new URL(context.request.url).pathname))return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
   const mode = maintenanceMode(context.env.PHIOS_D1_MAINTENANCE_MODE);
   if (mode === 'OFF') return context.next();
   if (mode !== 'READ_ONLY') return maintenanceResponse();

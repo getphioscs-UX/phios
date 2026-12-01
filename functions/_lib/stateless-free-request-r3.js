@@ -42,10 +42,21 @@ function numerologyFreeRequest(body){
  const unused=['birthTime','placeRef','traditionalCalculationSex','astTargetContext','baziTemporalContext','ziweiTargetPlaceRef','ziweiTargetDate','ziweiTargetTime','ziweiTargetTimezoneIana','ziweiTargetUtcOffset','ziweiTargetContextSource','ecrTargetContext','hdrTargetContext','birthLocationSnapshot','confirmedExternalProfile'];
  return keysOnly(body,allowed)&&body.consent===true&&Array.isArray(body.methods)&&body.methods.length===1&&body.methods[0]==='numeric'&&['en','zh-Hans'].includes(body.locale)&&typeof body.birthDate==='string'&&body.birthDate.length<=10&&unused.every(k=>empty(body[k]))&&(body.birthTimeUnknown===undefined||body.birthTimeUnknown===true)&&(body.externalProfileContextConsent===undefined||body.externalProfileContextConsent===false)&&text(body.reportSubjectName,120)&&text(body.intent,800)&&text(body.numerologyFullBirthName,MAX_BYTES)&&text(body.numerologyTargetDate,10)&&text(body.numerologyComparisonBirthDate,10)&&(body.numerologyNameConfirmed===undefined||typeof body.numerologyNameConfirmed==='boolean');
 }
+// Owner-authorised isolated test only. This is not a Production Free admission.
+export const FINANCIAL_TEST_POLICY_SHA256='edd22cc3d3fc0e1fab05c7da3f713f718181ecef7d95d367d3f025fb01cf2354';
+export function isolatedFinancialTestCapability(env={},origin=''){
+ try{const u=new URL(origin);return env.PHIOS_PUBLIC_FINANCIAL_TEST_ENABLED==='true'&&env.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&env.PHIOS_ENVIRONMENT==='qa'&&env.PHIOS_D1_MAINTENANCE_MODE==='READ_ONLY'&&origin===env.PHIOS_ISOLATED_TEST_ORIGIN&&(u.protocol==='https:'||['127.0.0.1','localhost','[::1]'].includes(u.hostname))&&typeof env.ASSETS?.fetch==='function';}catch{return false;}
+}
+export function publicFinancialTestRequest(body,env,origin){
+ if(!isolatedFinancialTestCapability(env,origin)||!plain(body)||!keysOnly(body,['asOfDate','baseCurrency','monthlyIncome','monthlyIncomeBasis','monthlyExpenses','liquidAssets','investments','property','liabilities','monthlyDebtRepayment','consent','locale','household','protection','goals','constraints','documents','unknowns']))return false;
+ const amounts=['monthlyIncome','monthlyExpenses','liquidAssets','investments','property','liabilities','monthlyDebtRepayment'];
+ const empty=v=>v===undefined||v===null||v==='';
+ return (body.monthlyIncomeBasis===undefined||['NET','GROSS','UNSPECIFIED'].includes(body.monthlyIncomeBasis))&&body.consent===true&&date(body.asOfDate)&&['MYR','USD','SGD','CNY'].includes(body.baseCurrency)&&['en','zh-Hans'].includes(body.locale)&&['household','protection','goals','constraints','documents','unknowns'].every(k=>empty(body[k]))&&amounts.every(k=>empty(body[k])||(typeof body[k]==='number'||typeof body[k]==='string')&&/^\d{1,13}(?:\.\d{1,2})?$/.test(String(body[k]))&&Number.isFinite(Number(body[k]))&&Number(body[k])<=1e12)&&amounts.some(k=>!empty(body[k]));
+}
 export async function classifyStatelessFreeRequest(request, env = {}) {
   const url = new URL(request.url);
   if (request.method !== 'POST' || url.search ||
-      !['/api/location-resolve','/api/customer-contextual-ask','/api/method-reading/numerology','/api/method-reading/bazi',...symbolicPaths].includes(url.pathname)) return null;
+      !['/api/customer-financial-reality','/api/location-resolve','/api/customer-contextual-ask','/api/method-reading/numerology','/api/method-reading/bazi',...symbolicPaths].includes(url.pathname)) return null;
   // Browser POSTs must be same origin. Missing Origin is deliberately denied.
   if (request.headers.get('origin') !== url.origin) return null;
   const site = request.headers.get('sec-fetch-site');
@@ -55,6 +66,7 @@ export async function classifyStatelessFreeRequest(request, env = {}) {
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_BYTES)) return null;
   const body = await limitedJson(request);
   if (!plain(body)) return null;
+  if(url.pathname==='/api/customer-financial-reality')return publicFinancialTestRequest(body,env,url.origin)?'FINANCIAL_EPHEMERAL_TEST':null;
   if(url.pathname==='/api/method-reading/bazi')return baziFreeChartCapability(env)&&baziFreeChartRequest(body)?'BAZI_FREE_CHART':null;
   if(url.pathname==='/api/method-reading/numerology')return numerologyFreeRequest(body)?'NUMEROLOGY_FREE':null;
   if(url.pathname==='/api/customer-contextual-ask')return publicBasicAskRequest(body)?'PUBLIC_BASIC_ASK':null;

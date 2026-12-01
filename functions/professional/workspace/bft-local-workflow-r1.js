@@ -55,6 +55,8 @@ export function createBftLocalWorkflow({registry,mode,clock=()=>new Date().toISO
      const m={id:crypto.randomUUID(),accountId:actor,role:i.role,dataScopes:i.dataScopes||['SHARED_CASE'],state:'ACTIVE',expiresAt:i.expiresAt,purpose:'BFT_LOCAL_CASE',resourceId:id,acceptedInvitationId:i.id};
      data.members.push(m);
     }
+   }else if(op==='withdraw'){
+    need(input.explicitConsent===true,'EXPLICIT_WITHDRAWAL_REQUIRED');const self=member(data,actor,'read');need(self.role!=='OWNER','OWNER_CLOSE_POLICY_REQUIRED');self.state='REVOKED';if(self.consent)self.consent={...self.consent,revoked:true,status:'revoked'};
    }else{
     const policy={invite:'invite',revoke:'revoke',role:'role',suspend:'role',resume:'role',share:'submit',goal:'propose',kpi:'submit',kpiDefine:'prepare',kpiTarget:'prepare',action:'propose',actionSubmit:'submit',actionApprove:'approve',reopen:'propose',budgetSubmit:'submit',budgetRevise:'submit',budgetApprove:'approve',budgetExecute:'execute',prepare:'prepare',review:'review',clientDecision:'submit',engage:'prepare'};
     need(policy[op],'BFT_OPERATION_UNSUPPORTED',422);const self=member(data,actor,policy[op]);

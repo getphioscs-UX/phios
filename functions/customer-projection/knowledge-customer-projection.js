@@ -21,7 +21,7 @@ export function projectKnowledgeAnswerForCustomer(payload={}, {locale='en',curre
  if(!evidence.length){
   evidence=safeSources(list(answer.sourcesGrounding).map(s=>({...s,sourceType:s.sourceType,sourceId:s.sourceId,text:s.excerpt})));
  }
- if(denied||prediction)evidence=[];
+ if(denied||prediction||payload.coverage?.answerCompositionEligible===false&&payload.coverage?.shortSupportedAnswerEligible!==true)evidence=[];
  let candidate=customerText(answer.directAnswer||payload.answer?.content?.directAnswer);
  if(lang==='en'&&/[\u3400-\u9fff]/u.test(candidate))candidate='';
  if(lang==='zh-Hans'&&!/[\u3400-\u9fff]/u.test(candidate)&&/[a-z]{3}/i.test(candidate))candidate='';

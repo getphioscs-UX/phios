@@ -73,7 +73,7 @@ export async function verifyCloudflareAccessJwt({jwt,teamDomain,audiences,allowe
   const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
   const valid=await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,unbase64url(parts[2]),enc.encode(`${parts[0]}.${parts[1]}`));
   if(!valid) throw new Error('CLOUDFLARE_ACCESS_SIGNATURE_INVALID');
-  const now=nowSeconds(clock); if(Number(payload.exp)<=now||Number(payload.nbf||0)>now+30) throw new Error('CLOUDFLARE_ACCESS_TOKEN_EXPIRED_OR_NOT_YET_VALID');
+  const now=nowSeconds(clock); if(!Number.isFinite(payload.exp)||!Number.isFinite(Number(payload.nbf||0))||Number(payload.exp)<=now||Number(payload.nbf||0)>now+30) throw new Error('CLOUDFLARE_ACCESS_TOKEN_EXPIRED_OR_NOT_YET_VALID');
   if(clean(payload.iss).replace(/\/$/,'')!==teamDomain) throw new Error('CLOUDFLARE_ACCESS_ISSUER_MISMATCH');
   const tokenAud=Array.isArray(payload.aud)?payload.aud:[payload.aud]; if(!tokenAud.some(value=>audiences.has(clean(value)))) throw new Error('CLOUDFLARE_ACCESS_AUDIENCE_MISMATCH');
   const email=clean(payload.email).toLowerCase(); if(!email||!allowedEmails.has(email)) throw new Error('CLOUDFLARE_ACCESS_TESTER_NOT_ALLOWED');
