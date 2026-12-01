@@ -1,4 +1,4 @@
-import {releaseR5Predecessor,validateReleaseR5} from './lib/pr22-release-r5-exact-successor-r1.mjs';
+import {releaseR5Predecessor,validateReleaseR5,currentFourPerspectiveMainView} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 import {auditPublicPredecessor} from './lib/audit-r2-public-receiver-r2.mjs';
 import {parseHTML} from 'linkedom';
 import {isConvergenceCurrent,readConvergenceRecord,assertConvergenceHome,convergencePredecessor,convergenceRedirectTarget} from './lib/public-customer-report-convergence-successor-r1.mjs';
@@ -46,7 +46,12 @@ const old='content/customer-experience-rebuild/authority/customer-visual-asset-r
 const source=fs.readFileSync('assets/js/pages/knowledge-spine-visuals.js','utf8');assert.ok(source.includes('resolveSevenVolumeCustomerAsset'));assert.ok(source.includes('BOOK-'));assert.ok(!source.includes("'book-5':'HERO-023'"),'BOOK_MEMBERSHIP_ALIAS_COLLISION');
 const financialPath='professional/financial/index.html',financial=fs.readFileSync(financialPath,'utf8'),priorFinancial=execFileSync('git',['show','HEAD:'+financialPath],{encoding:'utf8'});
 const formInputs=html=>[...html.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)].map(x=>x[0]);
-assert.deepEqual(formInputs(financial),formInputs(priorFinancial),'FINANCIAL_INPUT_CONTRACT_CHANGED');
+// Preserve the original field contract through the finite accepted Main view.
+assert.deepEqual(formInputs(currentFourPerspectiveMainView('professional/financial/index.html',Buffer.from(financial)).toString('utf8')),formInputs(priorFinancial),'FINANCIAL_INPUT_CONTRACT_CHANGED');
+const incomeBasisControls=parseHTML(financial).document.querySelectorAll('select[name="monthlyIncomeBasis"]');
+assert.equal(incomeBasisControls.length,1,'FINANCIAL_INCOME_BASIS_CONTROL_REQUIRED');
+assert.deepEqual([...incomeBasisControls[0].querySelectorAll('option')].map(x=>x.value),['UNSPECIFIED','NET','GROSS'],'FINANCIAL_INCOME_BASIS_SCOPE_CHANGED');
+
 const remote=JSON.parse(fs.readFileSync('content/production-closure/live-customer-commercial-convergence/VISUAL-BINDING-R5-89-R2-VERIFICATION.json'));
 const deltaPath='content/production-closure/live-customer-commercial-convergence/VISUAL-BINDING-R6-R2-DELTA.json';
 const delta=fs.existsSync(deltaPath)?JSON.parse(fs.readFileSync(deltaPath)).records:[];
