@@ -90,7 +90,7 @@ export async function onRequestPost(context){let body;try{body=await context.req
   return json({ok:true,guidedRoute,choices,view:projectContextualAskForCustomer({surface:'ASK',locale,state:guidedRoute.mode,question,answer:{text:choices.length?(locale==='zh-Hans'?`${choices[0].title}可能是一个有用的起点，你也可以选择其他方法。`:`${choices[0].title} may be a useful starting point; you can choose another method.`):(locale==='zh-Hans'?'可以先说明你想了解当前运行、长期结构，还是时间阶段。':'You can clarify whether you want to explore current operation, baseline structure, or timing.'),supporting:[]},basedOn:{sources:[],statement:''},limits:{items:[]},relatedKnowledge:choices,handoff:{available:false}},{contexts:[],locale})});
  }
  const decisionBundle=context.data?.currentDecisionBundle;
- if(decisionBundle&&/profit|cash|owner|利润|现金|业主/i.test(question)){
+ if(decisionBundle&&/profit|cash|owner|household|family|利润|现金|业主|家庭/i.test(question)){
   if(!authorizedDecisionBundle(decisionBundle,context))return json({ok:false,error:'ASK2_DECISION_OWNER_REQUIRED'},403);
   const result=await runServerAdmittedAsk(context,{question,locale,decisionBundle});
   const base=projectKnowledgeAnswerForCustomer({}, {locale,serverAsk2Client:result.client});
