@@ -25,13 +25,15 @@ jobs:
       - name: Prepare external-only evidence directory
         run: mkdir -p "$PHIOS_DECISION_TEST_OUTPUT"
       - name: Actual public root, Financial and admitted Institution article contracts
-        run: node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-four-perspective-public-20261201.mjs
+        run: npm run check:four-perspective:public
       - name: Native adult independence, withdrawal and encrypted continuity
-        run: node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-personal-family-native-20261201.mjs
+        run: npm run check:four-perspective:native
       - name: Native family financial and existing Ask2 sources
-        run: node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-family-financial-ask-20261201.mjs
+        run: npm run check:four-perspective:financial
       - name: Locked dated BNM source and claim boundaries
-        run: node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-locked-local-facts-20261201.mjs
+        run: npm run check:four-perspective:bnm
+      - name: Existing member credits, source permissions and zero-cost replay
+        run: npm run check:four-perspective:membership
       - name: Preserve exact source cleanliness
         run: git diff --exit-code
       - uses: actions/upload-artifact@v4
