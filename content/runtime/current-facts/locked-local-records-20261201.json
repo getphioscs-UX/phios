@@ -1,0 +1,145 @@
+{
+  "schemaVersion": "CURRENT_EXTERNAL_AUTHORITY_COVERAGE_V1",
+  "scope": "LOCKED_LOCAL_VALIDATION_ONLY",
+  "ownerApproval": {
+    "date": "2026-12-01",
+    "text": "批准11月27日汇率及11月5日OPR两份锁定记录用于有界、明确日期的本地验证。",
+    "production": false
+  },
+  "rows": [
+    {
+      "domain": "FINANCIAL_MARKETS",
+      "jurisdiction": "MY",
+      "state": "VERIFIED_STATIC_AUTHORITY_MAP",
+      "allowedSourceIds": [
+        "PROPOSED_BNM_FX_1200_USD_BUYING_20261127"
+      ],
+      "allowedSourceUrls": [
+        "https://data.gov.my/data-catalogue/exchangerates_daily_1200"
+      ]
+    },
+    {
+      "domain": "FINANCIAL_MARKETS",
+      "jurisdiction": "MY",
+      "state": "VERIFIED_STATIC_AUTHORITY_MAP",
+      "allowedSourceIds": [
+        "PROPOSED_BNM_OPR_DECISION_20261105"
+      ],
+      "allowedSourceUrls": [
+        "https://data.bnm.gov.my/dataset/opr_decisions.csv"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "PROPOSED_BNM_FX_1200_USD_BUYING_20261127",
+      "url": "https://data.gov.my/data-catalogue/exchangerates_daily_1200",
+      "publisher": "Central Bank of Malaysia via data.gov.my",
+      "title": "Locked BNM daily FX 1200 buying MYR 2026-11-27",
+      "domain": "FINANCIAL_MARKETS",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "jurisdiction": "MY",
+      "publishedAt": "2026-11-27T12:30:00+08:00",
+      "checkedAt": "2026-11-30T04:56:32.832Z",
+      "retrievedAt": "2026-11-30T04:56:32.832Z",
+      "versionVerified": true,
+      "sourceVersion": "c379c8f9b700a66411b26cd98cf504991a72aec19722dc83505c4fbd71258d2f",
+      "rawSourceVersion": "94454efce509e7a5d8aede2ab81fa4c923e5d551769ab9fae518eaa673cbf355",
+      "rawSourceLocator": "script#__NEXT_DATA__.props.pageProps.data[245].USD",
+      "documentRef": "PROPOSED_BNM_FX_1200_USD_BUYING_20261127",
+      "document": "{\"value\":4.116,\"text\":\"BNM/data.gov.my 27 November 2026 12:00 buying-MYR reference: 1 USD = 4.116 MYR. Not a live or executable quote.\",\"unit\":\"MYR per 1 USD\",\"observedAt\":\"2026-11-27T12:00:00+08:00\",\"currencyPair\":{\"base\":\"USD\",\"quote\":\"MYR\"},\"rawSourceSHA256\":\"94454efce509e7a5d8aede2ab81fa4c923e5d551769ab9fae518eaa673cbf355\",\"rawLocator\":\"script#__NEXT_DATA__.props.pageProps.data[245].USD\"}",
+      "rights": {
+        "sourceId": "PROPOSED_BNM_FX_1200_USD_BUYING_20261127",
+        "sourceVersion": "c379c8f9b700a66411b26cd98cf504991a72aec19722dc83505c4fbd71258d2f",
+        "approved": true,
+        "allowedUses": [
+          "LOCKED_LOCAL_VALIDATION"
+        ],
+        "authority": "Owner explicit approval 2026-12-01 in current chat",
+        "terms": {
+          "licence": "CC BY 4.0 shown in fetched catalogue",
+          "attributionRequired": true
+        }
+      },
+      "claims": [
+        {
+          "claimId": "PROPOSED_BNM_FX_1200_USD_BUYING_20261127-DATED",
+          "topic": "FX",
+          "value": 4.116,
+          "text": "BNM/data.gov.my 27 November 2026 12:00 buying-MYR reference: 1 USD = 4.116 MYR. Not a live or executable quote.",
+          "unit": "MYR per 1 USD",
+          "observedAt": "2026-11-27T12:00:00+08:00",
+          "currencyPair": {
+            "base": "USD",
+            "quote": "MYR"
+          },
+          "claimType": "STOCK_OR_MARKET_PRICE",
+          "referenceOnly": true,
+          "lockedDate": "2026-11-27",
+          "temporalScope": "LOCKED_DATED_REFERENCE",
+          "locator": {
+            "jsonPointer": "/value",
+            "textPointer": "/text",
+            "unitPointer": "/unit",
+            "observedAtPointer": "/observedAt",
+            "currencyPairPointer": "/currencyPair"
+          }
+        }
+      ]
+    },
+    {
+      "sourceId": "PROPOSED_BNM_OPR_DECISION_20261105",
+      "url": "https://data.bnm.gov.my/dataset/opr_decisions.csv",
+      "publisher": "Bank Negara Malaysia",
+      "title": "Locked BNM OPR decision 2026-11-05",
+      "domain": "FINANCIAL_MARKETS",
+      "authorityClass": "OFFICIAL_PRIMARY",
+      "jurisdiction": "MY",
+      "publishedAt": "2026-11-05",
+      "checkedAt": "2026-11-30T04:56:32.960Z",
+      "retrievedAt": "2026-11-30T04:56:32.960Z",
+      "versionVerified": true,
+      "sourceVersion": "24aee404248340fc2dbd378405e80f79f376d290dc6e06e0d8533d8a036e6e81",
+      "rawSourceVersion": "dc32ac7ab11d697d9e0a45d5653083c9c473363b1d02bad41d6d4cd728eddce9",
+      "rawSourceLocator": "CSV row date=2026-11-05, column opr",
+      "documentRef": "PROPOSED_BNM_OPR_DECISION_20261105",
+      "document": "{\"value\":2.75,\"text\":\"BNM OPR decision dated 5 November 2026: 2.75 percent. This is the locked dated decision, not a current-status verification.\",\"unit\":\"percent\",\"observedAt\":\"2026-11-05\",\"currencyPair\":null,\"rawSourceSHA256\":\"dc32ac7ab11d697d9e0a45d5653083c9c473363b1d02bad41d6d4cd728eddce9\",\"rawLocator\":\"CSV row date=2026-11-05, column opr\"}",
+      "rights": {
+        "sourceId": "PROPOSED_BNM_OPR_DECISION_20261105",
+        "sourceVersion": "24aee404248340fc2dbd378405e80f79f376d290dc6e06e0d8533d8a036e6e81",
+        "approved": true,
+        "allowedUses": [
+          "LOCKED_LOCAL_VALIDATION"
+        ],
+        "authority": "Owner explicit approval 2026-12-01 in current chat",
+        "terms": {
+          "termsURL": "https://www.bnm.gov.my/related-links/terms-of-use-for-data-set/",
+          "basis": "BNM primary-compiled datasets: no-charge reuse including commercial applications with source attribution and terms link; no endorsement or emblem rights",
+          "verification": "Official terms readable through web tool; direct raw GET403 retained; no invented terms-file digest"
+        }
+      },
+      "claims": [
+        {
+          "claimId": "PROPOSED_BNM_OPR_DECISION_20261105-DATED",
+          "topic": "INTEREST_RATE",
+          "value": 2.75,
+          "text": "BNM OPR decision dated 5 November 2026: 2.75 percent. This is the locked dated decision, not a current-status verification.",
+          "unit": "percent",
+          "observedAt": "2026-11-05",
+          "currencyPair": null,
+          "claimType": "POLICY_OR_REGULATION",
+          "referenceOnly": false,
+          "lockedDate": "2026-11-05",
+          "temporalScope": "LOCKED_DATED_REFERENCE",
+          "locator": {
+            "jsonPointer": "/value",
+            "textPointer": "/text",
+            "unitPointer": "/unit",
+            "observedAtPointer": "/observedAt",
+            "currencyPairPointer": "/currencyPair"
+          }
+        }
+      ]
+    }
+  ]
+}
