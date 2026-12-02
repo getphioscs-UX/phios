@@ -127,7 +127,10 @@ function buildSections(structure, meta) {
   return Object.freeze(sections);
 }
 
-export function createHdrInternalValidationReportRuntime({ astronomyAdapter, astronomyModuleLoader } = {}) {
+// Opaque server-module capability; JSON/body booleans or objects cannot grant it.
+export const HDR_PRIVATE_CALCULATION_EVIDENCE = Symbol('HDR_PRIVATE_CALCULATION_EVIDENCE');
+export function createHdrInternalValidationReportRuntime({ astronomyAdapter, astronomyModuleLoader } = {}, { privateEvidenceCapability } = {}) {
+  const retainPrivateEvidence = privateEvidenceCapability === HDR_PRIVATE_CALCULATION_EVIDENCE;
   const adapter = astronomyAdapter || createHdrInternalAstronomyAdapter({ astronomyModuleLoader });
   assertAstronomyAdapter(adapter);
   const designRuntime = createHdrDesignMomentRuntime({
@@ -229,6 +232,7 @@ export function createHdrInternalValidationReportRuntime({ astronomyAdapter, ast
         professionalContext: Object.freeze({ ...request.professionalContext }),
         inputReference: Object.freeze({ inputVersion: input.inputVersion, inputDigest: await sha256(input) }),
         calculationReference: Object.freeze({ calculationId: structure.calculationId, outputDigest: structure.outputDigest, capabilityReadiness: structure.output.capabilityReadiness }),
+        ...(retainPrivateEvidence ? { calculationEvidence: Object.freeze({ outputDigest: structure.outputDigest, output: structure.output }) } : {}),
         projectionReference: Object.freeze({ sourceCalculationId: projection.sourceCalculationId, projectionCount: projection.projections.length, publicVocabulary: projection.publicVocabulary }),
         sections,
         review: Object.freeze({ required: true, status: 'PENDING', professionalId: request.professionalContext.professionalId, reviewedAt: null, decision: null, findings: Object.freeze([]) }),

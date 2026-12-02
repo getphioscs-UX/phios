@@ -56,11 +56,13 @@ export function resolveBookPdfSource(env,productId){
  let rows;try{rows=JSON.parse(env.COMMERCE_BOOK_SOURCE_VERSIONS_JSON||'{}');}catch{}
  const row=rows?.[productId];
  if(!row||!['BOOKS','MANUSCRIPTS'].includes(row.binding)||(identity.language==='en'&&row.binding!=='MANUSCRIPTS')||typeof row.objectKey!=='string'||!row.objectKey||row.objectKey.includes('..')||row.objectKey.startsWith('/')||row.objectKey.includes(':')||!Number.isSafeInteger(row.pageCount)||row.pageCount<1||!Number.isSafeInteger(row.byteSize)||row.byteSize<100||!/^[a-f0-9]{64}$/.test(row.sourceSha256||''))throw Object.assign(Error('Verified private PDF source is not configured.'),{status:503,code:'book_pdf_source_unconfigured'});
- return {...identity,binding:row.binding,objectKey:row.objectKey,pageCount:row.pageCount,byteSize:row.byteSize,sourceSha256:row.sourceSha256};
+  if(row.bookCode!==identity.bookCode||row.language!==identity.language||typeof row.edition!=='string'||!row.edition.trim())throw Object.assign(Error('Book PDF identity and edition are required.'),{status:503,code:'book_pdf_source_identity_unconfigured'});
+  return {...identity,binding:row.binding,objectKey:row.objectKey,pageCount:row.pageCount,byteSize:row.byteSize,sourceSha256:row.sourceSha256,edition:row.edition};
 }
 export async function requireBookPdfReadiness(env,productId){
  const source=resolveBookPdfSource(env,productId),head=await env[source.binding]?.head?.(source.objectKey);
- if(env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED!=='true'||!head||Number(head.size)!==source.byteSize||head.customMetadata?.sourceSha256!==source.sourceSha256||!env.BOOKS?.get||!env.BOOKS?.head||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||!env.BOOK_WATERMARK_SERVICE_URL||!env.BOOK_WATERMARK_SERVICE_TOKEN)throw Object.assign(Error('Private PDF delivery is not ready.'),{status:503,code:'book_pdf_delivery_not_ready'});
+  const metadata=head?.customMetadata;
+  if(env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED!=='true'||!head||Number(head.size)!==source.byteSize||metadata?.sourceSha256!==source.sourceSha256||metadata.bookCode!==source.bookCode||metadata.language!==source.language||metadata.edition!==source.edition||Number(metadata.pageCount)!==source.pageCount||!env.BOOKS?.get||!env.BOOKS?.head||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||!env.BOOK_WATERMARK_SERVICE_URL||!env.BOOK_WATERMARK_SERVICE_TOKEN)throw Object.assign(Error('Private PDF delivery is not ready.'),{status:503,code:'book_pdf_delivery_not_ready'});
  return source;
 }
 export function orderBookPdfSource(order){

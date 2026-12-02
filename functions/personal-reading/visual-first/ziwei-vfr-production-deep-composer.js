@@ -29,8 +29,8 @@ async function normalizeAcceptedFiveCall({pack,result}){
  return deepFreeze({...seed,resultDigest:await sha256Stable(seed)});
 }
 
-export async function composeZwrVfrProductionDeepManuscript({pack,env={},fetcher=globalThis.fetch}={}){
- const first=await composeZwrFiveCallExperiment({pack,env,fetcher});
+export async function composeZwrVfrProductionDeepManuscript({pack,env={},fetcher=globalThis.fetch,paidPlan=null}={}){
+ const first=await composeZwrFiveCallExperiment({pack,env,fetcher,paidPlan});
  if(first.status!=='PASS'){
   const error=new Error('ZWR_VFR_PRODUCTION_DEEP_COMPOSITION_UNAVAILABLE');
   error.code='ZWR_VFR_PRODUCTION_DEEP_COMPOSITION_UNAVAILABLE';

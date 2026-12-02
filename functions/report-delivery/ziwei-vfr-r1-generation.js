@@ -1,7 +1,8 @@
 import {createZiweiPaidProviderContext} from './ziwei-paid-provider-context.js';
 import {cachedMethodDelivery,methodCacheIdentity} from './method-delivery-cache.js';
 import {requireZwrVfrProfile,requireZwrVfrGenerationAdmission} from './ziwei-vfr-profile-policy.js';
-import {planZwrFiveCallExperiment,zwrVfrPromptIdentity} from '../personal-reading/visual-first/ziwei-vfr-five-call-composer.js';
+import {planZwrPaidProductGeneration,selectZwrPaidProductModel} from './ziwei-paid-product-plan-r1.js';
+import {prepareZwrFiveCallRequests,zwrVfrPromptIdentity} from '../personal-reading/visual-first/ziwei-vfr-five-call-composer.js';
 import {assertVfrLiveAllowed} from '../personal-reading/visual-first/report-provider-budget.js';
 import {sha256Stable} from '../interpretation-runtime/mir7-utils.js';
 import {createCustomerDeliverySnapshot} from '../personal-reading/narrative/report-section-snapshot.js';
@@ -34,10 +35,13 @@ export async function generateZiweiVfrR1Candidate(context,selection,deps={}){
   realityContext:selection?.targetContext||selection?.realityContext||null
  });
 
- const plan=planZwrFiveCallExperiment({pack});
+ const replayOnly=typeof deps.fetcher==='function'&&context.env.PHIOS_ENVIRONMENT==='local'&&context.env.REPORT_ZERO_COST_REPLAY==='true';
+ if(deps.paidPlannerModel&&!replayOnly)unavailable('ZWR_PAID_MODEL_OVERRIDE_LOCAL_ONLY');
+ const model=deps.paidPlannerModel||selectZwrPaidProductModel();
+ const requests=prepareZwrFiveCallRequests({pack,modelId:model?.modelId});
+ const plan=await planZwrPaidProductGeneration({pack,requests,model,now:new Date().toISOString()});
  if(!plan.allowed)unavailable('ZWR_VFR_GENERATION_PLAN_BLOCKED');
  const semanticKey=await methodCacheIdentity({schemaVersion:'METHOD_SEMANTIC_CACHE_KEY_V1',methodCode:profile.methodCode,productId:profile.productId,generationVersion:profile.generationVersion,profileVersion:profile.profileVersion,subjectId:base.personId,birthSourceRef:base.birthSourceRef,canonicalInputDigest:base.canonicalInputDigest,calculationDigest:await sha256Stable(evidence),authorityDigest:pack.authorityDigest,realityContext:selection?.targetContext||null,presentationMode:profile.presentationMode,locale:base.locale,promptIdentity:await zwrVfrPromptIdentity(),generationPlan:plan});
- const replayOnly=deps.fetcher&&context.env.PHIOS_ENVIRONMENT==='local'&&context.env.REPORT_ZERO_COST_REPLAY==='true';
  const paid=replayOnly?null:await createZiweiPaidProviderContext({context,candidate:base,authorityDigest:pack.authorityDigest,semanticKey});
  const semantic=await cachedMethodDelivery(context.env,{ownerAccountId:base.customerId,kind:'SEMANTIC',key:semanticKey,beforeClaim:async()=>{assertVfrLiveAllowed(context.env||{});if(!deps.fetcher||context.env.PHIOS_ENVIRONMENT!=='local')await requireZwrVfrGenerationAdmission(context.env);},
   validate:async value=>{if(value.status!=='PASS'||value.repairedResult?.authorityDigest!==pack.authorityDigest||value.completeness?.status!=='PASS')unavailable('METHOD_SEMANTIC_CACHE_INVALID');},
@@ -45,7 +49,7 @@ export async function generateZiweiVfrR1Candidate(context,selection,deps={}){
    // Only a cache miss can cross the paid-provider gate. Rights and consent were
    // rechecked by the canonical generator before this persistent lookup.
    assertVfrLiveAllowed(context.env||{});
-   return composeZwrVfrProductionDeepManuscript({pack,env:{...context.env,...(paid?{REPORT_PAID_CONTEXT_FACTORY:paid.forRequest}:{})},fetcher:deps.fetcher||globalThis.fetch});
+   return composeZwrVfrProductionDeepManuscript({pack,env:{...context.env,...(paid?{REPORT_PAID_CONTEXT_FACTORY:paid.forRequest}:{})},fetcher:deps.fetcher||globalThis.fetch,paidPlan:plan});
   }
  });
  const composed=semantic.value;

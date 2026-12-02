@@ -1,3 +1,4 @@
+import {mountSymbolicIntake} from './symbolic-reading-intake-r1.js';
 import {startRitual} from './ritual-sequence.js';
 import {renderQuestionConnection} from './symbolic-question-connection-r2.js';
 const q = (selector, scope = document) => scope.querySelector(selector);
@@ -353,14 +354,15 @@ function installation(scope = document) {
     updateButton();
   }
 
+  let intake;
+  let drawIntake=null;
+  let readingIntake=null;
   let shuffling=false;
   async function startDraw() {
     if(shuffling)return;
-    const questionNode = q('[data-symbolic-question]', scope);
-    if (!questionNode?.value?.trim()) {
-      questionNode?.focus();
-      return;
-    }
+    const confirmed=intake?.requireConfirmed();
+    if (!confirmed || state.isExecuting) return;
+    drawIntake=confirmed;
     shuffling=true;
 
     const host=q('[data-card-picker]',scope);
@@ -431,7 +433,12 @@ function installation(scope = document) {
 
   async function execute() {
     if (state.isExecuting) return;
-    const question = q('[data-symbolic-question]', scope)?.value?.trim() || '';
+    const confirmed=intake?.requireConfirmed();
+    if(!confirmed || confirmed!==drawIntake){
+      setExecutionStatus(t('Confirm your current details and start a new draw.','确认当前资料后，请开始新的选牌。'),'info');
+      return;
+    }
+    const question = confirmed.confirmedQuestion;
     const executeButton = q('[data-symbolic-execute]', scope);
     state.isExecuting = true;
     updateButton();
@@ -448,6 +455,7 @@ function installation(scope = document) {
         body: JSON.stringify({
           method: METHOD,
           question,
+          locale:confirmed.locale,
           spreadId: state.spreadId,
           selectedCardIds: [...state.selectedCardIds],
           useCurrentRealityContext: q('[data-use-reality-context]', scope)?.checked === true
@@ -456,6 +464,7 @@ function installation(scope = document) {
       });
       const payload = await response.json();
       if (!response.ok || !payload.ok){const error=new Error(payload?.error?.code||'EXECUTION_FAILED');error.serviceUnavailable=response.status>=500||response.status===423;error.contentReviewPending=response.status===409&&payload?.error?.code==='TAROT_SELECTED_CARD_CONTENT_REVIEW_PENDING';throw error;}
+      readingIntake=confirmed;
       state.savedReadingId=null;render(payload.publicView);
     } catch (error) {
       const timedOut = error?.name === 'AbortError' || String(error?.message || '').includes('timeout');
@@ -481,6 +490,8 @@ function installation(scope = document) {
     if (!button) return;
     button.addEventListener('click', () => {
       state.currentView = null;
+      readingIntake=null;
+      drawIntake=null;
       state.savedReadingId=null;
       const save=q('[data-symbolic-save]',scope);if(save)save.disabled=true;
       const saveStatus=q('[data-save-status]',scope);if(saveStatus)saveStatus.textContent='';
@@ -501,6 +512,7 @@ function installation(scope = document) {
       const [spreadPayload, questionPayload] = await Promise.all(requests);
       state.spreadRegistry = spreadPayload;
       state.questionGuide = questionPayload || null;
+      intake=mountSymbolicIntake(q('[data-symbolic-question]',scope));
       renderSpreadSelector();
       if (state.questionGuide) renderQuestionGuide();
       else chooseSpread(state.spreadId);
@@ -510,11 +522,12 @@ function installation(scope = document) {
       q('[data-reshuffle]', scope)?.addEventListener('click', () => startDraw().catch(() => setExecutionStatus(t('Tarot is temporarily unavailable.', '塔罗暂时无法运行。'), 'error')));
       q('[data-symbolic-execute]', scope)?.addEventListener('click', () => execute());
       q('[data-symbolic-save]',scope)?.addEventListener('click',async()=>{
-        if(!state.currentView||state.savedReadingId||!state.saveTransportAllowed)return;
-        if(!confirm(t('Save this exact question and draw to your account?','把本次问题和选牌保存到你的账户吗？')))return;
+        if(!state.currentView||!readingIntake||state.savedReadingId||!state.saveTransportAllowed)return;
+        const reading=state.currentView;
+        if(!confirm(t('Save the confirmed question and draw to your account? The original question and background stay on this page.','把确认题和选牌保存到账户吗？原题和背景只保留在本页。')))return;
         const button=q('[data-symbolic-save]',scope),note=q('[data-save-status]',scope);button.disabled=true;
-        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading:state.currentView,retentionConsent:{accepted:true,policyVersion:'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1'}})}),payload=await response.json();if(!response.ok)throw Error();state.savedReadingId=payload.recordId;if(note)note.textContent=t('Saved to Account. Reopening uses this same draw.','已保存到账户；重开使用同一次选牌。');}
-        catch{if(note)note.textContent=t('Save was not confirmed. No new draw or purchase was made.','尚未确认保存；没有重新抽牌或购买。');button.disabled=false;}
+        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading,retentionConsent:{accepted:true,policyVersion:'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1'}})}),payload=await response.json();if(!response.ok||payload.ok!==true)throw Error();if(state.currentView!==reading)return;state.savedReadingId=payload.recordId;if(note)note.textContent=t('Confirmed question and draw saved. Background and original wording were not saved.','确认题和选牌已保存。背景及原题措辞未保存。');}
+        catch{if(state.currentView!==reading)return;if(note)note.textContent=t('Save was not confirmed. No new draw or purchase was made.','尚未确认保存；没有重新抽牌或购买。');button.disabled=false;}
       });
       q('[data-symbolic-question]', scope)?.addEventListener('input', state.questionGuide ? checkQuestion : updateButton);
       q('[data-use-reality-context]', scope)?.addEventListener('change', () => loadContext());

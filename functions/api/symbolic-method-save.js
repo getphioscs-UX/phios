@@ -1,3 +1,5 @@
+import {isolatedCustomerScope} from '../_lib/isolated-customer-scope-r1.js';
+import {SYMBOLIC_RETENTION_ACK,SYMBOLIC_SAVE_POLICY} from '../_lib/isolated-symbolic-scope-r1.js';
 import { requireSameOrigin } from '../account/oidc-auth.js';
 import { normalizeTrustedCkaAccess } from '../_lib/client-knowledge-ask-c.js';
 import { assertVerifiedSymbolicAccountIdentity } from '../symbolic-method-persistence/symbolic-account-identity-v1.js';
@@ -31,13 +33,16 @@ export async function onRequestPost(context) {
   }
 
   try {
-    const envelope = createSymbolicReadingPersistenceEnvelope(body);
+    const baseEnvelope = createSymbolicReadingPersistenceEnvelope(body);
+    const explicitScoped=isolatedCustomerScope(context)&&body.retentionConsent?.accepted===true&&body.retentionConsent.policyVersion===SYMBOLIC_SAVE_POLICY;
+    const envelope=explicitScoped?Object.freeze({...baseEnvelope,retentionAcknowledgement:Object.freeze({schemaVersion:SYMBOLIC_RETENTION_ACK,policyVersion:SYMBOLIC_SAVE_POLICY,ownerAccountId:identity.userId,acceptedAt:new Date().toISOString(),backgroundStored:false,commercialGrant:false})}):baseEnvelope;
     const store = createSymbolicReadingD1Store({db:context.env.RUNTIME_DB});
     const saved = await store.save({identity,envelope});
     return json({
       ok:true,
       saved:true,
       recordId:saved.recordId,
+      readingIntakeSaved:false,
       provider:saved.provider,
       governance:{
         verifiedIdentityUsed:true,

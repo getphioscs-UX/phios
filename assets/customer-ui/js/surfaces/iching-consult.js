@@ -1,3 +1,4 @@
+import {mountSymbolicIntake} from './symbolic-reading-intake-r1.js';
 import {renderIChingCustomerReading} from './iching-consult-renderer.js';
 
 const q=selector=>document.querySelector(selector);
@@ -17,6 +18,8 @@ let guestSaveAvailable=false;
 let latestView=null;
 let latestViews=null;
 let latestRequest=null;
+let latestIntake=null;
+const intake=mountSymbolicIntake(q('[data-consult-question]'));
 
 let coinLineIndex=0;
 let coinChoices={1:null,2:null,3:null};
@@ -28,7 +31,6 @@ function lineMark(value){return ({6:'⚋ ×',7:'⚊',8:'⚋',9:'⚊ ○'})[Numbe
 function linePositionLabel(index){return index===0?t('bottom line','初爻'):index===5?t('top line','上爻'):t(`line ${index+1}`,`第 ${index+1} 爻`);}
 function setServiceMessage(message=''){const node=q('[data-service-message]');if(!node)return;node.textContent=message;node.hidden=!message;}
 function setBusy(busy){for(const node of qa('[data-start-system-cast],[data-read-manual],[data-read-coins],[data-record-line]'))node.disabled=busy||!serviceReady||node.dataset.recordLineDisabled==='true';document.body.dataset.ichingBusy=String(busy);}
-function ensureQuestion(){const value=question();if(value)return value;setServiceMessage(t('Write one clear question before casting.','请先写下一个你想理解的问题，再开始起卦。'));q('[data-consult-question]')?.focus();q('[data-consult-question]')?.scrollIntoView({behavior:'smooth',block:'center'});return null;}
 function updateQuestionCount(){const node=q('[data-question-count]');if(node)node.textContent=String(q('[data-consult-question]')?.value?.length||0);if(serviceReady)setServiceMessage('');}
 function updateGuideImages(){const l=locale();const overview=q('[data-guide-overview-img]');const coin=q('[data-guide-three-coin-img]');if(overview)overview.src=ASSETS.overview[l];if(coin)coin.src=ASSETS.threeCoin[l];}
 
@@ -90,19 +92,22 @@ function renderCastProgress(lines,coins=[]){
   };
 }
 
-async function executeReading(body){
+async function executeReading(body,confirmed){
   latestRequest=body;
+  latestIntake=confirmed;
+  latestView=null;
+  latestViews=null;
   q('[data-reading]').hidden=false;
   q('[data-reading-loading]').hidden=false;
   q('[data-reading-content]').innerHTML='';
   q('[data-reading-actions]').hidden=true;
   try{
-    const response=await fetch('/api/iching-full-execute',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',body:JSON.stringify({...body,locale:locale()})});
+    const response=await fetch('/api/iching-full-execute',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},cache:'no-store',body:JSON.stringify({...body,locale:confirmed.locale})});
     const payload=await response.json().catch(()=>null);
     if(!response.ok||!payload?.publicView){const error=new Error(payload?.error?.code||'READING_UNAVAILABLE');error.serviceUnavailable=response.status>=500||response.status===423;throw error;}
     latestView=payload.publicView;
     latestViews=payload.languageViews||null;
-    q('[data-reading-content]').innerHTML=renderIChingCustomerReading(latestView,locale());
+    q('[data-reading-content]').innerHTML=renderIChingCustomerReading(latestViews?.[locale()]||latestView,locale());
     q('[data-reading-actions]').hidden=false;
     q('[data-account-save-reading]').disabled=false;
     q('[data-save-status]').textContent='';
@@ -119,7 +124,9 @@ async function executeReading(body){
 }
 
 async function systemCast(){
-  const currentQuestion=ensureQuestion();if(!currentQuestion)return;
+  if(document.body.dataset.ichingBusy==='true')return;
+  const confirmed=intake.requireConfirmed();if(!confirmed)return;
+  const currentQuestion=confirmed.confirmedQuestion;
   if(!serviceReady){await refreshService();if(!serviceReady)return;}
   setBusy(true);setServiceMessage(t('Casting the six lines…','正在形成六爻……'));
   try{
@@ -128,26 +135,30 @@ async function systemCast(){
     const cast=payload.cast;const lines=cast.selection?.selectedSymbols?.map(Number)||[];const coins=cast.selection?.coinGroups||[];
     await renderCastProgress(lines,coins)();
     setServiceMessage(t('The six lines are complete. Preparing the interpretation…','六爻已经形成，正在整理解释……'));
-    await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'SYSTEM_RANDOM',randomSelectionEvidence:cast.randomSelectionEvidence,governedCast:cast,sessionId:cast.castId,timestamp:cast.createdAt,projectionVersion:'1.0.0',useCurrentRealityContext:false});
+    await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'SYSTEM_RANDOM',randomSelectionEvidence:cast.randomSelectionEvidence,governedCast:cast,sessionId:cast.castId,timestamp:cast.createdAt,projectionVersion:'1.0.0',useCurrentRealityContext:false},confirmed);
   }catch(error){serviceReady=false;setBusy(false);setServiceMessage(t('Casting is unavailable. Your question is kept; no completed cast has been replaced.','起卦服务不可用。问题保留，已有完整卦不会被替换。'));}
 }
 async function readManual(){
-  const currentQuestion=ensureQuestion();if(!currentQuestion)return;
+  if(document.body.dataset.ichingBusy==='true')return;
+  const confirmed=intake.requireConfirmed();if(!confirmed)return;
+  const currentQuestion=confirmed.confirmedQuestion;
   if(!serviceReady){await refreshService();if(!serviceReady)return;}
   const lines=qa('[data-manual-line]').sort((a,b)=>Number(a.dataset.manualLine)-Number(b.dataset.manualLine)).map(node=>Number(node.value));
   setBusy(true);setServiceMessage(t('Preparing the reading…','正在整理这次阅读……'));
-  await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'MANUAL_LINES',lines,sessionId:crypto.randomUUID?.()||`ICH-MANUAL-${Date.now()}`,timestamp:new Date().toISOString(),projectionVersion:'1.0.0',useCurrentRealityContext:false});
+  await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'MANUAL_LINES',lines,sessionId:crypto.randomUUID?.()||`ICH-MANUAL-${Date.now()}`,timestamp:new Date().toISOString(),projectionVersion:'1.0.0',useCurrentRealityContext:false},confirmed);
 }
 async function readCoins(){
-  const currentQuestion=ensureQuestion();if(!currentQuestion)return;
+  if(document.body.dataset.ichingBusy==='true')return;
+  const confirmed=intake.requireConfirmed();if(!confirmed)return;
+  const currentQuestion=confirmed.confirmedQuestion;
   if(recordedCoinLines.length!==6)return;
   if(!serviceReady){await refreshService();if(!serviceReady)return;}
   setBusy(true);setServiceMessage(t('Preparing the reading…','正在整理这次阅读……'));
-  await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'COIN_CAST',coinLines:recordedCoinLines.map(item=>item.coins),sessionId:crypto.randomUUID?.()||`ICH-COIN-${Date.now()}`,timestamp:new Date().toISOString(),projectionVersion:'1.0.0',useCurrentRealityContext:false});
+  await executeReading({method:'I_CHING',question:currentQuestion,inputMode:'COIN_CAST',coinLines:recordedCoinLines.map(item=>item.coins),sessionId:crypto.randomUUID?.()||`ICH-COIN-${Date.now()}`,timestamp:new Date().toISOString(),projectionVersion:'1.0.0',useCurrentRealityContext:false},confirmed);
 }
 function collapseWorkflow(){q('[data-workflow-body]').hidden=true;q('[data-workflow-complete]').hidden=false;}
 function toggleWorkflow(){const body=q('[data-workflow-body]');body.hidden=!body.hidden;q('[data-workflow-complete] button').textContent=body.hidden?t('Review question & cast','查看问题与起卦过程'):t('Hide question & cast','收起问题与起卦过程');if(!body.hidden)q('[data-workflow]')?.scrollIntoView({behavior:'smooth',block:'start'});}
-function resetReading(){latestView=null;latestRequest=null;q('[data-reading]').hidden=true;q('[data-workflow-body]').hidden=false;q('[data-workflow-complete]').hidden=true;q('[data-cast-progress]').hidden=true;q('[data-cast-lines]').innerHTML='';resetCoinRecorder();qa('.icx-steps li').forEach((li,index)=>li.classList.toggle('is-active',index===0));q('[data-consult-question]')?.focus();q('[data-workflow]')?.scrollIntoView({behavior:'smooth',block:'start'});}
+function resetReading(){latestView=null;latestViews=null;latestRequest=null;latestIntake=null;q('[data-reading]').hidden=true;q('[data-workflow-body]').hidden=false;q('[data-workflow-complete]').hidden=true;q('[data-cast-progress]').hidden=true;q('[data-cast-lines]').innerHTML='';resetCoinRecorder();qa('.icx-steps li').forEach((li,index)=>li.classList.toggle('is-active',index===0));q('[data-consult-question]')?.focus();q('[data-workflow]')?.scrollIntoView({behavior:'smooth',block:'start'});}
 async function saveReading(){
   if(!latestView||!latestRequest)return;
   if(!confirm(t('Save this reading to your signed guest session? Nothing is saved unless you confirm.','要把这次阅读保存到当前签名访客会话吗？只有你确认后才会保存。')))return;
@@ -160,7 +171,8 @@ async function saveReading(){
 async function saveToAccount(){
   const reading=latestView;
   const request=latestRequest;
-  if(!reading||!request||!confirm(t('Save this exact question and cast to your PHI OS account?','把本次问题和卦象保存到你的 PHI OS 账户吗？')))return;
+  const readingIntake=latestIntake;
+  if(!reading||!request||!readingIntake||!confirm(t('Save the confirmed question and cast to your PHI OS account? The original question and background stay on this page.','把确认题和卦象保存到你的 PHI OS 账户吗？原题和背景只保留在本页。')))return;
   const button=q('[data-account-save-reading]');
   const status=q('[data-save-status]');
   button.disabled=true;
@@ -171,7 +183,7 @@ async function saveToAccount(){
     });
     if(latestRequest!==request)return;
     if(response.status===401)status.textContent=t('Sign in to your account in a separate tab, then return here to save this cast.','请在另一个标签页登录账户，再回到这里保存本次卦象。');
-    else if(response.ok)status.textContent=t('Saved to Account. Reopening uses this same cast.','已保存到账户，重新阅读会沿用本次卦象。');
+    else if(response.ok&&(await response.json()).ok===true&&latestRequest===request)status.textContent=t('Confirmed question and cast saved. Background and original wording were not saved.','确认题和卦象已保存。背景及原题措辞未保存。');
     else throw Error('SAVE_UNAVAILABLE');
   } catch {
     if(latestRequest===request)status.textContent=t('Save could not be confirmed.','无法确认是否已保存。');

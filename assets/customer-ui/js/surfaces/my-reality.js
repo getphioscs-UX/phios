@@ -1,3 +1,4 @@
+import {installSelfSourcePicker} from './self-source-picker-r1.js';
 import '../account-session-signal.js';
 import './profile-account-bridge.js';
 import {installSubjectWorkspace} from './subject-workspace-r1.js';
@@ -217,3 +218,5 @@ window.addEventListener('phios:account-logout',()=>{render({state:'EMPTY',overvi
 
 void installSubjectWorkspace();
 
+
+void installSelfSourcePicker();

@@ -1,6 +1,9 @@
+import {handleC3SelfSourceBindingMutation,readC3SelfSourceCatalogue} from './personal-family/c3-self-source-binding-service-r1.js';
 import {onRequest as accountPersonsApi} from './api/account-persons.js';
+import {onRequest as nativeApiMiddleware} from './api/_middleware.js';
+import {onRequestPost as saveSymbolicReadingApi} from './api/symbolic-method-save.js';
 import {authApi,authenticate,requireSameOrigin} from './account/oidc-auth.js';
-import {isolatedCustomerScope,sealIsolatedAuthBinding,isolatedPersonCapability} from './_lib/isolated-customer-scope-r1.js';
+import {isolatedCustomerScope,sealIsolatedAuthBinding,isolatedPersonCapability,isolatedSymbolicCapability,isolatedSelfSourceMutationCapability} from './_lib/isolated-customer-scope-r1.js';
 import {verifyCloudflareAccessJwt} from './iching-limited-production/iching-limited-production-v1.js';
 import { maintenanceMode, guardD1Binding, d1ViolationCount, maintenanceResponse } from './_lib/d1-maintenance-guard.js';
 import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
@@ -11,9 +14,13 @@ export async function onRequest(context) {
   // Account/OIDC identity, adult consent and product rights remain independent.
   if(context.env?.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&!['127.0.0.1','localhost','[::1]'].includes(new URL(context.request.url).hostname)){
     const env=context.env,u=new URL(context.request.url);
-    if(env.PHIOS_ENVIRONMENT!=='qa'||env.PHIOS_D1_MAINTENANCE_MODE!=='READ_ONLY'||u.origin!==env.PHIOS_ISOLATED_TEST_ORIGIN)return new Response('Test environment unavailable',{status:503,headers:{'Cache-Control':'no-store'}});
+    const canonicalOrigin=u.origin===env.PHIOS_ISOLATED_TEST_ORIGIN;
+    const immutableRead=['GET','HEAD'].includes(context.request.method)&&u.protocol==='https:'&&!u.port&&/^[a-f0-9]{8}\.phios-github\.pages\.dev$/.test(u.hostname)&&!/^\/api(?:\/|$)/.test(u.pathname);
+    if(env.PHIOS_ENVIRONMENT!=='qa'||env.PHIOS_D1_MAINTENANCE_MODE!=='READ_ONLY'||!canonicalOrigin&&!immutableRead)return new Response('Test environment unavailable',{status:503,headers:{'Cache-Control':'no-store'}});
     const jwt=context.request.headers.get('cf-access-jwt-assertion')||'';
     try{if(!jwt||jwt.length>10000)throw Error('ACCESS_REQUIRED');const access=await verifyCloudflareAccessJwt({jwt,teamDomain:env.PHIOS_TEST_ACCESS_TEAM_DOMAIN,audiences:new Set(String(env.PHIOS_TEST_ACCESS_AUD||'').split(',').filter(Boolean)),allowedEmails:new Set(String(env.PHIOS_TEST_ACCESS_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),fetchImpl:(url,options)=>fetch(url,{...options,redirect:'manual',signal:AbortSignal.timeout(10000)})});context.data||={};context.data.isolatedTestAccess=access;}catch{return new Response('Authorised test access required',{status:403,headers:{'Cache-Control':'no-store'}});}
+    // Immutable protected previews reuse the canonical QA Account callback. APIs and writes never move origin.
+    if(!canonicalOrigin)return Response.redirect(new URL(u.pathname+u.search,env.PHIOS_ISOLATED_TEST_ORIGIN).href,308);
   }
   const isolatedAuthCapability=sealIsolatedAuthBinding(context.env);
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
@@ -43,6 +50,43 @@ export async function onRequest(context) {
       if(!identity)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401,headers:{'Cache-Control':'no-store'}});
       return accountPersonsApi({...context,env:{...context.env,RUNTIME_DB:isolatedPersonCapability(context.env)},data:{...context.data,symbolicAccountIdentity:identity}});
     }catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}
+  }
+  if(entryUrl.pathname==='/api/symbolic-method-save'&&context.request.method==='POST'&&context.env.PHIOS_ISOLATED_SYMBOLIC_WRITES==='true'){
+    if(!isolatedCustomerScope(context))return maintenanceResponse();
+    const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+    Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
+    try{
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415});
+      const raw=await context.request.clone().text();if(raw.length>131072)return Response.json({ok:false,code:'SYMBOLIC_SAVE_INPUT_TOO_LARGE'},{status:413});
+      const body=JSON.parse(raw);
+      if(!body||Object.keys(body).some(k=>!['method','reading','retentionConsent'].includes(k))||body.reading?.readingIntake||body.reading?.realityContext?.usingCurrentRealityContext===true)return Response.json({ok:false,code:'ENCRYPTED_CONTEXT_OWNER_REQUIRED'},{status:422});
+      const identity=await authenticate(context);
+      if(!identity)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401});
+      const capability=isolatedSymbolicCapability(context.env,identity.userId);if(!capability)return maintenanceResponse();
+      const scoped={...context,env:{...context.env,RUNTIME_DB:capability},data:{...context.data},next:null};
+      scoped.next=()=>saveSymbolicReadingApi(scoped);
+      return nativeApiMiddleware(scoped);
+    }catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}
+  }
+  if(entryUrl.pathname==='/api/account-self-source-bindings'){
+    if(!isolatedCustomerScope(context)||context.env.PHIOS_ISOLATED_SELF_SUBJECT_WRITES!=='true')return maintenanceResponse();
+    const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+    Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
+    const headers={'Cache-Control':'no-store'};
+    try{
+      const identity=await authenticate(context);
+      if(!identity?.verified||!identity.authenticated)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401,headers});
+      if(context.request.method==='GET')return Response.json({ok:true,catalogue:await readC3SelfSourceCatalogue(context,{locale:entryUrl.searchParams.get('lang')||'en'})},{headers});
+      if(context.request.method!=='POST')return new Response(null,{status:405,headers});
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415,headers});
+      const raw=await context.request.text();if(new TextEncoder().encode(raw).length>16384)return new Response(null,{status:413,headers});
+      const cap=isolatedSelfSourceMutationCapability(context.env,identity,context.data.isolatedTestAccess.expiresAt);
+      if(!cap)return maintenanceResponse();
+      const result=await handleC3SelfSourceBindingMutation({...context,data:{...context.data,c3SelfBindingMutationCapability:cap}},JSON.parse(raw));
+      return Response.json({ok:true,result},{headers});
+    }catch(e){const status=Number.isInteger(e.status)&&e.status>=400&&e.status<600?e.status:409;return Response.json({ok:false,code:typeof e.code==='string'?e.code:'SELF_SOURCE_REQUEST_REJECTED'},{status,headers});}
   }
   const mode = maintenanceMode(context.env.PHIOS_D1_MAINTENANCE_MODE);
   if (mode === 'OFF') return context.next();
