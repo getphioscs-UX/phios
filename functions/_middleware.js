@@ -1,3 +1,5 @@
+import {authApi} from './account/oidc-auth.js';
+import {isolatedCustomerScope,sealIsolatedAuthBinding} from './_lib/isolated-customer-scope-r1.js';
 import {verifyCloudflareAccessJwt} from './iching-limited-production/iching-limited-production-v1.js';
 import { maintenanceMode, guardD1Binding, d1ViolationCount, maintenanceResponse } from './_lib/d1-maintenance-guard.js';
 import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
@@ -12,6 +14,7 @@ export async function onRequest(context) {
     const jwt=context.request.headers.get('cf-access-jwt-assertion')||'';
     try{if(!jwt||jwt.length>10000)throw Error('ACCESS_REQUIRED');const access=await verifyCloudflareAccessJwt({jwt,teamDomain:env.PHIOS_TEST_ACCESS_TEAM_DOMAIN,audiences:new Set(String(env.PHIOS_TEST_ACCESS_AUD||'').split(',').filter(Boolean)),allowedEmails:new Set(String(env.PHIOS_TEST_ACCESS_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),fetchImpl:(url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(10000)})});context.data||={};context.data.isolatedTestAccess=access;}catch{return new Response('Authorised test access required',{status:403,headers:{'Cache-Control':'no-store'}});}
   }
+  const isolatedAuthCapability=sealIsolatedAuthBinding(context.env);
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
   const entryUrl = new URL(context.request.url);
   if (['GET','HEAD'].includes(context.request.method) && ['/reality-entry','/reality-entry/','/reality-entry.html'].includes(entryUrl.pathname)) {
@@ -19,6 +22,15 @@ export async function onRequest(context) {
     return Response.redirect(entryUrl.href,308);
   }
   if(lockedLocalEvidencePath(new URL(context.request.url).pathname)||financialQaPath(new URL(context.request.url).pathname)||rawWorldSnapshotPath(new URL(context.request.url).pathname)||privateReportSourcePath(new URL(context.request.url).pathname)||retiredResearchTopicPath(new URL(context.request.url).pathname))return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+  // Only the existing native Account routes receive this finite Sandbox SQL capability.
+  // Other routes and all background work retain the permanent READ_ONLY binding.
+  const authAction=/^\/api\/auth\/(login|callback|session|logout)$/.exec(entryUrl.pathname)?.[1];
+  if(authAction&&context.env.PHIOS_ISOLATED_AUTH_WRITES==='true'){
+    if(!isolatedCustomerScope(context)||!isolatedAuthCapability)return maintenanceResponse();
+    const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+    Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
+    return authApi({...context,env:{...context.env,RUNTIME_DB:isolatedAuthCapability}},authAction);
+  }
   const mode = maintenanceMode(context.env.PHIOS_D1_MAINTENANCE_MODE);
   if (mode === 'OFF') return context.next();
   if (mode !== 'READ_ONLY') return maintenanceResponse();

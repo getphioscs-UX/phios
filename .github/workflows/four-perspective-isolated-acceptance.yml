@@ -34,6 +34,10 @@ jobs:
         run: npm run check:four-perspective:bnm
       - name: Existing member credits, source permissions and zero-cost replay
         run: npm run check:four-perspective:membership
+      - name: Finite Sandbox auth capability and native Account separation
+        run: npm run check:four-perspective:private
+      - name: Exact Sandbox Price and book language contracts
+        run: npm run check:commerce-qa-price-current
       - name: Preserve exact source cleanliness
         run: git diff --exit-code
       - uses: actions/upload-artifact@v4

@@ -60,8 +60,10 @@ async function stripeRequest(env, path, options = {}) {
 export async function verifyCommerceQaPrice(env,product,fetcher){
  if(commerceEnvironment(env)!=='QA')throw Object.assign(Error('QA price verification only.'),{status:503,code:'stripe_qa_required'});
  requireStripeCommerce(env);
+ if(!/^price_[A-Za-z0-9]+$/.test(product?.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product?.qaProductId||''))throw Object.assign(Error('Sandbox price binding is required.'),{status:503,code:'stripe_qa_price_binding_required'});
  const p=await stripeRequest(env,`/prices/${encodeURIComponent(product.qaPriceId)}`,{fetcher});
- if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING'))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(product.category==='BOOK'&&product.baseProductId&&(!p.metadata||p.metadata.commerce_product_id!==product.productId||p.metadata.language!==product.language||p.metadata.publication_book_code!=='BOOK-'+product.publicationVolume))throw Object.assign(Error('Sandbox book language identity does not match.'),{status:503,code:'stripe_qa_book_language_mismatch'});
  return{priceId:p.id,amountMinor:p.unit_amount,currency:p.currency,verified:true};
 }
 export async function createCheckoutSession({

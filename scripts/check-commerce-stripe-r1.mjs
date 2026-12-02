@@ -241,7 +241,7 @@ await test('active single products fulfill after verified payment',async()=>{
       assert.equal(reportCapability.setupAvailable,false,'offline fixture must not admit report sales');
       assert.equal(response.status,409,product.productId);
       assert.equal((await response.json()).error,reportCapability.blockedReason);
-      assert.equal(stripeCalls.length,beforeCalls+(product.qaPriceVerificationRequired?1:0),'report rejection permits only Price GET');
+      assert.equal(stripeCalls.length,beforeCalls+1,'every QA checkout verifies its exact Price before report capability rejection');assert.equal(stripeCalls.at(-1).pathname,'/v1/prices/'+product.qaPriceId,'unadmitted report permits only its registered Price read');
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'unadmitted report must not create an order');
       continue;
     }
