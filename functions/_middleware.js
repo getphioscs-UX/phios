@@ -1,5 +1,6 @@
-import {authApi} from './account/oidc-auth.js';
-import {isolatedCustomerScope,sealIsolatedAuthBinding} from './_lib/isolated-customer-scope-r1.js';
+import {onRequest as accountPersonsApi} from './api/account-persons.js';
+import {authApi,authenticate,requireSameOrigin} from './account/oidc-auth.js';
+import {isolatedCustomerScope,sealIsolatedAuthBinding,isolatedPersonCapability} from './_lib/isolated-customer-scope-r1.js';
 import {verifyCloudflareAccessJwt} from './iching-limited-production/iching-limited-production-v1.js';
 import { maintenanceMode, guardD1Binding, d1ViolationCount, maintenanceResponse } from './_lib/d1-maintenance-guard.js';
 import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
@@ -12,7 +13,7 @@ export async function onRequest(context) {
     const env=context.env,u=new URL(context.request.url);
     if(env.PHIOS_ENVIRONMENT!=='qa'||env.PHIOS_D1_MAINTENANCE_MODE!=='READ_ONLY'||u.origin!==env.PHIOS_ISOLATED_TEST_ORIGIN)return new Response('Test environment unavailable',{status:503,headers:{'Cache-Control':'no-store'}});
     const jwt=context.request.headers.get('cf-access-jwt-assertion')||'';
-    try{if(!jwt||jwt.length>10000)throw Error('ACCESS_REQUIRED');const access=await verifyCloudflareAccessJwt({jwt,teamDomain:env.PHIOS_TEST_ACCESS_TEAM_DOMAIN,audiences:new Set(String(env.PHIOS_TEST_ACCESS_AUD||'').split(',').filter(Boolean)),allowedEmails:new Set(String(env.PHIOS_TEST_ACCESS_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),fetchImpl:(url,options)=>fetch(url,{...options,signal:AbortSignal.timeout(10000)})});context.data||={};context.data.isolatedTestAccess=access;}catch{return new Response('Authorised test access required',{status:403,headers:{'Cache-Control':'no-store'}});}
+    try{if(!jwt||jwt.length>10000)throw Error('ACCESS_REQUIRED');const access=await verifyCloudflareAccessJwt({jwt,teamDomain:env.PHIOS_TEST_ACCESS_TEAM_DOMAIN,audiences:new Set(String(env.PHIOS_TEST_ACCESS_AUD||'').split(',').filter(Boolean)),allowedEmails:new Set(String(env.PHIOS_TEST_ACCESS_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean)),fetchImpl:(url,options)=>fetch(url,{...options,redirect:'manual',signal:AbortSignal.timeout(10000)})});context.data||={};context.data.isolatedTestAccess=access;}catch{return new Response('Authorised test access required',{status:403,headers:{'Cache-Control':'no-store'}});}
   }
   const isolatedAuthCapability=sealIsolatedAuthBinding(context.env);
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
@@ -30,6 +31,18 @@ export async function onRequest(context) {
     const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
     Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
     return authApi({...context,env:{...context.env,RUNTIME_DB:isolatedAuthCapability}},authAction);
+  }
+  if(entryUrl.pathname==='/api/account-persons'&&context.request.method==='POST'&&context.env.PHIOS_ISOLATED_PERSON_WRITES==='true'){
+    if(!isolatedCustomerScope(context)||!isolatedPersonCapability(context.env))return maintenanceResponse();
+    const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+    Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
+    try{
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415});
+      const identity=await authenticate(context);
+      if(!identity)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401,headers:{'Cache-Control':'no-store'}});
+      return accountPersonsApi({...context,env:{...context.env,RUNTIME_DB:isolatedPersonCapability(context.env)},data:{...context.data,symbolicAccountIdentity:identity}});
+    }catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}
   }
   const mode = maintenanceMode(context.env.PHIOS_D1_MAINTENANCE_MODE);
   if (mode === 'OFF') return context.next();

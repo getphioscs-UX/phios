@@ -425,7 +425,7 @@ function installation(scope = document) {
     const nextDisplay = q('[data-next-display]', scope);
     if (nextDisplay) nextDisplay.innerHTML = `<p>${esc(localizedReadingText(t(composition.wholeSpreadSynthesis.decisionBoundary.en, composition.wholeSpreadSynthesis.decisionBoundary.zhHans),composition))}</p>`;
     setExecutionStatus(t('Basic reading ready. No LLM interpretation was generated.', '基础读取已生成，未调用 LLM 深入解读。'), 'done');
-    const save=q('[data-symbolic-save]',scope);if(save)save.disabled=!(state.saveTransportAllowed&&state.contextPayload?.account?.saveContractAvailable===true&&!state.savedReadingId);
+    const save=q('[data-symbolic-save]',scope);if(save)save.disabled=!(state.saveTransportAllowed&&(state.contextPayload?.account?.explicitSaveAvailable===true||state.contextPayload?.account?.saveContractAvailable===true)&&!state.savedReadingId);
     results.scrollIntoView({ behavior: 'smooth' });
   }
 
@@ -513,7 +513,7 @@ function installation(scope = document) {
         if(!state.currentView||state.savedReadingId||!state.saveTransportAllowed)return;
         if(!confirm(t('Save this exact question and draw to your account?','把本次问题和选牌保存到你的账户吗？')))return;
         const button=q('[data-symbolic-save]',scope),note=q('[data-save-status]',scope);button.disabled=true;
-        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading:state.currentView})}),payload=await response.json();if(!response.ok)throw Error();state.savedReadingId=payload.recordId;if(note)note.textContent=t('Saved to Account. Reopening uses this same draw.','已保存到账户；重开使用同一次选牌。');}
+        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading:state.currentView,retentionConsent:{accepted:true,policyVersion:'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1'}})}),payload=await response.json();if(!response.ok)throw Error();state.savedReadingId=payload.recordId;if(note)note.textContent=t('Saved to Account. Reopening uses this same draw.','已保存到账户；重开使用同一次选牌。');}
         catch{if(note)note.textContent=t('Save was not confirmed. No new draw or purchase was made.','尚未确认保存；没有重新抽牌或购买。');button.disabled=false;}
       });
       q('[data-symbolic-question]', scope)?.addEventListener('input', state.questionGuide ? checkQuestion : updateButton);

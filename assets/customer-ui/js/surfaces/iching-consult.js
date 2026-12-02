@@ -17,7 +17,7 @@ let guestSaveAvailable=false;
 let latestView=null;
 let latestViews=null;
 let latestRequest=null;
-let latestPersonalizationFailure=null;
+
 let coinLineIndex=0;
 let coinChoices={1:null,2:null,3:null};
 let recordedCoinLines=[];
@@ -102,10 +102,10 @@ async function executeReading(body){
     if(!response.ok||!payload?.publicView){const error=new Error(payload?.error?.code||'READING_UNAVAILABLE');error.serviceUnavailable=response.status>=500||response.status===423;throw error;}
     latestView=payload.publicView;
     latestViews=payload.languageViews||null;
-    latestPersonalizationFailure=payload.personalization?.failure||null;
-    if(latestPersonalizationFailure)setServiceMessage(t(latestPersonalizationFailure.messageEn,latestPersonalizationFailure.messageZhHans));
     q('[data-reading-content]').innerHTML=renderIChingCustomerReading(latestView,locale());
     q('[data-reading-actions]').hidden=false;
+    q('[data-account-save-reading]').disabled=false;
+    q('[data-save-status]').textContent='';
     q('[data-save-reading]').hidden=!guestSaveAvailable;
     collapseWorkflow();
     q('[data-reading]').focus({preventScroll:true});
@@ -157,9 +157,32 @@ async function saveReading(){
   const response=await fetch('/api/iching-full-save',{method:'POST',headers:{'content-type':'application/json',accept:'application/json'},body:JSON.stringify({question:latestRequest.question,methodEvidence,projection,reading:latestView,userNotes:'',retentionConsent:{accepted:true,scope:'SYMBOLIC_READING',policyVersion:'ICHING-GUEST-RETENTION-v1'}})});
   const payload=await response.json().catch(()=>null);q('[data-save-status]').textContent=payload?.ok?t('Saved.','已保存。'):t('Save is temporarily unavailable.','暂时无法保存。');
 }
+async function saveToAccount(){
+  const reading=latestView;
+  const request=latestRequest;
+  if(!reading||!request||!confirm(t('Save this exact question and cast to your PHI OS account?','把本次问题和卦象保存到你的 PHI OS 账户吗？')))return;
+  const button=q('[data-account-save-reading]');
+  const status=q('[data-save-status]');
+  button.disabled=true;
+  try {
+    const response=await fetch('/api/symbolic-method-save',{
+      method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({method:'I_CHING',question:request.question,reading,retentionConsent:{accepted:true,policyVersion:'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1'}})
+    });
+    if(latestRequest!==request)return;
+    if(response.status===401)status.textContent=t('Sign in to your account in a separate tab, then return here to save this cast.','请在另一个标签页登录账户，再回到这里保存本次卦象。');
+    else if(response.ok)status.textContent=t('Saved to Account. Reopening uses this same cast.','已保存到账户，重新阅读会沿用本次卦象。');
+    else throw Error('SAVE_UNAVAILABLE');
+  } catch {
+    if(latestRequest===request)status.textContent=t('Save could not be confirmed.','无法确认是否已保存。');
+  } finally {
+    if(latestRequest===request)button.disabled=false;
+  }
+}
+q('[data-account-save-reading]')?.addEventListener('click',saveToAccount);
+
 function rerenderLocale(){
   updateGuideImages();renderCoinRecorder();
-  if(latestPersonalizationFailure)setServiceMessage(t(latestPersonalizationFailure.messageEn,latestPersonalizationFailure.messageZhHans));
   if(latestView)q('[data-reading-content]').innerHTML=latestViews?.[locale()]?renderIChingCustomerReading(latestViews[locale()],locale()):t('This language version is unavailable; the original cast is unchanged.','此语言版本不可用，原卦保持不变。');
   qa('[data-question-prompt]').forEach(btn=>{btn.textContent=isZh()?btn.dataset.zh:btn.dataset.en;});
   if(!serviceReady)void refreshService(); // One idempotent status GET, never a cast replay.

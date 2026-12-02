@@ -39,7 +39,8 @@ export async function generateAccountReportQuestion(context,body,{openMaterial=o
  const sections=source.visualReportIr?.sections;
  if(!Array.isArray(sections)||!sections.length)fail('FOLLOWUP_REPORT_SOURCE_REQUIRED');
  const priorQuestion=history.rows.find(row=>row.request_id===body.requestId);
- if(history.includedRemaining<=0&&priorQuestion?.included_slot==null)return generateContinuityReportQuestion({context,body,candidate,sections,fetcher});
+ if(priorQuestion?.access_basis==='PHIOS_MEMBERSHIP'&&priorQuestion.history_state==='COMPLETE')return generateContinuityReportQuestion({context,body,candidate,sections,fetcher});
+ if(priorQuestion?.access_basis==='PHIOS_MEMBERSHIP'||(history.includedRemaining<=0&&!priorQuestion))fail('REPORT_QUESTIONS_EXHAUSTED',402);
  const allowed=new Set(sections.flatMap(s=>s.authorityRefs||[]));
  if(!allowed.size)fail('FOLLOWUP_GOVERNED_REFS_REQUIRED');
  let model;try{model=JSON.parse(env.REPORT_FOLLOWUP_MODEL_PROFILE)}catch{fail('FOLLOWUP_VERIFIED_MODEL_REQUIRED',503);}

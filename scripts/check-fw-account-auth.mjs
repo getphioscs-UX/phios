@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import {isolatedAuthDatabase} from '../functions/_lib/isolated-customer-scope-r1.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -64,6 +66,6 @@ for(const issuer of ['https://custom-auth.example/','https://tenant.example/','h
  assert.equal(await authenticate(context('/api/private',{headers:{cookie:session+'tampered'}})),null);
 }
 assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n,3,'same subject under different issuers cannot merge');
-fs.mkdirSync('docs/financial-will-successor-r1/fw-production',{recursive:true});
-fs.writeFileSync('docs/financial-will-successor-r1/fw-production/auth-evidence.json',JSON.stringify({passed:true,providerMode:'SYNTHETIC_OIDC_WITH_REAL_RSA_SIGNATURES',realProviderLogin:'NOT_RUN',migration:'0007_account_oidc_sessions.sql',sqliteMigrations:'PASS',...counts},null,2)+'\n');
+const currentEvidence=process.env.PHIOS_DECISION_TEST_OUTPUT||path.join(os.tmpdir(),'phios-native-account-current');fs.mkdirSync(currentEvidence,{recursive:true});
+fs.writeFileSync(path.join(currentEvidence,'auth-evidence-current.json'),JSON.stringify({passed:true,providerMode:'SYNTHETIC_OIDC_WITH_REAL_RSA_SIGNATURES',realProviderLogin:'NOT_RUN',migration:'0007_account_oidc_sessions.sql',sqliteMigrations:'PASS',...counts},null,2)+'\n');
 console.log('PASS OIDC custom/default issuer, signed token, PKCE, nonce/state, verified email, subject mapping, session revocation, CSRF and migration idempotence. Live Auth0 login not claimed.');

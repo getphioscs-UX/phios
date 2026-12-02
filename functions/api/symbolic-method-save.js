@@ -1,3 +1,4 @@
+import { requireSameOrigin } from '../account/oidc-auth.js';
 import { normalizeTrustedCkaAccess } from '../_lib/client-knowledge-ask-c.js';
 import { assertVerifiedSymbolicAccountIdentity } from '../symbolic-method-persistence/symbolic-account-identity-v1.js';
 import { createSymbolicReadingPersistenceEnvelope } from '../symbolic-method-persistence/symbolic-reading-envelope-v1.js';
@@ -9,7 +10,6 @@ const json = (body,status=200) => new Response(JSON.stringify(body),{status,head
 export async function onRequestPost(context) {
   const access = normalizeTrustedCkaAccess(context?.data?.ckaAccess || {});
   if (access.accountState !== 'ACCOUNT') return json({ok:false,error:{code:'ACCOUNT_REQUIRED'},governance:{guestHiddenHistoryPersisted:false,localStorageFallbackAllowed:false}},401);
-  if (!access.retentionPolicyAccepted) return json({ok:false,error:{code:'RETENTION_POLICY_REQUIRED'},governance:{retentionExplicit:false}},403);
 
   let identity;
   try { identity = assertVerifiedSymbolicAccountIdentity(context?.data?.symbolicAccountIdentity || {}); }
@@ -20,6 +20,15 @@ export async function onRequestPost(context) {
   let body;
   try { body = await context.request.json(); }
   catch { return json({ok:false,error:{code:'INVALID_JSON'}},400); }
+
+  if (!access.retentionPolicyAccepted) {
+    try { requireSameOrigin(context.request); }
+    catch { return json({ok:false,error:{code:"SAME_ORIGIN_REQUIRED"}},403); }
+    const consent = body?.retentionConsent;
+    if (consent?.accepted !== true || consent.policyVersion !== 'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1') {
+      return json({ok:false,error:{code:'RETENTION_POLICY_REQUIRED'},governance:{retentionExplicit:false}},403);
+    }
+  }
 
   try {
     const envelope = createSymbolicReadingPersistenceEnvelope(body);

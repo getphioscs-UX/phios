@@ -13,7 +13,7 @@ export function renderNumR28Diagram({diagram:d,publication:p,locale}){
  const rule=(x,y,x2,y2,kind='')=>`<path class="link ${kind}" d="M${x},${y} L${x2},${y2}"/>`;
  const medallion=(x,y,value,label,detail=[])=>`<g><circle class="halo" cx="${x}" cy="${y}" r="32"/><circle class="ring" cx="${x}" cy="${y}" r="25"/>${text(x,y+8,value,'value','middle')}${lines(x,y+54,label,'label','middle')}${lines(x,y+54+label.length*18,detail,'note','middle')}</g>`;
  const full=p.publicationScope==='FULL19';
- const empty=(reason)=>`<path class="link" d="M35 65 H685 M35 165 H685"/>${lines(360,100,tr(full?'本章所需姓名资料尚未完整':'所需资料未提供或未通过准入',full?'The name inputs for this chapter are incomplete':'Required inputs are absent or not admitted'),'label','middle')}${lines(360,140,wrap(reason||'',75),'note','middle')}`;
+ const empty=(reason)=>`<path class="link" d="M35 65 H685 M35 165 H685"/>${lines(360,100,tr(d.logicalPageId==='P20'?(!view.targetDate?'未提供目标日期，不生成个人日期周期':'当前原生计算未返回日期周期，保持未知'):full?'本章所需姓名资料尚未完整':'所需资料未提供或未通过准入',d.logicalPageId==='P20'?(!view.targetDate?'No target date was supplied; no personal calendar cycle.':'The native calendar cycle is unavailable; it remains unknown.'):full?'The name inputs for this chapter are incomplete':'Required inputs are absent or not admitted'),'label','middle')}${lines(360,140,wrap(reason||'',75),'note','middle')}`;
  let drawing='',height=310;
  const id=d.logicalPageId;
  if(['R30_PILOT','R30_FULL19'].includes(p.refinement)&&['P10','P12','P19','P20'].includes(id)){

@@ -1,3 +1,4 @@
+import {isolatedPersonDatabase} from './isolated-person-scope-r1.js';
 // A test-only server capability; Access never substitutes for the native Account session.
 export const ISOLATED_D1_ID='c2c6e313-9bc8-4fd4-89b1-36f3d764dad8';
 export function isolatedCustomerScope(context){
@@ -25,7 +26,8 @@ export function isolatedAuthDatabase(db){
  for(const m of ['exec','dump','withSession'])cap[m]=deny;return Object.freeze(cap);
 }
 
-const authCapabilities=new WeakMap();
+const authCapabilities=new WeakMap(),personCapabilities=new WeakMap();
+export const isolatedPersonCapability=env=>personCapabilities.get(env)||null;
 // A second binding to the SAME Sandbox database, never another database/store.
 // Keep only a finite native-auth capability; no handler receives its raw binding.
 export function sealIsolatedAuthBinding(env){
@@ -33,6 +35,8 @@ export function sealIsolatedAuthBinding(env){
  const db=env.ISOLATED_AUTH_DB;
  const enabled=env.PHIOS_ISOLATED_AUTH_WRITES==='true'&&env.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&env.PHIOS_ENVIRONMENT==='qa'&&env.PHIOS_D1_MAINTENANCE_MODE==='READ_ONLY'&&env.PHIOS_ISOLATED_D1_DATABASE_ID===ISOLATED_D1_ID;
  const cap=enabled&&db?.prepare&&db?.batch?isolatedAuthDatabase(db):null;
+ const personEnabled=env.PHIOS_ISOLATED_PERSON_WRITES==='true'&&env.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&env.PHIOS_ENVIRONMENT==='qa'&&env.PHIOS_D1_MAINTENANCE_MODE==='READ_ONLY'&&env.PHIOS_ISOLATED_D1_DATABASE_ID===ISOLATED_D1_ID;
+ personCapabilities.set(env,personEnabled&&db?.prepare?isolatedPersonDatabase(db):null);
  if(db){const deny=()=>{throw Error('ISOLATED_AUTH_BINDING_PRIVATE');};const blocked=Object.freeze(Object.assign(Object.create(null),{prepare:deny,batch:deny,exec:deny,dump:deny,withSession:deny}));Object.defineProperty(env,'ISOLATED_AUTH_DB',{value:blocked,writable:false,configurable:false,enumerable:true});}
  authCapabilities.set(env,cap);return cap;
 }

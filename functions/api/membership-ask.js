@@ -1,9 +1,10 @@
-import {executeProductionKnowledge,productionKnowledgeReady} from '../personal-reading/continuity/membership-production-dispatcher.js';
+import {executeProductionKnowledge,productionKnowledgeReady,productionArticleReady} from '../personal-reading/continuity/membership-production-dispatcher.js';
 import {personIdentity} from '../account/canonical-person-store.js';
 import {requireSameOrigin} from '../account/oidc-auth.js';
 import {activeContinuitySubscription} from '../personal-reading/continuity/continuity-quota-d1.js';
 import {readCreditBalance,readCreditTask} from '../personal-reading/continuity/continuity-credit-d1.js';
-import {buildMembershipAuthorityPack} from '../personal-reading/continuity/membership-authority-pack.js';
+import {resolveSelectedArticle} from '../contextual-ask/contextual-ask-runtime.js';
+import {prepareArticleMembershipAsk} from '../personal-reading/continuity/membership-article-service.js';
 import {prepareKnowledgeMembershipAsk} from '../personal-reading/continuity/membership-knowledge-service.js';
 import {buildNavigationMembershipPack} from '../personal-reading/continuity/membership-navigation-pack.js';
 import {buildOwnedMaterialMembershipPack} from '../personal-reading/continuity/membership-owned-material-adapter.js';
@@ -35,6 +36,14 @@ export async function onRequest(context){
   requireSameOrigin(context.request);await activeContinuitySubscription(context.env,owner);
   const raw=await context.request.text();if(raw.length>5000)return Response.json({ok:false,code:'INPUT_TOO_LARGE'},{status:413,headers});const body=JSON.parse(raw);
   if(body.action==='EXECUTE'){
+   if(body.articleSlug!==undefined){
+    const {mode,articleSlug,expectedSourceVersion,taskId}=body;
+    const locale=body.locale||'zh-Hans',question=typeof body.question==='string'?body.question.trim():'';
+    if(!['KNOWLEDGE','INSTITUTION'].includes(mode)||typeof articleSlug!=='string'||!/^[a-zA-Z0-9_-]{1,120}$/.test(articleSlug)||typeof expectedSourceVersion!=='string'||!expectedSourceVersion||expectedSourceVersion.length>200||!['en','zh-Hans'].includes(locale)||!question||question.length>2000||typeof taskId!=='string'||!/^[-A-Za-z0-9_]{8,160}$/.test(taskId)||(body.depth&&body.depth!=='ORDINARY')||body.confirmed!==true)return Response.json({ok:false,code:'ARTICLE_TASK_INPUT_INVALID',providerCalls:0},{status:400,headers});
+    const input={mode,articleSlug,expectedSourceVersion,taskId,question,locale};
+    const result=offlineAutomaticDeliveryAvailable(context.env)?await executeOfflineAutomaticDelivery(context,input,prepareArticleMembershipAsk):await executeProductionKnowledge(context,input);
+    return Response.json({ok:true,...result,taskId,answer:customerProjection(result.answer,result.executionState)},{headers});
+   }
    if(body.mode!=='KNOWLEDGE'||body.depth&&body.depth!=='ORDINARY'||typeof body.question!=='string'||!body.question.trim()||body.question.length>2000||!['zh-Hans','en'].includes(body.locale||'zh-Hans')||typeof body.taskId!=='string'||!/^[-A-Za-z0-9_]{8,160}$/.test(body.taskId))return Response.json({ok:false,code:'ASK_TASK_INPUT_INVALID',providerCalls:0},{status:400,headers});
    if(!offlineAutomaticDeliveryAvailable(context.env)){if(body.confirmed!==true)return Response.json({ok:false,code:'TASK_BUDGET_CONFIRMATION_REQUIRED',providerCalls:0},{status:400,headers});const result=await executeProductionKnowledge(context,{taskId:body.taskId,question:body.question,locale:body.locale||'zh-Hans',bookCode:body.bookCode||''});return Response.json({ok:true,...result,answer:customerProjection(result.answer,result.executionState)},{headers});}
    if(body.mode!=='KNOWLEDGE'||body.depth&&body.depth!=='ORDINARY'||typeof body.taskId!=='string'||!/^[-A-Za-z0-9_]{8,160}$/.test(body.taskId))return Response.json({ok:false,code:'OFFLINE_TASK_SCOPE_INVALID',providerCalls:0},{status:400,headers});
@@ -42,6 +51,15 @@ export async function onRequest(context){
    return Response.json({ok:true,...result,answer:customerProjection(result.answer,result.executionState)},{headers});
   }
   if(body.action!=='PREVIEW')return Response.json({ok:false,code:'MODEL_EXECUTION_NOT_AUTHORIZED',providerCalls:0},{status:409,headers});
+  if(body.mode==='INSTITUTION'||(body.mode==='KNOWLEDGE'&&body.articleSlug!==undefined)){
+   const locale=body.locale||'zh-Hans';
+   if(typeof body.articleSlug!=='string'||!/^[a-zA-Z0-9_-]{1,120}$/.test(body.articleSlug)||!['en','zh-Hans'].includes(locale))return Response.json({ok:false,code:'ARTICLE_CONTEXT_INPUT_INVALID',providerCalls:0},{status:400,headers});
+   const article=await resolveSelectedArticle(context.env,body.articleSlug,locale);
+   const institution=article?.publicationScope==='INSTITUTION_INDEPENDENT_RESEARCH';
+   if(!article?.sourceVersion||institution!==(body.mode==='INSTITUTION'))return Response.json({ok:false,code:'ARTICLE_CONTEXT_UNAVAILABLE',providerCalls:0},{status:404,headers});
+   const {slug,title,href,sourceVersion,publicationScope}=article;
+   return Response.json({ok:true,pack:{slug,title,href,locale,sourceVersion,publicationScope},articleExecutionAvailable:offlineAutomaticDeliveryAvailable(context.env)||productionArticleReady(context.env),providerCalls:0,creditsReserved:0,modelAnswerQuality:'NOT_RUN'},{headers});
+  }
   if(body.mode==='OWNED_MATERIAL'){
    const pack=await buildOwnedMaterialMembershipPack(context,{family:body.family,objectId:body.objectId,question:body.question,locale:body.locale||'zh-Hans',processingConsent:body.processingConsent,expectedSourceVersion:body.expectedSourceVersion});
    return Response.json({ok:true,pack:{...pack,sources:pack.sources.map(({text,...source})=>source)},providerCalls:0,creditsReserved:0,modelAnswerQuality:'NOT_RUN'},{headers});
