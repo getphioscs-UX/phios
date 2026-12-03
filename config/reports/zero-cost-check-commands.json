@@ -2418,7 +2418,7 @@
   "check:four-perspective:native": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-personal-family-native-20261201.mjs",
   "check:four-perspective:financial": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-family-financial-ask-20261201.mjs",
   "check:four-perspective:bnm": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-locked-local-facts-20261201.mjs",
-  "check:four-perspective:membership": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-membership-ask-execution-r1.mjs",
+  "check:four-perspective:membership": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-membership-ask-execution-r1.mjs && node scripts/check-membership-source-lifecycle-current-r1.mjs",
   "check:four-perspective:private": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-isolated-customer-scope-r1.mjs && node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-isolated-customer-auth-current-r1.mjs && node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-owner-report-economics-r6.mjs && node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-bazi-provider-cost-r6.mjs",
   "check:commerce-qa-price-current": "node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-commerce-qa-price-current-r1.mjs"
 }

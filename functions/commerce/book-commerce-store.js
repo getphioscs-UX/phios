@@ -1,3 +1,5 @@
+import {findPaidInvoiceForPaymentIntent} from './stripe-client.js';
+import {sourceRevocationAdmitted} from '../personal-reading/continuity/continuity-source-revocation-admission-r1.js';
 import {commerceEnvironment,commerceStripeProduct} from './commerce-environment.js';
 import {controlledOrderOffer,verifyControlledPayment} from './controlled-purchase-candidate.js';
 import {orderReportPresentation,validateOrderReportPresentation} from './report-presentation.js';
@@ -149,10 +151,34 @@ export async function recordCommerceSubscription({env,order,subscription,invoice
   // this paid interval on every account read, even without another webhook.
   return {...record,accessGranted:active};
 }
-export async function refundCommerceOrder(env,object){
+export async function refundCommerceOrder(env,object,{fetcher}={}){
   const db=dbFrom(env), id=typeof object.payment_intent==='string'?object.payment_intent:object.payment_intent?.id;
-  const p=await db.prepare("SELECT * FROM commerce_purchases WHERE stripe_payment_intent_id=?1 AND customer_id IS NOT NULL").bind(id||'').first();
-  if(!p) return null;
+  let p=await db.prepare("SELECT * FROM commerce_purchases WHERE stripe_payment_intent_id=?1 AND customer_id IS NOT NULL").bind(id||'').first();
+  let invoiceId=typeof object.invoice==='string'?object.invoice:object.invoice?.id;
+  const customerId=typeof object.customer==='string'?object.customer:object.customer?.id;
+  let modernMember=false;
+  if(!p&&!invoiceId&&customerId){
+   const rows=(await db.prepare(`SELECT DISTINCT s.customer_id FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id AND o.customer_id=s.customer_id JOIN commerce_customer_bindings cb ON cb.customer_id=s.customer_id AND cb.stripe_customer_id=s.stripe_customer_id AND cb.environment=o.environment WHERE s.stripe_customer_id=?1 AND o.environment=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 LIMIT 2`).bind(customerId,commerceEnvironment(env)).all()).results;
+   if(rows.length>1)throw Object.assign(Error('CONTINUITY_REFUND_CUSTOMER_AMBIGUOUS'),{code:'CONTINUITY_REFUND_CUSTOMER_AMBIGUOUS',status:503});
+   modernMember=rows.length===1;
+  }
+  const revocationAdmitted=p?.product_id==='COM-SUBSCRIPTION-MONTHLY'||(!p&&(invoiceId||modernMember))?await sourceRevocationAdmitted(env):false;
+  if(modernMember){
+   if(!revocationAdmitted)throw Object.assign(Error('CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED'),{code:'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED',status:503});
+   const found=await findPaidInvoiceForPaymentIntent(env,id,{fetcher,amountMinor:1900,currency:'myr'});invoiceId=found.invoiceId;
+  }
+  const source=revocationAdmitted&&invoiceId?await db.prepare(`SELECT q.*,s.stripe_customer_id,o.environment,p.amount_minor,p.product_id,p.customer_id,p.checkout_attempt_id,p.purchase_state FROM continuity_quota_units q JOIN commerce_subscriptions s ON s.stripe_subscription_id=q.stripe_subscription_id AND s.customer_id=q.owner_account_id JOIN commerce_purchases p ON p.purchase_id=q.purchase_id AND p.customer_id=q.owner_account_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id AND o.customer_id=q.owner_account_id WHERE q.grant_kind='INVOICE' AND q.grant_source_id=?1 AND s.stripe_customer_id=?2 AND o.environment=?3 AND p.product_id='COM-SUBSCRIPTION-MONTHLY'`).bind(invoiceId,customerId||'',commerceEnvironment(env)).first():null;
+  if(!p&&source)p=await db.prepare('SELECT * FROM commerce_purchases WHERE purchase_id=?1 AND customer_id=?2').bind(source.purchase_id,source.owner_account_id).first();
+  if(!p){if(invoiceId)throw Object.assign(Error(revocationAdmitted?'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED':'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED'),{code:revocationAdmitted?'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED':'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED',status:503});return null;}
+  if(revocationAdmitted&&p.product_id==='COM-SUBSCRIPTION-MONTHLY'&&Number(object.amount_refunded)===p.amount_minor){
+   if(!source||source.purchase_id!==p.purchase_id||source.purchase_state!=='purchased'||source.amount_minor!==1900||object.currency!=='myr'||object.amount!==1900||object.refunded!==true||!/^ch_[A-Za-z0-9]+$/.test(object.id||'')||!id)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED'),{code:'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED',status:503});
+   const payload=JSON.stringify({chargeId:object.id,invoiceId,paymentIntentId:id,ownerAccountId:source.owner_account_id,subscriptionId:source.stripe_subscription_id,environment:commerceEnvironment(env),currency:'myr',amountMinor:1900,refundedAmountMinor:1900});
+   if(source.revoked_at){if(source.revocation_source_id!==object.id||source.revocation_payload_json!==payload)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_CONFLICT'),{code:'CONTINUITY_REFUND_SOURCE_CONFLICT',status:409});return {orderId:p.checkout_attempt_id,sourceId:invoiceId,sourceRevoked:true,replay:true};}
+   await db.prepare('UPDATE continuity_quota_units SET revoked_at=?1,revocation_source_id=?2,revocation_payload_json=?3 WHERE quota_unit_id=?4 AND owner_account_id=?5 AND revoked_at IS NULL').bind(new Date().toISOString(),object.id,payload,source.quota_unit_id,source.owner_account_id).run();
+   const stored=await db.prepare('SELECT revocation_source_id,revocation_payload_json FROM continuity_quota_units WHERE quota_unit_id=?1 AND owner_account_id=?2').bind(source.quota_unit_id,source.owner_account_id).first();
+   if(stored?.revocation_source_id!==object.id||stored.revocation_payload_json!==payload)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_CONFLICT'),{code:'CONTINUITY_REFUND_SOURCE_CONFLICT',status:409});
+   return {orderId:p.checkout_attempt_id,sourceId:invoiceId,sourceRevoked:true};
+  }
   const amount=Number(object.amount_refunded), now=new Date().toISOString();
   if(object.currency!=='myr'||!Number.isInteger(amount)||amount<0||amount>p.amount_minor) throw Object.assign(new Error('Refund mismatch.'),{status:422,code:'refund_mismatch'});
   await db.batch([
