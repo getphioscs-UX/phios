@@ -12,7 +12,7 @@ export async function generatePaidReportFollowup({env,binding,request,question,c
  const context=await createServerPaidReportContext({env,binding,request,model,validateProviderOutput:async body=>{answer=await validateAnswer(body,{question,grant:history.grant});if(!answer||typeof answer!=='object')throw Error('FOLLOWUP_ANSWER_INVALID');}});
  const prior=history.rows.find(r=>r.request_id===request.requestId);
  if(!prior&&history.includedRemaining<=0)throw Error('REPORT_FOUR_FOLLOWUPS_EXHAUSTED');
- const reservation=await reserveReportQuestion(env,{ownerAccountId:binding.ownerAccountId,reportId:binding.reportId,requestId:request.requestId,question,consentVersion});
+ const reservation=await reserveReportQuestion(env,{ownerAccountId:binding.ownerAccountId,reportId:binding.reportId,requestId:request.requestId,question,consentVersion,includedOnly:true});
  if(reservation.row.access_basis!=='INCLUDED_REPORT_QUESTION')throw Error('PAID_FOLLOWUP_MEMBERSHIP_AUTHORITY_REQUIRED');
  if(reservation.row.history_state==='COMPLETE'){
   const object=await env.PRIVATE_REPORTS.get(reservation.row.answer_object_key);

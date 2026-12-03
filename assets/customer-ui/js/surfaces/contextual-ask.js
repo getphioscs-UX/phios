@@ -42,6 +42,8 @@ const scopeLabel=value=>{
 
 const systemLabel=value=>({
   AVAILABLE:tr('Available','可使用'),
+  DATED_REFERENCE_AVAILABLE:tr('Approved for the stated date only','仅限已批准的指定日期'),
+  DATED_REFERENCE_ONLY:tr('Locked date; not current','锁定日期，不代表当前'),
   CURRENT:tr('Current at retrieval','取得时为当前资料'),
   FRESH:tr('Recently retrieved','近期取得'),
   STALE:tr('May be out of date','可能已经过时'),
@@ -160,8 +162,9 @@ function renderTemporal(){
   const node=document.querySelector('[data-cx-current-facts-disclosure]');
   if(!node)return;
   if(!facts.state||facts.state==='NOT_USED'||facts.state==='NOT_REQUIRED'){node.innerHTML='';return;}
+  const dated=facts.state==='DATED_REFERENCE_AVAILABLE';
   const limitations=arr(facts.limitations).map(systemLabel).filter(Boolean);
-  node.innerHTML=`<div class="cx-p1-callout"><strong>${esc(tr('Current public information','当前公共信息'))}: ${esc(systemLabel(facts.state))}</strong>${facts.retrievedAt?`<p>${esc(tr('Retrieved','取得时间'))}: ${esc(facts.retrievedAt)}</p>`:''}${facts.freshness?`<p>${esc(tr('Status at retrieval','取得时状态'))}: ${esc(systemLabel(facts.freshness))}</p>`:''}${limitations.length?`<p>${esc(tr('Keep in mind','需要注意'))}: ${esc(limitations.join(' · '))}</p>`:''}<p>${esc(tr('Time-sensitive public information is kept separate from PHI OS reference knowledge.','时间敏感的公共信息会与 PHI OS 的参考知识分开显示。'))}</p></div>`;
+  node.innerHTML=`<div class="cx-p1-callout"><strong>${esc(dated?tr('Dated public reference','公共日期参考'):tr('Current public information','当前公共信息'))}: ${esc(systemLabel(facts.state))}</strong>${facts.retrievedAt?`<p>${esc(tr('Retrieved','取得时间'))}: ${esc(facts.retrievedAt)}</p>`:''}${facts.freshness?`<p>${esc(tr('Status at retrieval','取得时状态'))}: ${esc(systemLabel(facts.freshness))}</p>`:''}${limitations.length?`<p>${esc(tr('Keep in mind','需要注意'))}: ${esc(limitations.join(' · '))}</p>`:''}<p>${esc(dated?tr('This locked observation does not establish a live quote or today’s policy status.','这份锁定记录不证明实时报价或今天的政策状态。'):tr('Time-sensitive public information is kept separate from PHI OS reference knowledge.','时间敏感的公共信息会与 PHI OS 的参考知识分开显示。'))}</p></div>`;
 }
 
 function renderProvenance(){
@@ -325,12 +328,12 @@ function boot(){
     if(form.elements.askTask.value==='ENTRY'&&!selectedMethod){
       form.setAttribute('aria-busy','true');
       try{const response=await fetch('/api/client-intent-route',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({question,locale:locale()}),cache:'no-store',signal:AbortSignal.timeout(10000),referrerPolicy:'no-referrer'});if(!response.ok)throw Error('ENTRY_UNAVAILABLE');const p=await response.json();p.route=await publicEntryAnswer(question,locale(),p.route);renderEntryResult(entryResult,p.route,{retry:()=>form.requestSubmit(),clarify:()=>form.elements.question.focus()});if(['BOUNDED_GENERAL_GUIDANCE','BASIC_SAFETY_GUIDANCE'].includes(p.route?.outcome)){const title=entryResult.querySelector('h2');if(title)title.textContent=p.route.outcome==='BASIC_SAFETY_GUIDANCE'?tr('Basic safety guidance','基础安全指导'):tr('General guidance and its limits','一般建议与适用边界');if(!p.route.publicAnswer?.sources?.length)entryResult.querySelector('[data-public-source-answer] details')?.remove();}setStatus(status,'');}
-      catch{setStatus(status,'');renderEntryResult(entryResult,{outcome:'SERVICE_FAILURE',primaryAction:{kind:'RETRY',label:tr('Retry','重试')}},{retry:()=>form.requestSubmit(),clarify:()=>form.elements.question.focus()});}
+      catch{setStatus(status,'');renderEntryResult(entryResult,{outcome:'SERVICE_FAILURE',primaryAction:{kind:'RETRY',label:tr('Retry','重试')}},{retry:()=>form.requestSubmit(),clarify:()=>form.elements.question.focus()});const publicAnswer=document.createElement('button');publicAnswer.type='button';publicAnswer.dataset.entryPublicKnowledge='';publicAnswer.textContent=tr('Continue with public sources only — no account data','仅使用公开来源继续，不读取账户资料');publicAnswer.addEventListener('click',()=>{form.elements.questionOnly.checked=false;form.elements.contextKnowledge.checked=true;form.elements.contextReality.checked=false;form.elements.currentRealityConsent.checked=false;form.querySelectorAll('[data-cx-seeded-context]').forEach(x=>x.checked=false);form.elements.guidedRoutingMode.selectedIndex=0;form.elements.askTask.value='KNOWLEDGE_BASIC';form.elements.askTask.dispatchEvent(new Event('change',{bubbles:true}));form.requestSubmit();});entryResult.append(publicAnswer);}
       finally{form.setAttribute('aria-busy','false');}return;
     }
     if(navigator.onLine===false){form.dataset.askState='OFFLINE';setStatus(status,scamControls.request()?tr('You are offline. Pause further payments and disclosures. If money, credentials or devices are exposed, use a trusted device to contact your bank or affected service through independently verified details.','目前离线。暂停进一步付款及资料披露。如资金、凭证或设备已暴露，使用可信设备，通过独立核实的渠道联系银行或受影响服务。'):tr('You are offline. Reconnect and try again.','目前离线，请联网后重试。'),'error');return;}
     if(form.elements.askTask.value!=='SCAM_CHECK'&&(seedLoading||seedFailed)){setStatus(status,tr('The selected source is still unavailable. Reload to retry, or explicitly choose Knowledge only.','所选来源尚未载入。请刷新重试，或明确选择只使用知识提问。'),'error');return;}
-    const selection=selectedRequest(form),guided=guidedContext(form);
+    const selection=selectedRequest(form),guided=form.elements.contextReality.checked?guidedContext(form):{};
     if(form.elements.askTask.value!=='SCAM_CHECK'&&form.elements.contextReality.checked&&!form.elements.currentRealityConsent.checked){setStatus(status,tr('Confirm that the situation you entered may be used for this question.','请确认你填写的当前处境可以用于这个问题。'),'error');return;}
     setStatus(status,tr('Connecting your question to the selected sources…','正在把你的问题与所选来源连接起来…'));
     form.setAttribute('aria-busy','true');const submit=form.querySelector('[type=submit]');if(submit)submit.disabled=true;

@@ -128,6 +128,14 @@ function appendAskEntry(article) {
       relatedKnowledgeRef: article.nodeCode || slug
     }, { kind: 'ARTICLE', locale: getLocale() })
   );
+  const membership = document.createElement('a');
+  membership.className = 'knowledge-action';
+  membership.textContent = zh ? '核对会员问答来源' : 'Check this source for membership Ask';
+  membership.href = '/membership.html?' + new URLSearchParams({
+    articleSlug: slug,
+    articleMode: article.publicationScope === 'INSTITUTION_INDEPENDENT_RESEARCH' ? 'INSTITUTION' : 'KNOWLEDGE'
+  });
+  boundary.append(membership);
   root.append(boundary);
 }
 

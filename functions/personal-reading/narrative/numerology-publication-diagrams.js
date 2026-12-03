@@ -13,7 +13,7 @@ export function renderNumR28Diagram({diagram:d,publication:p,locale}){
  const rule=(x,y,x2,y2,kind='')=>`<path class="link ${kind}" d="M${x},${y} L${x2},${y2}"/>`;
  const medallion=(x,y,value,label,detail=[])=>`<g><circle class="halo" cx="${x}" cy="${y}" r="32"/><circle class="ring" cx="${x}" cy="${y}" r="25"/>${text(x,y+8,value,'value','middle')}${lines(x,y+54,label,'label','middle')}${lines(x,y+54+label.length*18,detail,'note','middle')}</g>`;
  const full=p.publicationScope==='FULL19';
- const empty=(reason)=>`<path class="link" d="M35 65 H685 M35 165 H685"/>${lines(360,100,tr(full?'本章所需姓名资料尚未完整':'所需资料未提供或未通过准入',full?'The name inputs for this chapter are incomplete':'Required inputs are absent or not admitted'),'label','middle')}${lines(360,140,wrap(reason||'',75),'note','middle')}`;
+ const empty=(reason)=>`<path class="link" d="M35 65 H685 M35 165 H685"/>${lines(360,100,tr(d.logicalPageId==='P20'?(!view.targetDate?'未提供目标日期，不生成个人日期周期':'当前原生计算未返回日期周期，保持未知'):full?'本章所需姓名资料尚未完整':'所需资料未提供或未通过准入',d.logicalPageId==='P20'?(!view.targetDate?'No target date was supplied; no personal calendar cycle.':'The native calendar cycle is unavailable; it remains unknown.'):full?'The name inputs for this chapter are incomplete':'Required inputs are absent or not admitted'),'label','middle')}${lines(360,140,wrap(reason||'',75),'note','middle')}`;
  let drawing='',height=310;
  const id=d.logicalPageId;
  if(['R30_PILOT','R30_FULL19'].includes(p.refinement)&&['P10','P12','P19','P20'].includes(id)){
@@ -32,6 +32,8 @@ export function renderNumR28Diagram({diagram:d,publication:p,locale}){
     drawing+=n.parts.map((part,i)=>{const x=8+i*col,cx=x+col/2-4,w=Math.min(29,(col-22)/part.letters.length),start=cx-part.letters.length*w/2;return card(x,57,col-8,143)+text(cx,78,part.token,'strong','middle')+part.letters.map((l,j)=>{const px=start+j*w;return card(px,99,w-2,36)+text(px+(w-2)/2,113,l.letter,'label','middle')+text(px+(w-2)/2,129,l.value,'label','middle')+`<circle cx="${px+(w-2)/2}" cy="92" r="2.5" fill="${l.vowel?'#326c70':'none'}" stroke="#326c70"/>`;}).join('')+text(x+10,150,(zh?'全部 ':'All ')+part.expression.reductionSteps.join(' → '),'note')+text(x+10,168,(zh?'元音 ':'Vowels ')+part.soulUrge.reductionSteps.join(' → '),'note')+text(x+10,186,(zh?'辅音 ':'Consonants ')+part.personality.reductionSteps.join(' → '),'note');}).join('');
     const y=221;drawing+=n.parts.map((part,i)=>rule(8+i*col+(col-8)/2,200,360,209)).join('')+n.roles.map((r,i)=>{const x=12+i*238;return rule(360,209,x+114,221)+card(x,y,228,99)+lines(x+10,y+20,labels(r.role),'label','start',16)+text(x+10,y+59,r.intermediates.map(x=>x.value).join(' + ')+' → '+r.reductionSteps.join(' → '),'label')+text(x+10,y+84,(zh?'全名合计 ':'Global total ')+r.comparison.reductionSteps.join(' → '),'note');}).join('');
     height=329;
+    const unknownRoles=view.name.roles.filter(r=>r.semanticAvailability==='MEANING_NOT_ADMITTED');
+    if(unknownRoles.length){const notice=tr(unknownRoles.map(r=>numerologyPublicLabel(r.role,'zh-Hans')+' '+r.value).join('、')+'：此处保留计算结果；尚无与该角色及计算方法对应的解释。',unknownRoles.map(r=>numerologyPublicLabel(r.role,'en')+' '+r.value).join(', ')+': the calculated result is retained; an interpretation for this role and calculation method is unavailable.').flatMap((s,i)=>!zh||bi&&i===1?wordWrap(s,100):wrap(s,100));drawing+=lines(12,347,notice,'note','start',18);height=354+notice.length*18;}
    }
   }else if(id==='P12'){
    const a=m.energyCombinations,ae=me.energyCombinations;height=305;

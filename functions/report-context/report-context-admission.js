@@ -58,3 +58,33 @@ export async function assertReportRealityBrief(brief,{ownerAccountId,personId,re
  const {realityBriefDigest,...seed}=brief;if(await sha256Stable(seed)!==realityBriefDigest)fail('REALITY_BRIEF_DIGEST_MISMATCH',409);
  if(brief.governance.automaticPersistence!==false||brief.governance.mayProveMethod!==false||brief.governance.mayRewriteMethod!==false||brief.governance.mayBecomeObjectiveFact!==false||brief.governance.purposeCode!==CURRENT_REALITY_PURPOSE||!brief.observations.length||brief.observations.some(o=>o.source!=='CUSTOMER'||o.confidence!=='SELF_REPORTED'||o.objectiveFact!==false||o.admissionReasons?.length||!o.sourceRef||!ZWR_CONTEXT_SECTION_DOMAINS[o.sectionId]?.includes(o.domain)))fail('REALITY_BRIEF_NOT_ADMITTED');return brief;
 }
+
+// Additive symbolic preparation contract. No paid/clinical/factual authority.
+export const SYMBOLIC_CONTEXT_PURPOSE='SYMBOLIC_REPORT_PREPARATION_ONLY';
+export const SYMBOLIC_CONTEXT_CONTRACT='SYMBOLIC_CONTEXT_OWNER_R1';
+export function normalizeSymbolicContextSelection(input){
+ if(!input||Object.keys(input).some(k=>!['readingId','methodId','productId','locale'].includes(k)))fail('SYMBOLIC_CONTEXT_SELECTION_INVALID');
+ const product=input.methodId==='TAROT'?'COM-READING-TAROT-FULL':input.methodId==='I_CHING'?'COM-READING-ICHING-FULL':null;
+ if(!product||input.productId!==product||!['en','zh-Hans'].includes(input.locale)||typeof input.readingId!=='string'||!input.readingId||input.readingId.length>200)fail('SYMBOLIC_CONTEXT_SELECTION_INVALID');
+ return {readingId:input.readingId,methodId:input.methodId,productId:product,locale:input.locale};
+}
+export function normalizeSymbolicConfirmedContext(value){
+ const fields=['originalQuestion','confirmedQuestion','situation','people','events','choices','constraints','resources','goals'];
+ if(!value||Object.keys(value).some(k=>!fields.includes(k)))fail('SYMBOLIC_CONTEXT_FIELDS_INVALID');
+ const result={};for(const field of fields){const v=value[field];if(v===undefined&&field!=='originalQuestion'&&field!=='confirmedQuestion')continue;if(typeof v!=='string'||v.length>4000)fail('SYMBOLIC_CONTEXT_TEXT_INVALID');result[field]=v.normalize('NFC').trim();}
+ if(!result.originalQuestion||!result.confirmedQuestion||!['situation','events','choices','constraints'].some(k=>result[k]))fail('SYMBOLIC_CONTEXT_CONFIRMATION_REQUIRED');
+ return deepFreeze(result);
+}
+export async function symbolicContextPins(selection,reading,actor,{revoke=false}={}){
+ const s=normalizeSymbolicContextSelection(selection);
+ if(!reading||reading.ownerAccountId!==actor.userId||reading.readingId!==s.readingId||reading.methodId!==s.methodId||reading.productId!==s.productId||reading.locale!==s.locale||reading.owned!==true||(!revoke&&reading.active!==true)||!Number.isSafeInteger(reading.readingVersion)||reading.readingVersion<1||typeof reading.sourceDigest!=='string'||!/^[a-f0-9]{64}$/.test(reading.sourceDigest)||typeof reading.authorityRef!=='string'||!reading.authorityRef||!Number.isFinite(Date.parse(reading.retentionNotAfter)))fail('SYMBOLIC_CONTEXT_ORIGINAL_READING_REQUIRED',403);
+ const pins={...s,ownerAccountId:actor.userId,readingVersion:reading.readingVersion,sourceDigest:reading.sourceDigest,authorityRef:reading.authorityRef,retentionNotAfter:reading.retentionNotAfter};
+ return deepFreeze({...pins,pinsDigest:await sha256Stable(pins)});
+}
+export function assertSymbolicContextAuthority(authority,{actor,pins,action,policyVersion,retainUntil,now=Date.now(),confirmationRef,contextDigest,expectedVersion}={}){
+ const date=x=>typeof x==='string'?Date.parse(x):NaN;
+ if(!authority||authority.contractVersion!==SYMBOLIC_CONTEXT_CONTRACT||authority.scope!=='SYMBOLIC_CONTEXT_PREPARATION_STORAGE'||authority.purpose!==SYMBOLIC_CONTEXT_PURPOSE||authority.status!=='ADMITTED'||authority.action!==action||authority.ownerAccountId!==actor.userId||authority.sessionId!==actor.sessionId||authority.pinsDigest!==pins.pinsDigest||typeof authority.authorityRef!=='string'||!authority.authorityRef||authority.policyVersion!==policyVersion||authority.retainUntil!==retainUntil||!Number.isFinite(date(authority.issuedAt))||date(authority.issuedAt)>now||!Number.isFinite(date(authority.expiresAt))||date(authority.expiresAt)<=now||date(authority.expiresAt)-date(authority.issuedAt)>300000)fail('SYMBOLIC_CONTEXT_STORAGE_AUTHORITY_REQUIRED',403);
+ if(!Number.isFinite(date(retainUntil))||date(retainUntil)<=now||date(retainUntil)>date(pins.retentionNotAfter)||typeof policyVersion!=='string'||!policyVersion||policyVersion.length>120)fail('SYMBOLIC_CONTEXT_RETENTION_NOT_ADMITTED',403);
+ if(action==='SAVE'&&(authority.confirmationRef!==confirmationRef||typeof confirmationRef!=='string'||!confirmationRef||confirmationRef.length>200||authority.contextDigest!==contextDigest||authority.expectedVersion!==expectedVersion||authority.customerConfirmed!==true||authority.explicitRetentionConfirmed!==true))fail('SYMBOLIC_CONTEXT_CONFIRMATION_AUTHORITY_REQUIRED',403);
+ return authority;
+}

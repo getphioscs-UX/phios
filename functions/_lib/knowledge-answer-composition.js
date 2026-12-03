@@ -175,6 +175,7 @@ export function projectKapSources(bundle, depth = DEFAULT_DEPTH) {
   return (bundle?.sources || []).slice(0, profile.sourceItems).map(source => Object.freeze({
     sourceId: source.sourceId,
     sourceType: source.sourceType,
+    ...(source.selected===true&&Number.isInteger(source.selectedRelevanceRank)?{selected:true,selectedRelevanceRank:source.selectedRelevanceRank}:{}),
     sourceBinaryDigest: source.sourceBinaryDigest,
     sourceSha256: source.sourceSha256,
     sourceDigest: source.sourceDigest,

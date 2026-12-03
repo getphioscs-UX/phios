@@ -60,8 +60,10 @@ async function stripeRequest(env, path, options = {}) {
 export async function verifyCommerceQaPrice(env,product,fetcher){
  if(commerceEnvironment(env)!=='QA')throw Object.assign(Error('QA price verification only.'),{status:503,code:'stripe_qa_required'});
  requireStripeCommerce(env);
+ if(!/^price_[A-Za-z0-9]+$/.test(product?.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product?.qaProductId||''))throw Object.assign(Error('Sandbox price binding is required.'),{status:503,code:'stripe_qa_price_binding_required'});
  const p=await stripeRequest(env,`/prices/${encodeURIComponent(product.qaPriceId)}`,{fetcher});
- if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING'))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(product.category==='BOOK'&&product.baseProductId&&(!p.metadata||p.metadata.commerce_product_id!==product.productId||p.metadata.language!==product.language||p.metadata.publication_book_code!=='BOOK-'+product.publicationVolume))throw Object.assign(Error('Sandbox book language identity does not match.'),{status:503,code:'stripe_qa_book_language_mismatch'});
  return{priceId:p.id,amountMinor:p.unit_amount,currency:p.currency,verified:true};
 }
 export async function createCheckoutSession({
@@ -266,4 +268,17 @@ export async function createStripeTestSignature(
     `${timestamp}.${rawBody}`
   );
   return `t=${timestamp},v1=${signature}`;
+}
+
+// Read-only, exact-payment lookup. No account-wide listing, invoice guess or refund write.
+export async function findPaidInvoiceForPaymentIntent(env,paymentIntentId,{fetcher,amountMinor,currency='myr'}={}){
+ const fail=code=>{throw Object.assign(Error(code),{code,status:503});};
+ if(!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId||'')||!Number.isSafeInteger(amountMinor)||amountMinor<=0||currency!=='myr')fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_INVALID');
+ const query=new URLSearchParams({'payment[type]':'payment_intent','payment[payment_intent]':paymentIntentId,limit:'2'});
+ const list=await stripeQaRequest(env,'/invoice_payments?'+query.toString(),{fetcher});
+ if(list?.object!=='list'||!Array.isArray(list.data)||list.has_more!==false||list.data.length>1)fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_AMBIGUOUS');
+ if(list.data.length===0)fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_NOT_READY');
+ const row=list.data[0],id=value=>typeof value==='string'?value:value?.id,invoiceId=id(row.invoice);
+ if(row.object!=='invoice_payment'||!/^inpay_[A-Za-z0-9]+$/.test(row.id||'')||row.status!=='paid'||row.payment?.type!=='payment_intent'||id(row.payment.payment_intent)!==paymentIntentId||row.livemode!==(commerceEnvironment(env)==='LIVE')||row.currency!==currency||row.amount_paid!==amountMinor||row.amount_requested!==amountMinor||!/^in_[A-Za-z0-9]+$/.test(invoiceId||''))fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_MISMATCH');
+ return Object.freeze({invoiceId,invoicePaymentId:row.id,paymentIntentId});
 }

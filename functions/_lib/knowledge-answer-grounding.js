@@ -254,6 +254,9 @@ export async function retrieveKapKnowledge({ request, env = {}, normalized, opti
     const rank=s=>terms.filter(term=>searchText(s.text).includes(term)).length;
     fragments.sort((a,b)=>rank(b)-rank(a));
     payload.answerGrounding={sources:fragments.map((s,i)=>({...s,selectedRelevanceRank:i}))};
+    // A general corpus miss cannot veto separately revalidated published article bytes.
+    // This is still candidate evidence: the existing question relevance/coverage gate below decides support.
+    payload.answerAssessment={state:'SELECTED_ARTICLE_REQUIRES_QUESTION_SUPPORT',retrievalDoesNotProveAnswer:true,sourceVersion:selected.sourceVersion};
     payload.published={...(payload.published||{}),results:(payload.published?.results||[]).filter(r=>r.slug===selected.slug)};
     payload.manuscript={status:'not_requested',records:[],errors:[]};
   }

@@ -25,7 +25,7 @@ export async function grantDeliveredReportFollowups(env,{reportId,ownerAccountId
  const grant=await db(env).prepare('SELECT * FROM account_report_followup_grants WHERE report_id=? AND owner_account_id=? AND purchase_id=? AND product_id=?').bind(reportId,ownerAccountId,purchaseId,productId).first();
  if(!grant)fail('PAID_REPORT_FOLLOWUP_GRANT_REJECTED');return grant;
 }
-export async function reserveReportQuestion(env,{ownerAccountId,reportId,requestId,question,consentVersion},clock=Date.now){
+export async function reserveReportQuestion(env,{ownerAccountId,reportId,requestId,question,consentVersion,includedOnly=false},clock=Date.now){
  if(!ownerAccountId||!reportId||!/^[-a-zA-Z0-9_]{16,100}$/.test(requestId||'')||typeof question!=='string'||!question.trim()||question.length>2000||!consentVersion)fail('FOLLOWUP_REQUEST_INVALID',400);
  const grant=await db(env).prepare('SELECT * FROM account_report_followup_grants WHERE report_id=? AND owner_account_id=?').bind(reportId,ownerAccountId).first();
  if(!grant)fail('PAID_DELIVERED_REPORT_REQUIRED');
@@ -35,7 +35,7 @@ export async function reserveReportQuestion(env,{ownerAccountId,reportId,request
  if(!paid)fail('PAID_DELIVERED_REPORT_NOT_CURRENTLY_ADMITTED');
  const available=await db(env).prepare(`SELECT 1 AS allowed WHERE
  (SELECT COUNT(*) FROM account_report_followup_questions WHERE report_id=?1 AND history_state IN ('RESERVED','COMPLETE') AND included_slot IS NOT NULL)<4
- OR EXISTS(SELECT 1 FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id WHERE s.customer_id=?2 AND o.customer_id=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 AND s.subscription_status IN ('ACTIVE','CANCEL_AT_PERIOD_END') AND s.paid_until>?3 AND s.current_period_end>?3)`).bind(reportId,ownerAccountId,Math.floor(clock()/1000)).first();
+ OR (?4=0 AND EXISTS(SELECT 1 FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id WHERE s.customer_id=?2 AND o.customer_id=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 AND s.subscription_status IN ('ACTIVE','CANCEL_AT_PERIOD_END') AND s.paid_until>?3 AND s.current_period_end>?3))`).bind(reportId,ownerAccountId,Math.floor(clock()/1000),includedOnly?1:0).first();
  if(!available)fail('REPORT_QUESTIONS_EXHAUSTED_MEMBERSHIP_REQUIRED',402);
  if(!env.PRIVATE_REPORTS?.put)fail('PRIVATE_FOLLOWUP_STORAGE_REQUIRED',503);
  const key=`report-questions/${await digest(ownerAccountId)}/${requestId}/${questionDigest}.json`;
@@ -53,8 +53,8 @@ export async function reserveReportQuestion(env,{ownerAccountId,reportId,request
  FROM account_report_followup_grants g WHERE g.report_id=?3 AND g.owner_account_id=?2
  AND EXISTS(SELECT 1 FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id JOIN digital_entitlements e ON e.purchase_id=p.purchase_id WHERE p.purchase_id=g.purchase_id AND p.purchase_state='purchased' AND o.customer_id=g.owner_account_id AND o.order_state='FULFILLED' AND o.review_required=0 AND e.customer_id=g.owner_account_id AND e.product_id=g.product_id AND e.entitlement_status='active' AND (e.expires_at IS NULL OR e.expires_at>?7))
  AND ((SELECT COUNT(*) FROM account_report_followup_questions WHERE report_id=?3 AND history_state IN ('RESERVED','COMPLETE') AND included_slot IS NOT NULL)<4
- OR EXISTS(SELECT 1 FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id WHERE s.customer_id=?2 AND o.customer_id=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 AND s.subscription_status IN ('ACTIVE','CANCEL_AT_PERIOD_END') AND s.paid_until>?8 AND s.current_period_end>?8))`)
- .bind(requestId,ownerAccountId,reportId,questionDigest,key,consentVersion,new Date(clock()).toISOString(),Math.floor(clock()/1000)).run();
+ OR (?9=0 AND EXISTS(SELECT 1 FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id WHERE s.customer_id=?2 AND o.customer_id=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 AND s.subscription_status IN ('ACTIVE','CANCEL_AT_PERIOD_END') AND s.paid_until>?8 AND s.current_period_end>?8)))`)
+ .bind(requestId,ownerAccountId,reportId,questionDigest,key,consentVersion,new Date(clock()).toISOString(),Math.floor(clock()/1000),includedOnly?1:0).run();
  const row=await lookup();if(!row)fail('REPORT_QUESTIONS_EXHAUSTED_MEMBERSHIP_REQUIRED',402);
  if(row.question_digest!==questionDigest||row.consent_version!==consentVersion)fail('FOLLOWUP_IDEMPOTENCY_CONFLICT',409);
  return {row,newReservation:inserted.meta?.changes===1};

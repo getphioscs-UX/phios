@@ -1,3 +1,5 @@
+import {sourceRevocationAdmitted} from './continuity-source-revocation-admission-r1.js';
+import {isContinuityPaidInvoiceProof} from '../../commerce/continuity-paid-invoice-proof-r1.js';
 import {requireLegacyContinuityRoute} from './membership-production-gate.js';
 import {commerceEnvironment} from '../../commerce/commerce-environment.js';
 import {reserveProductCost,settleProductCost} from '../../provider-cost/product-cost-envelope.js';
@@ -11,13 +13,18 @@ export async function activeContinuitySubscription(env,ownerAccountId,subscripti
 }
 // Called only after the existing verified webhook has recorded paid subscription
 // state or paid refill purchase. The client never receives a grant operation.
-export async function grantContinuityQuota(env,{ownerAccountId,subscriptionId,sourceId,kind,purchaseId,periodStart,periodEnd},clock=Date.now){
+export async function grantContinuityQuota(env,{ownerAccountId,subscriptionId,sourceId,kind,purchaseId,periodStart,periodEnd,paidInvoiceProof=null},clock=Date.now){
  if(!['INVOICE','REFILL'].includes(kind)||!sourceId||!Number.isSafeInteger(periodStart)||!Number.isSafeInteger(periodEnd)||periodStart>=periodEnd)fail('CONTINUITY_QUOTA_GRANT_INVALID');
+ const revocationAdmitted=await sourceRevocationAdmitted(env);
  const prior=await env.RUNTIME_DB.prepare('SELECT * FROM continuity_quota_units WHERE grant_source_id=?').bind(sourceId).first();
- if(prior){if(prior.owner_account_id!==ownerAccountId||prior.stripe_subscription_id!==subscriptionId||prior.grant_kind!==kind||prior.purchase_id!==purchaseId||prior.billing_period_start!==periodStart||prior.billing_period_end!==periodEnd)fail('CONTINUITY_GRANT_IDENTITY_CONFLICT');return prior.quota_unit_id;}
- const sub=await activeContinuitySubscription(env,ownerAccountId,subscriptionId,clock);
- if(periodEnd!==sub.current_period_end||periodEnd>sub.paid_until)fail('CONTINUITY_PERIOD_MISMATCH');
- if(kind==='INVOICE'&&sourceId!==sub.last_invoice_id)fail('CONTINUITY_PAID_INVOICE_REQUIRED');
+ if(prior){if(revocationAdmitted&&prior.revoked_at)fail('CONTINUITY_GRANT_SOURCE_REVOKED');if(prior.owner_account_id!==ownerAccountId||prior.stripe_subscription_id!==subscriptionId||prior.grant_kind!==kind||prior.purchase_id!==purchaseId||prior.billing_period_start!==periodStart||prior.billing_period_end!==periodEnd)fail('CONTINUITY_GRANT_IDENTITY_CONFLICT');return prior.quota_unit_id;}
+ const verifiedInvoice=kind==='INVOICE'&&isContinuityPaidInvoiceProof(env,paidInvoiceProof,{ownerAccountId,subscriptionId,sourceId,purchaseId,periodStart,periodEnd});
+ if(paidInvoiceProof!==null&&!verifiedInvoice)fail('CONTINUITY_PAID_INVOICE_PROOF_INVALID');
+ const sub=verifiedInvoice?await env.RUNTIME_DB.prepare(`SELECT s.*,o.environment,o.product_id FROM commerce_subscriptions s JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=s.order_id WHERE s.customer_id=?1 AND o.customer_id=?1 AND o.environment=?2 AND o.product_id='COM-SUBSCRIPTION-MONTHLY' AND o.review_required=0 AND s.stripe_subscription_id=?3`).bind(ownerAccountId,commerceEnvironment(env),subscriptionId).first():await activeContinuitySubscription(env,ownerAccountId,subscriptionId,clock);
+ if(!sub)fail('CONTINUITY_PAID_INVOICE_SUBSCRIPTION_REQUIRED');
+ if(verifiedInvoice&&purchaseId!=='pur_'+sub.order_id)fail('CONTINUITY_PAID_INVOICE_PURCHASE_MISMATCH');
+ if((!verifiedInvoice&&periodEnd!==sub.current_period_end)||periodEnd>sub.paid_until)fail('CONTINUITY_PERIOD_MISMATCH');
+ if(kind==='INVOICE'&&!verifiedInvoice&&sourceId!==sub.last_invoice_id)fail('CONTINUITY_PAID_INVOICE_REQUIRED');
  const db=env.RUNTIME_DB,basePurchase='pur_'+sub.order_id,envelopeId='CONTINUITY-'+sub.stripe_subscription_id,unitId='CONTQUOTA-'+kind+'-'+sourceId,now=new Date(clock()).toISOString();
  const paid=await db.prepare(`SELECT o.context_json,o.product_id,p.amount_minor FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.purchase_id=?1 AND p.customer_id=?2 AND o.customer_id=?2 AND o.environment=?3 AND p.purchase_state='purchased' AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(purchaseId,ownerAccountId,commerceEnvironment(env)).first();
  if(!paid||paid.product_id!==authority.productId||paid.amount_minor!==1900)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
@@ -32,8 +39,9 @@ export async function grantContinuityQuota(env,{ownerAccountId,subscriptionId,so
  return unitId;
 }
 export async function readContinuityQuota(env,ownerAccountId,clock=Date.now){
+ const revocationAdmitted=await sourceRevocationAdmitted(env);
  const sub=await activeContinuitySubscription(env,ownerAccountId,null,clock),now=Math.floor(clock()/1000);
- const result=await env.RUNTIME_DB.prepare(`SELECT q.*,COALESCE((SELECT SUM(COALESCE(x.measured_micro_usd,x.reserved_micro_usd)) FROM provider_product_cost_entries x WHERE x.envelope_id=q.envelope_id AND json_extract(x.payload_json,'$.quotaUnit')=q.quota_unit_id),0) AS allocated_micro_usd FROM continuity_quota_units q JOIN commerce_purchases p ON p.purchase_id=q.purchase_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE q.owner_account_id=?1 AND q.stripe_subscription_id=?2 AND q.billing_period_start<=?3 AND o.review_required=0 AND p.purchase_state='purchased' ORDER BY q.created_at,q.quota_unit_id`).bind(ownerAccountId,sub.stripe_subscription_id,now).all();
+ const result=await env.RUNTIME_DB.prepare(`SELECT q.*,COALESCE((SELECT SUM(COALESCE(x.measured_micro_usd,x.reserved_micro_usd)) FROM provider_product_cost_entries x WHERE x.envelope_id=q.envelope_id AND json_extract(x.payload_json,'$.quotaUnit')=q.quota_unit_id),0) AS allocated_micro_usd FROM continuity_quota_units q JOIN commerce_purchases p ON p.purchase_id=q.purchase_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE ${revocationAdmitted?'q.revoked_at IS NULL AND ':''}q.owner_account_id=?1 AND q.stripe_subscription_id=?2 AND q.billing_period_start<=?3 AND o.review_required=0 AND p.purchase_state='purchased' ORDER BY q.created_at,q.quota_unit_id`).bind(ownerAccountId,sub.stripe_subscription_id,now).all();
  const currentPeriod=result.results.find(q=>q.grant_kind==='INVOICE'&&q.billing_period_end===sub.current_period_end);
  return {subscriptionId:sub.stripe_subscription_id,billingPeriodStart:currentPeriod?.billing_period_start??null,billingPeriodEnd:sub.current_period_end,units:result.results.map(q=>({...q,remainingMicroUSD:Math.max(0,q.maximum_micro_usd-q.allocated_micro_usd)})),refillLabel:authority.refill.labelEn,refillAmountMinor:1900};
 }

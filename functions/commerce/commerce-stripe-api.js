@@ -99,7 +99,7 @@ export async function commerceApi(context,action){
     else if(body.reportLanguageMode||body.reportLocale)throw Object.assign(new Error('Report language is not applicable.'),{status:422,code:'REPORT_PRESENTATION_NOT_APPLICABLE'});
     // Identity, origin, input and canonical quote are validated above. Preserve
     // the QA price-binding contract before report admission, with no writes.
-    if(commerceEnvironment(env)==='QA'&&product.qaPriceVerificationRequired)await verifyCommerceQaPrice(env,product,fetcher);
+    if(commerceEnvironment(env)==='QA')await verifyCommerceQaPrice(env,product,fetcher);
     requirePublicReleaseReportAdmission(product,env);
     const fullReportCapability=requireFiveMethodReportSetup(product.productId,env);
     if(fullReportCapability||env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&isLanguageReport(product)&&!product.productId.includes('BUNDLE')){const readiness=await requirePaidReportCheckout(context,{productId:product.productId,readinessId:body.context?.reportIntentId,presentation:contextSnapshot.reportPresentation});contextSnapshot.reportIntentId=readiness.readinessId;contextSnapshot.reportSubject=paidReportSubjectSnapshot(readiness);}

@@ -30,4 +30,4 @@ jobs:
       - run: npm ci
       - run: node --check assets/js/figure-story-deck.js
       - run: node --check assets/js/global-visual-r2.js
-      - run: node scripts/check-figure-story-deck-r1.mjs
+      - run: node --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-figure-story-deck-r1.mjs

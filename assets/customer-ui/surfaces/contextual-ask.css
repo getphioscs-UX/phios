@@ -14,3 +14,7 @@
 @media(max-width:900px){.cx-contextual-ask__hero-grid{grid-template-columns:1fr;gap:2.5rem}.cx-contextual-ask__hero .cx-display{max-width:12ch}.cx-ask-poster{width:min(44rem,100%);margin-inline:auto}}
 @media(max-width:620px){.cx-contextual-ask__hero{min-height:auto;padding:4.75rem 0 3.5rem}.cx-contextual-ask__hero-grid{width:min(100% - 1.25rem,36rem)}.cx-contextual-ask__hero .cx-display{font-size:clamp(3rem,16vw,5rem)}.cx-contextual-ask__principles{grid-template-columns:1fr 1fr}.cx-contextual-ask__principles span:last-child{grid-column:1/-1}.cx-ask-poster__network{transform:rotate(90deg);width:116%;margin:-3rem -8%}.cx-ask-poster__node text{transform-box:fill-box;transform-origin:center;transform:rotate(-90deg);font-size:18px}.cx-ask-poster figcaption{margin-top:1rem}.cx-contextual-ask__form{border-radius:1.5rem;padding:1.1rem}.cx-contextual-ask__form textarea[name="question"]{min-height:8rem}}
 @media(prefers-reduced-motion:no-preference){.cx-ask-poster__core{animation:cxAskPulse 4s ease-in-out infinite}@keyframes cxAskPulse{50%{opacity:.68;transform:scale(.98);transform-origin:center}}}
+
+/* Preserve complete source identifiers and readable deterministic answers on narrow screens. */
+.cx-contextual-ask [data-cx-contextual-ask-result]{overflow-wrap:anywhere}
+.cx-contextual-ask [data-cx-answer-full] p{white-space:pre-line;overflow-wrap:anywhere}

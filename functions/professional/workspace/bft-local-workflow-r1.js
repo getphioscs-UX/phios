@@ -28,7 +28,7 @@ export function createBftLocalWorkflow({registry,mode,clock=()=>new Date().toISO
  }
  async function read(id,actor){
   const row=await get(id),data=structuredClone(row.payload);member(data,actor,'read');
-  data.shared=data.shared.filter(x=>{const m=data.members.find(m=>m.id===x.membershipId&&m.accountId===x.accountId&&m.state==='ACTIVE'&&Date.parse(m.expiresAt)>Date.parse(clock()));if(!m||m.consent?.granted_at!==x.consentGrantedAt)return false;try{authorizeHouseholdFinancialAccess([m.consent],{data_subject_id:x.accountId,scope:'expenses'});return true;}catch{return false;}});
+  data.shared=data.shared.filter(x=>{const m=data.members.find(m=>m.id===x.membershipId&&m.accountId===x.accountId&&m.state==='ACTIVE'&&Date.parse(m.expiresAt)>Date.parse(clock()));if(!m||x.status==='SUPERSEDED'||m.consent?.granted_at!==x.consentGrantedAt)return false;try{authorizeHouseholdFinancialAccess([m.consent],{data_subject_id:x.accountId,scope:'expenses'});return true;}catch{return false;}});
   delete data.processed;
   if(data.packet)data.diagnosis=diagnoseOwnerLiquidity(data.packet);
   // Shared members get the shared view, never the underlying Personal packet.
@@ -55,6 +55,8 @@ export function createBftLocalWorkflow({registry,mode,clock=()=>new Date().toISO
      const m={id:crypto.randomUUID(),accountId:actor,role:i.role,dataScopes:i.dataScopes||['SHARED_CASE'],state:'ACTIVE',expiresAt:i.expiresAt,purpose:'BFT_LOCAL_CASE',resourceId:id,acceptedInvitationId:i.id};
      data.members.push(m);
     }
+   }else if(op==='withdraw'){
+    need(input.explicitConsent===true,'EXPLICIT_WITHDRAWAL_REQUIRED');const self=member(data,actor,'read');need(self.role!=='OWNER','OWNER_CLOSE_POLICY_REQUIRED');self.state='REVOKED';if(self.consent)self.consent={...self.consent,revoked:true,status:'revoked'};
    }else{
     const policy={invite:'invite',revoke:'revoke',role:'role',suspend:'role',resume:'role',share:'submit',goal:'propose',kpi:'submit',kpiDefine:'prepare',kpiTarget:'prepare',action:'propose',actionSubmit:'submit',actionApprove:'approve',reopen:'propose',budgetSubmit:'submit',budgetRevise:'submit',budgetApprove:'approve',budgetExecute:'execute',prepare:'prepare',review:'review',clientDecision:'submit',engage:'prepare'};
     need(policy[op],'BFT_OPERATION_UNSUPPORTED',422);const self=member(data,actor,policy[op]);
@@ -76,7 +78,9 @@ export function createBftLocalWorkflow({registry,mode,clock=()=>new Date().toISO
      if(!self.consent){need(input.explicitConsent===true&&input.isAdult===true,'INDEPENDENT_ADULT_CONSENT_REQUIRED');self.consent=createHouseholdParticipantConsent({participant_id:self.id,data_subject_id:actor,role:self.role==='OWNER'?'main_client':'joint_client',is_adult:true,financial_data_scopes:['expenses'],explicit_action:true},{now:at});}
      authorizeHouseholdFinancialAccess([self.consent],{data_subject_id:actor,scope:'expenses'});
      need(input.dataSubjectId===actor&&Number.isSafeInteger(input.contributionMinor)&&input.contributionMinor>=0&&input.sourceRef,'SHARED_EXPENSE_SOURCE_REQUIRED',422);
-     data.shared.push({id:crypto.randomUUID(),accountId:actor,membershipId:self.id,consentGrantedAt:self.consent.granted_at,contributionMinor:input.contributionMinor,sourceRef:input.sourceRef,scope:'expenses',at});
+     if(input.currency!=null)need(/^[A-Z]{3}$/.test(input.currency),'SHARED_EXPENSE_CURRENCY_INVALID',422);if(input.period!=null)need(/^\d{4}-(0[1-9]|1[0-2])$/.test(input.period),'SHARED_EXPENSE_PERIOD_INVALID',422);
+     if(input.replacesSharedId){const prior=data.shared.find(x=>x.id===input.replacesSharedId&&x.accountId===actor&&x.membershipId===self.id&&x.status!=='SUPERSEDED');need(prior&&prior.currency===(input.currency||null)&&prior.period===(input.period||null),'SHARED_UPDATE_SCOPE_MISMATCH',409);prior.status='SUPERSEDED';}
+     data.shared.push({id:crypto.randomUUID(),accountId:actor,membershipId:self.id,consentGrantedAt:self.consent.granted_at,contributionMinor:input.contributionMinor,sourceRef:input.sourceRef,replacesSharedId:input.replacesSharedId||null,status:'ACTIVE',currency:input.currency||null,period:input.period||null,unit:'CURRENCY_MINOR',scope:'expenses',at});
     }else if(op==='goal'){
      need(typeof input.statement==='string'&&input.statement.trim()&&input.statement.length<=1000,'GOAL_REQUIRED',422);data.goals.push({statement:input.statement,proposedBy:actor,at,sharedDecision:false});
     }else if(op==='kpiDefine'){

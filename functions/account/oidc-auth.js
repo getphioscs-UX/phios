@@ -103,7 +103,9 @@ export async function authApi(context,action){
       const tx=await unseal(c,'transaction',cookie(context.request,TRANSACTION_COOKIE)||'');
       if(!url.searchParams.get('state')||url.searchParams.getAll('state').length!==1||tx.state!==url.searchParams.get('state')||!url.searchParams.get('code')||url.searchParams.getAll('code').length!==1||url.searchParams.get('code').length>4096)throw fail('AUTH_TRANSACTION_INVALID',401);
       const metadata=await discover(context),tokens=await fetchJson(context,metadata.token_endpoint,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'authorization_code',client_id:c.clientId,client_secret:c.clientSecret,code:url.searchParams.get('code'),redirect_uri:c.callback,code_verifier:tx.verifier})});
-      const claims=await verifyIdToken(context,tokens.id_token,tx.nonce),userId=await resolveUser(c,claims.sub),sid=random(),expires=Math.min(now()+8*3600,claims.exp);
+      const claims=await verifyIdToken(context,tokens.id_token,tx.nonce);
+      if(context.env.PHIOS_ISOLATED_AUTH_WRITES==='true'&&String(claims.email||'').trim().toLowerCase()!==String(context.data?.isolatedTestAccess?.email||'').trim().toLowerCase())throw fail('AUTH_TEST_ACCESS_IDENTITY_MISMATCH',403);
+      const userId=await resolveUser(c,claims.sub),sid=random(),expires=Math.min(now()+8*3600,claims.exp);
       await c.db.prepare('INSERT INTO account_verified_sessions(session_hash,user_id,issuer,expires_at,created_at) VALUES(?,?,?,?,?)').bind(await digest(sid),userId,c.issuer,expires,now()).run();
       const token=await seal(c,'session',{uid:userId,sid},expires),headers=new Headers({Location:`${c.origin}/account/`});
       headers.append('Set-Cookie',setCookie(TRANSACTION_COOKIE,'',0));headers.append('Set-Cookie',setCookie(SESSION_COOKIE,token,expires-now()));

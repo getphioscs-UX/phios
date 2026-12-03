@@ -1,3 +1,4 @@
+import {isAstR6AuthoringAdapter} from './ast-r6-authoring-phase-adapter.js';
 import {normalizePaidReportMethodInputs} from './paid-report-method-inputs.js';
 import {personIdentity} from '../account/canonical-person-store.js';
 import {PAID_REPORT_POLICY,paidReportError} from './paid-report-policy.js';
@@ -11,7 +12,7 @@ export async function evaluatePaidReportReadiness(context,selection,{registry=PA
  requireSharedPaidReportLocal(context.env);const owner=personIdentity(context).userId,store=paidReportStateStore(context.env,clock),policy=context.env.STRIPE_ENVIRONMENT==='LIVE'?requireP9Owner(context.env,owner,{clock}):null,prior=selection.readinessId?await store.readiness(selection.readinessId,owner):policy?await store.readiness(policy.readinessId,owner):null;
  if(policy&&(selection.methodCode!=='BZR'||selection.personId!==policy.personId))throw paidReportError('P9_SUBJECT_OR_METHOD_DENIED',403);
  if(selection.readinessId&&!prior)throw paidReportError('REPORT_SETUP_UNAVAILABLE',404);
- const method=registry[selection.methodCode||prior?.methodCode];if(!method?.p8Admitted)throw paidReportError('METHOD_DELIVERY_ADAPTER_NOT_ADMITTED');
+ const method=registry[selection.methodCode||prior?.methodCode];if(!method?.p8Admitted&&!isAstR6AuthoringAdapter(method))throw paidReportError('METHOD_DELIVERY_ADAPTER_NOT_ADMITTED');
  if(prior&&(selection.methodCode&&selection.methodCode!==prior.methodCode||selection.presentation&&JSON.stringify(selection.presentation)!==JSON.stringify(prior.presentation)))throw paidReportError('REPORT_SETUP_IDENTITY_INVALID');
  const methodInputs=normalizePaidReportMethodInputs(method.methodCode,selection.methodInputs);if(prior&&methodInputs!==undefined&&JSON.stringify(methodInputs)!==JSON.stringify(prior.methodInputs))throw paidReportError('REPORT_SETUP_IDENTITY_INVALID');
  const r=prior||{...(methodInputs?{methodInputs}:{}),readinessId:policy?.readinessId||'intent_'+crypto.randomUUID().replaceAll('-',''),ownerAccountId:owner,productId:method.productId,methodCode:method.methodCode,personId:selection.personId,presentation:selection.presentation,createdAt:clock(),attempts:0};
@@ -19,7 +20,7 @@ export async function evaluatePaidReportReadiness(context,selection,{registry=PA
  if(!r.presentation||Object.keys(r.presentation).some(k=>!['reportLocale','reportLanguageMode'].includes(k)))throw paidReportError('REPORT_PRESENTATION_REQUIRED',422);
  if(!method.supportedPresentations.includes(r.presentation?.reportLocale)||r.presentation.reportLanguageMode!==(r.presentation.reportLocale==='bilingual'?'BILINGUAL':'SINGLE'))throw paidReportError('REPORT_PRESENTATION_REQUIRED',422);
  r.updatedAt=clock();r.expiresAt=clock()+PAID_REPORT_POLICY.readinessRetention;r.attempts++;
- try{const checks=await method.readiness(context,r);Object.assign(r,checks);const required=['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady'];const failed=required.find(k=>checks[k]!==true);if(failed)throw paidReportError(failed.toUpperCase()+'_NOT_READY');r.state='READY_TO_PAY';r.blockerCode=null;r.blockerClass=null;r.responsibilityOwner=null;await store.resolveIncidents(r);}catch(error){Object.assign(r,readinessBlocker(error));if(r.responsibilityOwner==='PHIOS_SYSTEM'&&r.attempts>=PAID_REPORT_POLICY.readinessAttempts){r.state='ESCALATED_READINESS_INCIDENT';await store.incident(r,'PREPAYMENT_READINESS',r.blockerCode);}}
+ try{const checks=await method.readiness(context,r);Object.assign(r,checks);const authoring=isAstR6AuthoringAdapter(method);const required=authoring?['inputValid','calculationReady','authorityReady','authoringReady']:['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady'];const failed=required.find(k=>checks[k]!==true);if(failed)throw paidReportError(failed.toUpperCase()+'_NOT_READY');r.state=authoring?'READY_FOR_AUTHORIZED_AUTHORING':'READY_TO_PAY';r.blockerCode=null;r.blockerClass=null;r.responsibilityOwner=null;await store.resolveIncidents(r);}catch(error){Object.assign(r,readinessBlocker(error));if(r.responsibilityOwner==='PHIOS_SYSTEM'&&r.attempts>=PAID_REPORT_POLICY.readinessAttempts){r.state='ESCALATED_READINESS_INCIDENT';await store.incident(r,'PREPAYMENT_READINESS',r.blockerCode);}}
  await store.saveReadiness(r);return r;
 }
 export async function requirePaidReportCheckout(context,{productId,readinessId,presentation},{registry=PAID_REPORT_METHODS,clock=Date.now}={}){

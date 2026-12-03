@@ -1,18 +1,19 @@
-import {COMMERCE_ECONOMICS_VERSION,reportEconomics,reportFollowupReserve,reportGenerationCeiling} from '../pws/commercial/commerce-economics-policy.js';
+import {COMMERCE_ECONOMICS_VERSION,reportEconomicsVersion,reportEconomics,reportFollowupReserve,reportGenerationCeiling} from '../pws/commercial/commerce-economics-policy.js';
 const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
 const validAmount=n=>Number.isFinite(n)&&n>=0;
 // Generation/cache state projection; the shared SQL ProductCostEnvelope remains
 // the sole monetary reservation authority used by paid-report-transport.
 // Use only server-loaded payment/entitlement records. Never expose this as a
 // request-body authority. The durable store must supply an exclusive lock.
-export function createReportBudget({productId,orderId,reportId,ownerAccountId,verifiedPayment,authorityDigest}) {
- const policy=reportEconomics(productId);
+export function createReportBudget({productId,orderId,reportId,ownerAccountId,verifiedPayment,authorityDigest,economicsVersion}) {
+ const version=reportEconomicsVersion(productId,economicsVersion===undefined?undefined:{version:economicsVersion});
+ const policy=reportEconomics(productId,{version});
  if(verifiedPayment!==true||![orderId,reportId,ownerAccountId,authorityDigest].every(x=>typeof x==='string'&&x.length))fail('PAID_REPORT_BUDGET_BINDING_REQUIRED');
- return {version:COMMERCE_ECONOMICS_VERSION,productId:policy.productId,orderId,reportId,ownerAccountId,authorityDigest,hardCapUsd:policy.providerCapUsd,followupReserveUsd:reportFollowupReserve(productId),includedFollowups:4,requests:{},delivered:false};
+ return {version,productId:policy.productId,orderId,reportId,ownerAccountId,authorityDigest,hardCapUsd:policy.providerCapUsd,followupReserveUsd:reportFollowupReserve(productId,{version}),includedFollowups:4,requests:{},delivered:false};
 }
 export function inspectReportBudget(ledger) {
- const policy=reportEconomics(ledger?.productId);
- if(ledger?.version!==COMMERCE_ECONOMICS_VERSION||ledger.hardCapUsd!==policy.providerCapUsd)fail('REPORT_BUDGET_POLICY_MISMATCH');
+ const policy=reportEconomics(ledger?.productId,{version:ledger?.version});
+ if(!ledger?.version||ledger.hardCapUsd!==policy.providerCapUsd||ledger.followupReserveUsd!==reportFollowupReserve(ledger.productId,{version:ledger.version})||ledger.includedFollowups!==4)fail('REPORT_BUDGET_POLICY_MISMATCH');
  const requests=Object.values(ledger.requests||{});let spentUsd=0,reservedUsd=0,generationUsd=0,followupUsd=0;
  for(const r of requests){if(!validAmount(r.reservedUsd)||!['RESERVED','RECORDED','UNKNOWN'].includes(r.state))fail('REPORT_BUDGET_LEDGER_INVALID');
   const amount=r.state==='RECORDED'?r.actualUsd:r.reservedUsd;if(!validAmount(amount))fail('REPORT_BUDGET_LEDGER_INVALID');
@@ -37,7 +38,7 @@ export function reserveReportCall(ledger,{requestId,phase,projectedMaximumUsd,re
   const allowance=(ledger.hardCapUsd-state.totalCommittedUsd)/(4-state.followupsUsed);
   if(projectedMaximumUsd>allowance+1e-10)fail('REPORT_FOLLOWUP_RESERVE_EXCEEDED');
  }else{
-  if(state.generationUsd+projectedMaximumUsd>reportGenerationCeiling(ledger.productId)+1e-10)fail('REPORT_GENERATION_AND_REPAIR_BUDGET_EXCEEDED');
+  if(state.generationUsd+projectedMaximumUsd>reportGenerationCeiling(ledger.productId,{version:ledger.version})+1e-10)fail('REPORT_GENERATION_AND_REPAIR_BUDGET_EXCEEDED');
   if(phase==='REPAIR'){
    if(typeof repairUnit!=='string'||!repairUnit)fail('REPORT_TARGETED_REPAIR_UNIT_REQUIRED');
    if(Object.values(ledger.requests).some(r=>r.phase==='REPAIR'&&r.repairUnit===repairUnit))fail('REPORT_REPEATED_AUTOMATIC_REPAIR_DENIED');
@@ -63,6 +64,7 @@ export async function runBudgetedReportCall({store,key,binding,request,invoke,va
  return store.withLock(key,async()=>{
   const ledger=await store.get(key)||createReportBudget(binding);
   for(const k of ['productId','orderId','reportId','ownerAccountId','authorityDigest'])if(ledger[k]!==binding[k])fail('REPORT_BUDGET_OWNER_MISMATCH');
+  if(binding.economicsVersion!==undefined&&ledger.version!==binding.economicsVersion)fail('REPORT_BUDGET_POLICY_RECEPTION_REQUIRED');
   const reservation=reserveReportCall(ledger,request);
   if(reservation.replay){if(reservation.request.state!=='RECORDED'||reservation.request.output===undefined)fail('REPORT_USAGE_RECONCILIATION_REQUIRED');return {output:reservation.request.output,cacheHit:true,providerCalls:0};}
   await store.put(key,ledger);

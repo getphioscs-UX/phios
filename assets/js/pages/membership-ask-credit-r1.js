@@ -4,6 +4,79 @@ export function mountMembershipAsk(root,{locale='zh-Hans',fetcher=fetch}={}){
  const t=copy[locale]||copy.en,en=locale==='en';root.replaceChildren();root.style.cssText='max-width:760px;margin-inline:auto;overflow-wrap:anywhere;padding:16px;box-sizing:border-box;display:grid;gap:12px';
  const el=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n;};root.append(el('h2',t.title),el('p',t.intro),el('p',t.boundary));
  const free=el('a',t.free);free.href='/ask/';root.append(free);const allowance=el('p');root.append(allowance);
+ const params=new URLSearchParams(globalThis.location?.search);
+ const articleSlug=params.get('articleSlug'),articleMode=params.get('articleMode');
+ if(/^[a-zA-Z0-9_-]{1,120}$/.test(articleSlug||'')&&['KNOWLEDGE','INSTITUTION'].includes(articleMode)){
+  const button=el('button',en?'Check selected article':'核对所选文章');
+  button.type='button';
+  const status=el('p',en?'Article source preview · no credits used':'文章来源预览 · 不使用额度');
+  status.role='status';
+  const link=el('a');
+  const form=el('form'), label=el('label',t.question), question=el('textarea');
+  question.required=true;question.maxLength=2000;question.rows=4;
+  label.append(question);
+  const consent=el('label'),confirm=el('input');confirm.type='checkbox';confirm.required=true;
+  consent.append(confirm,document.createTextNode(t.confirm));
+  const submit=el('button',t.execute);submit.type='submit';
+  form.append(label,consent,submit);form.hidden=true;
+  const answerRoot=el('div'),taskLabel=el('label',t.saved),taskInput=el('input'),reopen=el('button',t.reopen);
+  taskLabel.append(taskInput);reopen.type='button';
+  root.append(button,status,link,form,taskLabel,reopen,answerRoot);
+  let sourceVersion=null,identity=null;
+  const display=(result,taskId)=>{
+   answerRoot.replaceChildren();
+   if(result.answer?.answer){
+    presentMembershipAnswer(answerRoot,result.answer,{locale,taskId});
+    status.textContent=result.answer.answerCompleteness==='PARTIAL'?t.partial:t.complete;
+   }else status.textContent=['RUNNING','RESERVED'].includes(result.state||result.executionState)?t.pending:t.failed;
+  };
+  button.addEventListener('click',async()=>{
+   button.disabled=true;
+   form.hidden=true;sourceVersion=null;
+   link.removeAttribute('href');link.textContent='';
+   status.textContent=t.loading;
+   try{
+    const response=await fetcher('/api/membership-ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'PREVIEW',mode:articleMode,articleSlug,locale})});
+    if(response.status===401){status.textContent=t.login;return;}
+    if(response.status===409){status.textContent=t.member;return;}
+    if(!response.ok){status.textContent=t.fault;return;}
+    const {pack,articleExecutionAvailable}=await response.json();
+    if(!pack?.href?.startsWith('/articles/')||!pack.sourceVersion){status.textContent=t.fault;return;}
+    link.href=pack.href;link.textContent=pack.title;
+    sourceVersion=pack.sourceVersion;form.hidden=articleExecutionAvailable!==true;
+    status.textContent=(en?'Source version: ':'来源版本：')+sourceVersion+(form.hidden?' · '+t.closed:'');
+   }catch{status.textContent=t.fault;}finally{button.disabled=false;}
+  });
+  form.addEventListener('submit',async event=>{
+   event.preventDefault();if(form.hidden||!sourceVersion||!confirm.checked)return;
+   const value=question.value.trim();if(!value)return;
+   const key=JSON.stringify([value,sourceVersion]);
+   if(identity?.key!==key)identity={key,taskId:'article-ask-'+crypto.randomUUID()};
+   const taskId=identity.taskId;taskInput.value=taskId;submit.disabled=true;button.disabled=true;
+   status.textContent=t.running;answerRoot.replaceChildren();
+   try{
+    const response=await fetcher('/api/membership-ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'EXECUTE',mode:articleMode,articleSlug,locale,question:value,taskId,expectedSourceVersion:sourceVersion,confirmed:true})});
+    const result=await response.json();
+    if(!response.ok){
+     if(result.code==='ARTICLE_CONTEXT_VERSION_CHANGED'){form.hidden=true;status.textContent=en?'The source changed. Check the article again.':'来源版本已变更，请重新核对文章。';}
+     else if(result.code==='ARTICLE_SOURCE_INSUFFICIENT')status.textContent=t.insufficient;
+     else if(result.code==='ARTICLE_EXECUTION_CLOSED'){form.hidden=true;status.textContent=t.closed;}
+     else status.textContent=t.fault;
+     return;
+    }
+    display(result,taskId);
+   }catch{status.textContent=t.fault;}finally{submit.disabled=false;button.disabled=false;}
+  });
+  reopen.addEventListener('click',async()=>{
+   const taskId=taskInput.value.trim();if(!taskId)return;
+   try{
+    const response=await fetcher('/api/membership-ask?taskId='+encodeURIComponent(taskId));
+    const result=await response.json();if(!response.ok){status.textContent=t.fault;return;}
+    display(result.task,taskId);
+   }catch{status.textContent=t.fault;}
+  });
+  return {button,status,link,question,confirm,submit,taskInput,reopen};
+ }
  const form=el('form');form.style.cssText='display:grid;gap:16px;width:100%';
  const label=el('label',t.question),question=el('textarea');question.required=true;question.maxLength=2000;question.rows=4;question.style.cssText='display:block;width:100%;box-sizing:border-box;padding:12px';label.append(question);form.append(label);
  const bookLabel=el('label',t.book),book=el('select');for(const [value,name]of [['',t.all],...Array.from({length:7},(_,i)=>['BOOK-'+(i+1),en?'Book '+(i+1):'第'+(i+1)+'册'])]){const o=el('option',name);o.value=value;book.append(o);}book.style.cssText='display:block;width:100%;padding:12px';bookLabel.append(book);form.append(bookLabel);

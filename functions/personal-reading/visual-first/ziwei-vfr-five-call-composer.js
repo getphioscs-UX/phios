@@ -1,4 +1,5 @@
 import {deepFreeze,sha256Stable} from '../../interpretation-runtime/mir7-utils.js';
+import {requireZwrPaidProductPlan} from '../../report-delivery/ziwei-paid-product-plan-r1.js';
 import {invokeOpenAIStructured} from '../narrative/narrative-provider.js';
 import {ZIWEI_R5_PAI_REGISTRY,ziweiR5PricingForInput} from '../narrative/ziwei-r5-provider-registry.js';
 import {selectPaiRoute,estimatePaiProviderCost,createPaiUsageRecord} from '../../_lib/pai-r1-economics.js';
@@ -49,6 +50,11 @@ function batchPack(pack,ids){
   authorityDigest:pack.authorityDigest
  });
 }
+// Exact existing request parts, shared by paid preflight and the unchanged writer.
+export function prepareZwrFiveCallRequests({pack,modelId}={}){
+ if(pack?.schemaVersion!=='ZWR-VFR-R1-COMPACT-AUTHORING-PACK-v1'||typeof modelId!=='string'||!modelId)throw Error('ZWR_FIVE_CALL_COMPACT_PACK_REQUIRED');
+ return deepFreeze(ZWR_VFR_FIVE_CALL_BATCHES.map((ids,i)=>{const bp=batchPack(pack,ids);return {sectionIds:[...ids],model:modelId,systemPrompt:batchPrompt(ids),userPayload:{compactBatch:bp},schema:buildZwrFiveCallBatchSchema(bp),schemaName:'zwr_vfr_five_call_batch_'+String(i+1),maxOutputTokens:MAX_OUTPUT_TOKENS_PER_CALL};}));
+}
 export async function zwrVfrPromptIdentity(){return sha256Stable({composerVersion:ZWR_VFR_FIVE_CALL_COMPOSER_VERSION,manuscriptVersion:ZWR_VFR_FIVE_CALL_MANUSCRIPT_VERSION,prompts:ZWR_VFR_FIVE_CALL_BATCHES.map(batchPrompt),responseSchema:'sections:rawManuscriptSections'});}
 export function planZwrFiveCallExperiment({pack}={}){
  if(pack?.schemaVersion!=='ZWR-VFR-R1-COMPACT-AUTHORING-PACK-v1')throw Error('ZWR_FIVE_CALL_COMPACT_PACK_REQUIRED');
@@ -74,18 +80,20 @@ export function planZwrFiveCallExperiment({pack}={}){
   batches
  });
 }
-export async function composeZwrFiveCallExperiment({pack,env={},fetcher=globalThis.fetch,resume=null,onBatchCompleted=null}={}){
- const plan=planZwrFiveCallExperiment({pack});
+export async function composeZwrFiveCallExperiment({pack,env={},fetcher=globalThis.fetch,resume=null,onBatchCompleted=null,paidPlan=null}={}){
+ const paidModel=paidPlan===null?null:await requireZwrPaidProductPlan(paidPlan,{pack,requests:prepareZwrFiveCallRequests({pack,modelId:paidPlan?.model}),now:new Date().toISOString()});
+ const plan=paidPlan===null?planZwrFiveCallExperiment({pack}):paidPlan;
+ const budgetLimit=paidPlan===null?EXPERIMENT_BUDGET_USD:plan.generationCeilingUsd;
  if(!plan.allowed)return deepFreeze({status:'EXPERIMENT_BUDGET_PRECHECK_BLOCKED',plan,providerCalls:0,semanticReviewCalls:0});
  assertVfrLiveAllowed(env);
- const {model}=modelRecord();
+ const model=paidModel||modelRecord().model;
  const manuscriptSections=[...(resume?.manuscriptSections||[])],usageRecords=[...(resume?.usageRecords||[])];
  let spent=Number(resume?.spent||0),providerCalls=usageRecords.length,totalInput=Number(resume?.totalInput||0),totalCached=Number(resume?.totalCached||0),totalOutput=Number(resume?.totalOutput||0);
  const completed=new Set(manuscriptSections.map(s=>s.sectionId));
  for(let i=0;i<ZWR_VFR_FIVE_CALL_BATCHES.length;i++){
   const ids=ZWR_VFR_FIVE_CALL_BATCHES[i],bp=batchPack(pack,ids);
   if(ids.every(id=>completed.has(id)))continue;
-  const remaining=EXPERIMENT_BUDGET_USD-spent;
+  const remaining=budgetLimit-spent;
   if(remaining<=0)throw Object.assign(new Error('ZWR_FIVE_CALL_BUDGET_EXHAUSTED'),{details:{spent,providerCalls}});
   const started=Date.now();
   let result;
@@ -112,7 +120,7 @@ export async function composeZwrFiveCallExperiment({pack,env={},fetcher=globalTh
   const outputTokens=usage.output_tokens||usage.outputTokens||0;
   const cost=Number(estimatePaiProviderCost(ziweiR5PricingForInput(model,inputTokens),{inputTokens,cachedInputTokens,outputTokens}));
   spent=Number((spent+cost).toFixed(8));
-  if(spent>EXPERIMENT_BUDGET_USD)throw Object.assign(new Error('ZWR_FIVE_CALL_EXPERIMENT_BUDGET_EXCEEDED'),{details:{spent,batch:i+1}});
+  if(spent>budgetLimit)throw Object.assign(new Error('ZWR_FIVE_CALL_EXPERIMENT_BUDGET_EXCEEDED'),{details:{spent,batch:i+1}});
   totalInput+=inputTokens;totalCached+=cachedInputTokens;totalOutput+=outputTokens;
   manuscriptSections.push(...result.output.sections);
   usageRecords.push(createPaiUsageRecord({
@@ -155,7 +163,7 @@ export async function composeZwrFiveCallExperiment({pack,env={},fetcher=globalTh
    cachedInputTokens:totalCached,
    outputTokens:totalOutput,
    estimatedProviderCost:spent,
-   budgetLimit:EXPERIMENT_BUDGET_USD,
+   budgetLimit,
    usageRecords
   }
  };

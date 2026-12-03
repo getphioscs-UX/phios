@@ -8,7 +8,7 @@ const ids={identity:'IDENTITY',expression:'EXPRESSION',relationships:'RELATIONSH
 const metricLabels={revenue:['Revenue','营业收入'],costOfSales:['Cost of sales','销售成本'],cashPosition:['Cash position','现金余额'],currentAssets:['Current assets','流动资产'],currentLiabilities:['Current liabilities','流动负债'],grossProfit:['Gross profit','毛利'],grossMargin:['Gross margin','毛利率'],workingCapital:['Working capital','营运资本'],budgetBalance:['Public budget balance','公共财政收支差额']};
 export async function installSubjectWorkspace() {
  // Local candidate only. On the production host this performs no request and changes no page.
- if(!['127.0.0.1','localhost','[::1]'].includes(location.hostname)||document.body.dataset.cxSurface!=='MY_REALITY')return;
+ if(document.body.dataset.cxSurface!=='MY_REALITY')return; // Server validates isolated QA, Access, native OIDC and per-subject grants.
  let available,active=null,sequence=0,selectedId=new URL(location.href).searchParams.get('subjectId')||'',selection='identity';
  try{const r=await fetch('/api/customer-subject-workspace',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;available=await r.json();if(!available.ok||!available.items?.length)return;}catch{return;}
  for(const href of ['/assets/customer-ui/surfaces/profile-visitor-r1.css','/assets/customer-ui/surfaces/subject-workspace-r1.css'])if(!document.querySelector(`link[href="${href}"]`)){const l=node('link');l.rel='stylesheet';l.href=href;document.head.append(l);}

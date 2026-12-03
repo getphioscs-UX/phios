@@ -1,3 +1,5 @@
+import {reportEconomics,reportEconomicsVersion} from '../pws/commercial/commerce-economics-policy.js';
+import {inspectReportBudget} from './report-generation-budget.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
 import {createReportGenerationStore} from './report-generation-store.js';
 import {createPaidProductCostAuthority} from './paid-product-cost-authority.js';
@@ -20,9 +22,20 @@ export async function createServerPaidReportContext({env,binding,request,model,v
   if(!job||['REFUND_REQUIRED','REFUND_PENDING','REFUND_RECONCILIATION_REQUIRED','REFUNDED'].includes(job.state)||job.state==='DELIVERED'&&request.phase!=='FOLLOWUP')throw Error('PAID_REPORT_ACTIVE_JOB_REQUIRED');
   const state=JSON.parse(job.record_json);request={...request,jobId:job.job_id,methodCode:job.method_code,stage:request.phase,attempt:state.attempts,unitScope:request.repairUnit||request.requestId};
  }
- const verified={...binding,environment,verifiedPayment:true};
+ const initial={...binding,environment,verifiedPayment:true};
+ const store=await createReportGenerationStore(env,initial);
+ const existing=await store.withLock('lifecycle',()=>store.get('lifecycle'));
+ const currentVersion=reportEconomicsVersion(binding.productId);
+ let economicsVersion=currentVersion;
+ if(existing){
+  inspectReportBudget(existing);
+  for(const k of ['productId','orderId','reportId','ownerAccountId','authorityDigest'])if(existing[k]!==initial[k])throw Error('REPORT_BUDGET_OWNER_MISMATCH');
+  if(request.phase!=='FOLLOWUP'&&existing.version!==currentVersion)throw Error('REPORT_BUDGET_POLICY_RECEPTION_REQUIRED');
+  economicsVersion=existing.version;
+ }
+ reportEconomics(binding.productId,{version:economicsVersion});
+ const verified={...initial,economicsVersion};
  const productCostAuthority=await createPaidProductCostAuthority(env,verified);
- const store=await createReportGenerationStore(env,verified);
  const key='lifecycle';
  const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority});
  return {transport,store,key,binding:verified};

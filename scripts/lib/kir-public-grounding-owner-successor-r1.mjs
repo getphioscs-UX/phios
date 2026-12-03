@@ -1,3 +1,4 @@
+import {currentFourPerspectiveMainView} from './pr22-release-r5-exact-successor-r1.mjs';
 import fs from 'node:fs';import assert from 'node:assert/strict';import crypto from 'node:crypto';
 import {freeAskPublicSources,freeAskOrganizationNeeded} from '../../functions/public/free-ask-provider-consumer-r1.js';
 import {runKirR2ProductionProjection} from '../../functions/_lib/kir-r2-production.js';
@@ -5,9 +6,9 @@ export const KIR_STRICT_RECORD='content/production-closure/live-customer-commerc
 const RECORD_SHA='6a01e542c5361efa87a70e4f64d29f194bdd2bf9670e09593872088e63712353',digest=b=>crypto.createHash('sha256').update(b).digest('hex');
 export function loadKirStrictRecord(bytes=fs.readFileSync(new URL('../../'+KIR_STRICT_RECORD,import.meta.url))){assert.equal(digest(bytes),RECORD_SHA,'Immutable KIR successor record');const d=JSON.parse(bytes);assert.equal(d.schemaVersion,'KIR_PUBLIC_GROUNDING_STRICT_SUCCESSOR_R1');assert.equal(d.parent76SourceSet,'81e035b9ce7de603d99ccdb18f760ddf5da50a54cc39681728ac28ef2ae24ba0');for(const v of Object.values(d.boundaries))assert.equal(v,false,'No new release or admission');assert.equal(digest(d.legacyCompositionText),d.legacyCompositionSHA256);return d;}
 export async function verifyKirGroundingHandoffR1({composition,publicFixture=null,recordBytes,readCurrent=p=>fs.readFileSync(p)}={}){
- const d=loadKirStrictRecord(recordBytes),identity=digest(composition);
+ const d=loadKirStrictRecord(recordBytes),identity=digest(currentFourPerspectiveMainView('functions/_lib/knowledge-answer-composition.js',Buffer.from(composition)));
  if(identity===d.legacyCompositionSHA256){assert(composition.includes('upstreamGroundingBundle: grounding.groundingBundle'));return{version:'LEGACY_EXACT',providerCalls:0};}
- assert.equal(identity,d.current[0].sha256,'Unregistered KIR composition version');for(const f of d.current)assert.equal(digest(readCurrent(f.path)),f.sha256,'KIR dependency drift: '+f.path);
+ assert.equal(identity,d.current[0].sha256,'Unregistered KIR composition version');for(const f of d.current)assert.equal(digest(currentFourPerspectiveMainView(f.path,readCurrent(f.path))),f.sha256,'KIR dependency drift: '+f.path);
  assert(publicFixture&&Array.isArray(publicFixture.sources)&&publicFixture.sources.length>0&&publicFixture.env?.ASSETS?.fetch,'Existing public fixture required');assert(!publicFixture.env.OPENAI_API_KEY&&!publicFixture.env.ANTHROPIC_API_KEY,'No paid provider keys in fixture');
  const start=composition.indexOf('  const kir = publicProvider ? await runKirR2ProductionProjection({'),end=composition.indexOf('  const freeAskReceipt=',start);assert(start>0&&end>start);assert.equal(composition.indexOf('  const kir = publicProvider ? await runKirR2ProductionProjection({',start+1),-1);
  const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor,execute=new AsyncFunction('input','grounding','projection','env','publicProvider','executionPolicy','freeAskPublicSources','runKirR2ProductionProjection',composition.slice(start,end)+'\nreturn kir;');

@@ -42,6 +42,7 @@ export async function authorizeSubject(registry,subjectId,actorId,{operation='pr
   if(a.purpose!=='SUBJECT_PROFILE_DISPLAY'||a.subjectVersion!==m.version||!['OWNER','EDITOR','VIEWER'].includes(a.role)||!Array.isArray(a.scopes)||!a.scopes.includes(operation)||a.role==='VIEWER'&&operation.endsWith(':write'))continue;
   const account=await registry.query.getObject(row.source_object_id);
   if(account?.status!=='active'||account.object_type!=='ACCOUNT_REFERENCE'||account.owner_module!=='ACCOUNT'||account.metadata.canonicalAccountId!==actorId)continue;
+  if(a.dependencyOwner==='PWS_CASE_MEMBERSHIP'){const c=await registry.query.getObject(a.caseId),v=(await registry.versionStore.list(a.caseId))[0];if(c?.status!=='active'||c.owner_module!=='PROFESSIONAL_WORKSPACE'||c.object_type!=='PROFESSIONAL_CASE_REFERENCE'||!v||v.payload.subjectId!==subjectId||(await registry.restrictionStore.list(a.caseId,true)).length)continue;const bytes=new TextEncoder().encode(JSON.stringify(v.payload)),hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');if(hash!==v.checksum)throw issue('SUBJECT_MEMBERSHIP_SOURCE_INTEGRITY_FAILED',409);const member=v.payload.members?.find(x=>x.id===a.membershipId&&x.accountId===actorId&&x.state==='ACTIVE'&&Date.parse(x.expiresAt)>now);if(!member)continue;}
   need(m.requiresGuardianAuthority!==true,'GUARDIAN_AUTHORITY_OWNER_NOT_BOUND');
   return {object,role:a.role,scopes:a.scopes,ownsSubject:false,grant:{id:row.relationship_id,validTo:row.valid_to,version:a.subjectVersion}};
  }

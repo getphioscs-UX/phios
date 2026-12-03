@@ -3,9 +3,9 @@ import {digest} from '../account/oidc-auth.js';
 // Adapter to the existing SQL cost owner, not a second monetary ledger.
 // openProductCostEnvelope verifies existing paid purchase and child entitlement.
 export async function createPaidProductCostAuthority(env,binding){
- const {ownerAccountId,purchaseId,productId,reportId,authorityDigest}=binding||{};
+ const {ownerAccountId,purchaseId,productId,reportId,authorityDigest,economicsVersion}=binding||{};
  if(!reportId||!authorityDigest)throw Error('PAID_PRODUCT_COST_REPORT_BINDING_REQUIRED');
- const envelope=await openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId});
+ const envelope=await openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion});
  const contextId=await digest(JSON.stringify({reportId,authorityDigest}));
  const id=requestId=>digest(JSON.stringify({ownerAccountId,purchaseId,productId,reportId,authorityDigest,requestId}));
  return Object.freeze({ownerAccountId,purchaseId,productId,

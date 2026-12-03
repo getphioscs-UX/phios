@@ -1,5 +1,5 @@
 import {createShortFragmentRequest,validateShortFragmentAnswer} from './membership-short-fragment-contract.js';
-import {reserveCreditTask,claimCreditTask,finishCreditTask,readCreditTask} from './continuity-credit-d1.js';
+import {reserveCreditTask,claimCreditTask,finishCreditTask,readCreditTask,assertCreditTaskSourcesCurrent} from './continuity-credit-d1.js';
 import {personIdentity} from '../../account/canonical-person-store.js';
 import {activeContinuitySubscription} from './continuity-quota-d1.js';
 // Only an in-process operator may create this capability. No API accepts it.
@@ -58,6 +58,7 @@ export async function executeShortMembershipDeliveryQA(context,{taskId,pack,body
  try{
   // Transport must enforce the platform-funded experiment grant too. This is
   // not the paid transport and performs no network I/O on its own.
+  await assertCreditTaskSourcesCurrent(context.env,{ownerAccountId,taskId});
   const response=await invoke(body,{taskId,grant,maximumMicroUSD});meter=meterShortDeliveryUsage(body.model,response.usage);
   if(meter.modelCostMicroUSD>maximumMicroUSD||response.status!=='completed')throw Error('QA_INCOMPLETE_OR_OVER_BUDGET');
   const answer=JSON.parse(response.text),identity=await validateShortFragmentAnswer(answer,candidate.serverBinding,{...candidate.serverBinding,locale:pack.locale}),semantic=await assess({answer,pack,binding:candidate.serverBinding});
@@ -67,7 +68,7 @@ export async function executeShortMembershipDeliveryQA(context,{taskId,pack,body
   const saved={locale:identity.locale,answer:identity.answer,limitations:identity.limitations,supportMap:answer.supportMap,sourceBinding:candidate.serverBinding,semanticAssessment:semantic};
   await finishCreditTask(context.env,{ownerAccountId,taskId,delivered:true,actualMicroUSD:meter.modelCostMicroUSD,answer:saved,platformEntry:{envelopeId:platformEnvelopeId,payload:{...meter,scope:'ISOLATED_SYNTHETIC_MEMBER_QA'}}});
   return {state:'COMPLETE',answer:saved,providerCalls:1,qaOnly:true};
- }catch(error){await finishCreditTask(context.env,{ownerAccountId,taskId,delivered:false,actualMicroUSD:meter?.modelCostMicroUSD??null,platformEntry:{envelopeId:platformEnvelopeId,payload:meter||{model:body.model,usage:'UNKNOWN'}}});throw error;}
+ }catch(error){if(error.code==='CREDIT_SOURCE_REVOKED_AFTER_METERING')throw error;await finishCreditTask(context.env,{ownerAccountId,taskId,delivered:false,actualMicroUSD:meter?.modelCostMicroUSD??null,platformEntry:{envelopeId:platformEnvelopeId,payload:meter||{model:body.model,usage:'UNKNOWN'}}});throw error;}
 }
 
 // Audit-only provider reference, never a credential or a source authority.

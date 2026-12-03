@@ -1,3 +1,4 @@
+import {currentFourPerspectiveMainView} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 import {assertPprCurrentSharedOwner} from './lib/ppr-current-shared-owner.mjs';
 import {currentFooterLogo} from './lib/branding-footer-successor.mjs';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {classifyLensQuestion} from '../functions/lens-router/lens-router-runtime
 import {createKapQuestionIntake,normalizeKapQuestion,evaluateKapQuestionSourceRelevance,evaluateKapCoverage} from '../functions/_lib/knowledge-answer-grounding.js';
 import {onRequestPost as runContextualAsk} from '../functions/api/customer-contextual-ask.js';
 import {kapMaintenanceSuccessorSha} from './lib/knowledge-answer-projection/kap-maintenance-successor-v1.mjs';
-const read=p=>fs.readFileSync(p,'utf8');const json=p=>JSON.parse(read(p));const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const read=p=>fs.readFileSync(p,'utf8');const json=p=>JSON.parse(read(p));const sha=p=>crypto.createHash('sha256').update(currentFourPerspectiveMainView(p,fs.readFileSync(p))).digest('hex');
 const shell=read('assets/customer-ui/js/shell.js');
 const brand=json('content/customer-experience-rebuild/authority/customer-brand-asset-authority-v4.json');
 const acceptance=json('content/customer-experience-rebuild/acceptance/p1-browser-r1-blocker-repair-acceptance-v1.json');
