@@ -4,7 +4,7 @@ import {onRequest as accountPersonsApi} from './api/account-persons.js';
 import {onRequest as nativeApiMiddleware} from './api/_middleware.js';
 import {onRequestPost as saveSymbolicReadingApi} from './api/symbolic-method-save.js';
 import {authApi,authenticate,requireSameOrigin} from './account/oidc-auth.js';
-import {isolatedCustomerScope,sealIsolatedAuthBinding,isolatedPersonCapability,isolatedSymbolicCapability,isolatedSelfSourceMutationCapability} from './_lib/isolated-customer-scope-r1.js';
+import {isolatedCustomerScope,sealIsolatedAuthBinding,isolatedPersonCapability,isolatedSymbolicCapability,isolatedSelfSourceMutationCapability,isolatedNativeDraftMutationCapability} from './_lib/isolated-customer-scope-r1.js';
 import {verifyCloudflareAccessJwt} from './iching-limited-production/iching-limited-production-v1.js';
 import { maintenanceMode, guardD1Binding, d1ViolationCount, maintenanceResponse } from './_lib/d1-maintenance-guard.js';
 import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateReportSourcePath,retiredResearchTopicPath} from './_lib/final-release-scope.js';
@@ -69,6 +69,21 @@ export async function onRequest(context) {
       scoped.next=()=>saveSymbolicReadingApi(scoped);
       return nativeApiMiddleware(scoped);
     }catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}
+  }
+  if(entryUrl.pathname==='/api/account-financial-will-drafts'&&context.request.method==='POST'){
+    if(!isolatedCustomerScope(context)||context.env.PHIOS_ISOLATED_NATIVE_DRAFT_WRITES!=='true')return maintenanceResponse();
+    const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+    Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
+    const headers={'Cache-Control':'private, no-store'};
+    try{
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415,headers});
+      const actor=await authenticate(context);if(!actor?.verified||!actor.authenticated)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401,headers});
+      const raw=await context.request.text();if(new TextEncoder().encode(raw).length>200000)return new Response(null,{status:413,headers});
+      const input=JSON.parse(raw),selection=input?.qaSelfSelection;const body={...input};delete body.qaSelfSelection;
+      const cap=isolatedNativeDraftMutationCapability(context.env,actor,context.data.isolatedTestAccess.expiresAt);if(!cap)return maintenanceResponse();
+      return await cap.execute(context,body,selection);
+    }catch(e){return Response.json({ok:false,code:e.code||'NATIVE_DRAFT_REQUEST_REJECTED'},{status:e.status||403,headers});}
   }
   if(entryUrl.pathname==='/api/account-self-source-bindings'){
     if(!isolatedCustomerScope(context)||context.env.PHIOS_ISOLATED_SELF_SUBJECT_WRITES!=='true')return maintenanceResponse();

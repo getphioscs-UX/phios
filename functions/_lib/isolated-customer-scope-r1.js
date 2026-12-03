@@ -1,4 +1,5 @@
 import {isolatedSelfSourceCapability} from './isolated-self-source-scope-r1.js';
+import {isolatedNativeDraftCapability} from './isolated-native-draft-scope-r1.js';
 import {isolatedPersonDatabase} from './isolated-person-scope-r1.js';
 import {isolatedSymbolicDatabase} from './isolated-symbolic-scope-r1.js';
 // A test-only server capability; Access never substitutes for the native Account session.
@@ -28,7 +29,8 @@ export function isolatedAuthDatabase(db){
  for(const m of ['exec','dump','withSession'])cap[m]=deny;return Object.freeze(cap);
 }
 
-const authCapabilities=new WeakMap(),personCapabilities=new WeakMap(),symbolicFactories=new WeakMap(),selfSourceFactories=new WeakMap();
+const authCapabilities=new WeakMap(),personCapabilities=new WeakMap(),symbolicFactories=new WeakMap(),selfSourceFactories=new WeakMap(),nativeDraftFactories=new WeakMap();
+export const isolatedNativeDraftMutationCapability=(env,actor,expiry)=>nativeDraftFactories.get(env)?.(actor,expiry)||null;
 export const isolatedSelfSourceMutationCapability=(env,actor,expiry)=>selfSourceFactories.get(env)?.(actor,expiry)||null;
 export const isolatedPersonCapability=env=>personCapabilities.get(env)||null;
 export const isolatedSymbolicCapability=(env,owner)=>symbolicFactories.get(env)?.(owner)||null;
@@ -45,6 +47,8 @@ export function sealIsolatedAuthBinding(env){
  symbolicFactories.set(env,symbolicEnabled&&db?.prepare&&db?.batch?owner=>isolatedSymbolicDatabase(db,owner):null);
  const selfEnabled=env.PHIOS_ISOLATED_SELF_SUBJECT_WRITES==='true'&&env.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&env.PHIOS_ENVIRONMENT==='qa'&&env.PHIOS_D1_MAINTENANCE_MODE==='READ_ONLY'&&env.PHIOS_ISOLATED_D1_DATABASE_ID===ISOLATED_D1_ID;
  selfSourceFactories.set(env,selfEnabled&&db?.prepare&&db?.batch?(actor,expiry)=>isolatedSelfSourceCapability(db,actor,expiry):null);
+ const draftEnabled=env.PHIOS_ISOLATED_NATIVE_DRAFT_WRITES==='true'&&env.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&env.PHIOS_ENVIRONMENT==='qa'&&env.PHIOS_D1_MAINTENANCE_MODE==='READ_ONLY'&&env.PHIOS_ISOLATED_D1_DATABASE_ID===ISOLATED_D1_ID;
+ nativeDraftFactories.set(env,draftEnabled&&db?.prepare&&db?.batch?(actor,expiry)=>isolatedNativeDraftCapability(db,actor,expiry):null);
  if(db){const deny=()=>{throw Error('ISOLATED_AUTH_BINDING_PRIVATE');};const blocked=Object.freeze(Object.assign(Object.create(null),{prepare:deny,batch:deny,exec:deny,dump:deny,withSession:deny}));Object.defineProperty(env,'ISOLATED_AUTH_DB',{value:blocked,writable:false,configurable:false,enumerable:true});}
  authCapabilities.set(env,cap);return cap;
 }

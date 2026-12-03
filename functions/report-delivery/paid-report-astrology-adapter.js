@@ -18,3 +18,6 @@ export function createAstrologyCurrentSubjectAdapterR1({publicationVersion,requi
   return loadFullSource(context,job,prepared);
  }});
 }
+
+// Explicit server-only one-time authoring successor; default pending factory unchanged.
+export {createAstR6AuthoringPhaseAdapter as createAstrologyR6AuthoringAdapter} from './ast-r6-authoring-phase-adapter.js';
