@@ -12,6 +12,8 @@ import {approvedCrossLocaleSearch} from '../knowledge-runtime/approved-terminolo
 import {answerOutcome} from '../personal-reading/continuity/membership-answer-outcome.js';
 import {offlineAutomaticDeliveryAvailable,executeOfflineAutomaticDelivery} from '../personal-reading/continuity/membership-auto-delivery-candidate.js';
 import {requireMembershipStorage} from '../personal-reading/continuity/membership-storage-contract.js';
+import {requireCurrentMembershipArticleSources} from '../personal-reading/continuity/membership-saved-source-policy.js';
+import {readMembershipCountryBoundary,readMembershipReportQuestionRoute} from '../personal-reading/continuity/membership-context-sources.js';
 const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'};
 function customerProjection(answer,state){
  if(!answer?.answer)return answer;
@@ -25,6 +27,7 @@ export async function onRequest(context){
   if(context.request.method==='GET'){
    const taskId=new URL(context.request.url).searchParams.get('taskId');
    if(taskId){const row=await readCreditTask(context.env,{ownerAccountId:owner,taskId}),answer=row.answer_json?JSON.parse(row.answer_json):null;
+    await requireCurrentMembershipArticleSources(context,answer);
     // Public re-open never emits private source-pack text or operator notes.
     const customerAnswer=customerProjection(answer,row.state);
     const sourceId=new URL(context.request.url).searchParams.get('sourceId');
@@ -33,9 +36,28 @@ export async function onRequest(context){
    return Response.json({ok:true,balance:await readCreditBalance(context.env,owner),executionAvailable:offlineAutomaticDeliveryAvailable(context.env)||productionKnowledgeReady(context.env),executionScope:offlineAutomaticDeliveryAvailable(context.env)?'OFFLINE_REPLAY_ONLY':productionKnowledgeReady(context.env)?'KNOWLEDGE_ONLY':'CLOSED'},{headers});
   }
   if(context.request.method!=='POST')return Response.json({ok:false,code:'METHOD_NOT_ALLOWED'},{status:405,headers});
-  requireSameOrigin(context.request);await activeContinuitySubscription(context.env,owner);
+  requireSameOrigin(context.request);
   const raw=await context.request.text();if(raw.length>5000)return Response.json({ok:false,code:'INPUT_TOO_LARGE'},{status:413,headers});const body=JSON.parse(raw);
+  if(body.action==='PREVIEW'&&body.mode==='DELIVERED_REPORT'){
+   const route=await readMembershipReportQuestionRoute(context,body);
+   return Response.json({ok:true,route,providerCalls:0,creditsReserved:0},{headers});
+  }
+  await activeContinuitySubscription(context.env,owner);
+  if(body.action==='PREVIEW'&&body.mode==='COUNTRY'){
+   const route=await readMembershipCountryBoundary(context,body);
+   return Response.json({ok:true,route,providerCalls:0,creditsReserved:0},{headers});
+  }
   if(body.action==='EXECUTE'){
+   if(body.mode==='COUNTRY'){
+    const route=await readMembershipCountryBoundary(context,body);
+    if(route.state==='USE_EXISTING_PUBLIC_COUNTRY_ANSWER')return Response.json({ok:true,route,providerCalls:0,creditsReserved:0},{headers});
+    return Response.json({ok:false,code:route.state,route,providerCalls:0,creditsReserved:0},{status:422,headers});
+   }
+   if(body.mode==='DELIVERED_REPORT')return Response.json({ok:false,code:'USE_EXISTING_REPORT_QUESTIONS',providerCalls:0,creditsReserved:0},{status:409,headers});
+   const privateFamily=body.mode==='OWNED_MATERIAL'?body.family:body.mode;
+   if(['PROFILE','FINANCIAL','RELATIONSHIP'].includes(privateFamily)){
+    return Response.json({ok:false,code:privateFamily+'_ASK_PURPOSE_NOT_ADMITTED',providerCalls:0,creditsReserved:0},{status:403,headers});
+   }
    if(body.articleSlug!==undefined){
     const {mode,articleSlug,expectedSourceVersion,taskId}=body;
     const locale=body.locale||'zh-Hans',question=typeof body.question==='string'?body.question.trim():'';

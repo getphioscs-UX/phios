@@ -15,7 +15,9 @@ export async function generatePaidBaziManuscript({binding,validateProviderOutput
  const store=await createReportGenerationStore(args.env,{...binding,environment:commerceEnvironment(args.env)},{scope:'manuscript'});
  return generateBaziDeepManuscript({...args,mode:'PRODUCTION',fixture:false,store,invoke:async({env,request})=>{
   const {rates}=baziPricingTier(args.model,request.plan.plannedInputTokens);
-  const model={pricingVerified:args.model.pricingVerified,inputPricePerMillion:rates.input,cachedInputPricePerMillion:rates.cachedInput,outputPricePerMillion:rates.output};
+  const tier=p=>({...p,cacheWriteInputPricePerMillion:p.input*1.25,cacheWrite12hInputPricePerMillion:p.input*2.5});
+  const contextualPricing=args.model.pricing?.short&&args.model.pricing?.long?{standardContextPricing:tier(args.model.pricing.short),longContextPricing:tier(args.model.pricing.long),longContextInputThresholdTokens:args.model.pricing.longContextInputThresholdTokens}:{};
+  const model={...contextualPricing,pricingVerified:args.model.pricingVerified,inputPricePerMillion:rates.input,cachedInputPricePerMillion:rates.cachedInput,outputPricePerMillion:rates.output,cacheWritesBilled:true,cacheWriteTTL:'30m',cacheWriteInputPricePerMillion:rates.input*1.25,cacheWrite12hInputPricePerMillion:rates.input*2.5};
   const context=await createServerPaidReportContext({env,binding,request:request.reportBudget,model,validateProviderOutput:body=>validateProviderOutput(body,request)});
   return invokeBaziDeepManuscript({env:{...env,REPORT_PAID_GENERATION_CONTEXT:context.transport},request});
  }});

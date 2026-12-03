@@ -29,7 +29,7 @@ async function normalizeAcceptedFiveCall({pack,result}){
  return deepFreeze({...seed,resultDigest:await sha256Stable(seed)});
 }
 
-export async function composeZwrVfrProductionDeepManuscript({pack,env={},fetcher=globalThis.fetch,paidPlan=null}={}){
+export async function composeZwrVfrProductionDeepManuscript({pack,env={},fetcher=globalThis.fetch,paidPlan=null,allowAutomaticRepair=true}={}){
  const first=await composeZwrFiveCallExperiment({pack,env,fetcher,paidPlan});
  if(first.status!=='PASS'){
   const error=new Error('ZWR_VFR_PRODUCTION_DEEP_COMPOSITION_UNAVAILABLE');
@@ -59,6 +59,16 @@ export async function composeZwrVfrProductionDeepManuscript({pack,env={},fetcher
   error.code='ZWR_VFR_PRODUCTION_TOTAL_DEPTH_UNRESOLVED';
   error.status=503;
   error.details={manifest:firstManifest};
+  throw error;
+ }
+
+ // Server-owned one-time validation may restrict calls to the original five.
+ // This option only closes repair; client input must never grant repair scope.
+ if(allowAutomaticRepair===false){
+  const error=new Error('ZWR_VFR_AUTOMATIC_REPAIR_NOT_AUTHORIZED');
+  error.code='ZWR_VFR_AUTOMATIC_REPAIR_NOT_AUTHORIZED';
+  error.status=409;
+  error.details={manifest:firstManifest,originalProviderCalls:first.providerUsage.providerCalls,repairProviderCalls:0};
   throw error;
  }
 

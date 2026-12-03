@@ -7,6 +7,7 @@ import {activeContinuitySubscription} from './continuity-quota-d1.js';
 import {personIdentity} from '../../account/canonical-person-store.js';
 import {digest} from '../../account/oidc-auth.js';
 import {createZeroCallOutcomeCapability,saveZeroCallOutcome} from './membership-zero-call-outcome.js';
+import {requireCurrentMembershipArticleSources} from './membership-saved-source-policy.js';
 const capabilities=new WeakSet();
 const offlineTransports=new WeakMap();
 // QA service seam only. No environment string, request flag or client-owned
@@ -62,6 +63,8 @@ export async function runAutomaticDeliveryCandidate(context,input,{capability,pr
  const review=await call(reviewBody,reviewMaximum),assessment=reviewDecision(answer,r.serverBinding,review,JSON.parse(reviewBody.input[1].content).document);
  if(!assessment.deliverable){const outcome={executionState:'COMPLETE',deliverable:false,answerCompleteness:assessment.answerCompleteness,reasonCode:'AUTOMATIC_REVIEW_REJECTED'};await finishCreditTask(context.env,{ownerAccountId:owner,taskId,delivered:false,completionOutcome:outcome,actualMicroUSD:Math.ceil(nano/1000),platformEntry:{envelopeId:platformEnvelopeId,payload:{evidenceKind,receipts,totalCostNanoUSD:nano,providerCalls:evidenceKind==='OFFLINE_ENGINEERING_REPLAY'?0:calls,adapterInvocations:calls,outcome}}});return {...outcome,providerCalls:calls,customerChargeMicroUSD:0};}
  const saved={...answer,executionState:'COMPLETE',deliverable:true,answerCompleteness:assessment.answerCompleteness,sourceBinding:r.serverBinding,automaticReview:assessment};
+ if(input.articleSlug)saved.selectedArticle={slug:input.articleSlug,locale:input.locale,mode:input.mode,version:input.expectedSourceVersion};
+ await requireCurrentMembershipArticleSources(context,saved);
  await finishCreditTask(context.env,{ownerAccountId:owner,taskId,delivered:true,actualMicroUSD:Math.ceil(nano/1000),answer:saved,platformEntry:{envelopeId:platformEnvelopeId,payload:{scope:'OFFLINE_AUTOMATIC_DELIVERY_CANDIDATE',evidenceKind,receipts,totalCostNanoUSD:nano,providerCalls:evidenceKind==='OFFLINE_ENGINEERING_REPLAY'?0:calls,adapterInvocations:calls,semanticGuarantee:false}}});
  return {executionState:'COMPLETE',deliverable:true,answerCompleteness:saved.answerCompleteness,answer:saved,providerCalls:calls};
  }catch(error){await finishCreditTask(context.env,{ownerAccountId:owner,taskId,delivered:false,actualMicroUSD:known?Math.ceil(nano/1000):null,platformEntry:{envelopeId:platformEnvelopeId,payload:{evidenceKind,receipts,knownActualCostNanoUSD:nano,unmeteredCall:!known,providerCalls:evidenceKind==='OFFLINE_ENGINEERING_REPLAY'?0:calls,adapterInvocations:calls}}});return {executionState:known?'FAILED':'RECONCILIATION',answerCompleteness:'FAILED',providerCalls:calls,error:error.message,failureClass:'TECHNICAL_OR_CONTRACT_FAILURE',customerChargeMicroUSD:0};}

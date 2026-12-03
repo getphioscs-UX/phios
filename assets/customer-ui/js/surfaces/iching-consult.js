@@ -1,3 +1,4 @@
+import {renderSymbolicReportPreview, clearSymbolicReportPreview} from './symbolic-report-preview-r1.js';
 import {mountSymbolicIntake} from './symbolic-reading-intake-r1.js';
 import {renderIChingCustomerReading} from './iching-consult-renderer.js';
 
@@ -92,11 +93,23 @@ function renderCastProgress(lines,coins=[]){
   };
 }
 
+function renderCurrentReading(){
+  const selected=latestViews?.[locale()];
+  const body=q('[data-reading-content]');
+  if(!selected){body.textContent=t('This language version is unavailable.','此语言版本暂不可用。');return;}
+  body.innerHTML=renderIChingCustomerReading(selected,locale());
+  const projection=selected.hierarchy?.find(entry=>entry.id==='PROJECTION')?.data;
+  const figure=[...body.querySelectorAll('.icx-hexagram-pair h3')].map(node=>node.textContent);
+  if(projection?.changingLines?.length)figure.push(t('Changing lines','变爻')+' · '+projection.changingLines.join(', '));
+  renderSymbolicReportPreview(q('[data-reading]'),{method:'I_CHING',locale:locale(),reading:latestView,intake:latestIntake,figure});
+}
+
 async function executeReading(body,confirmed){
   latestRequest=body;
   latestIntake=confirmed;
   latestView=null;
   latestViews=null;
+  clearSymbolicReportPreview(q('[data-reading]'));
   q('[data-reading]').hidden=false;
   q('[data-reading-loading]').hidden=false;
   q('[data-reading-content]').innerHTML='';
@@ -107,7 +120,7 @@ async function executeReading(body,confirmed){
     if(!response.ok||!payload?.publicView){const error=new Error(payload?.error?.code||'READING_UNAVAILABLE');error.serviceUnavailable=response.status>=500||response.status===423;throw error;}
     latestView=payload.publicView;
     latestViews=payload.languageViews||null;
-    q('[data-reading-content]').innerHTML=renderIChingCustomerReading(latestViews?.[locale()]||latestView,locale());
+    renderCurrentReading();
     q('[data-reading-actions]').hidden=false;
     q('[data-account-save-reading]').disabled=false;
     q('[data-save-status]').textContent='';
@@ -195,7 +208,7 @@ q('[data-account-save-reading]')?.addEventListener('click',saveToAccount);
 
 function rerenderLocale(){
   updateGuideImages();renderCoinRecorder();
-  if(latestView)q('[data-reading-content]').innerHTML=latestViews?.[locale()]?renderIChingCustomerReading(latestViews[locale()],locale()):t('This language version is unavailable; the original cast is unchanged.','此语言版本不可用，原卦保持不变。');
+  if(latestView)renderCurrentReading();
   qa('[data-question-prompt]').forEach(btn=>{btn.textContent=isZh()?btn.dataset.zh:btn.dataset.en;});
   if(!serviceReady)void refreshService(); // One idempotent status GET, never a cast replay.
 }

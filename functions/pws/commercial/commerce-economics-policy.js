@@ -21,12 +21,18 @@ const rows = [
 export const COMMERCE_ECONOMICS = Object.freeze(Object.fromEntries(rows.map(([productId,amountMinor,providerCapUsd,bilingualOnly,methodId]) => [productId,Object.freeze({productId,amountMinor,currency:'MYR',providerCapUsd,bilingualOnly,methodId,bilingualSurchargeMinor:bilingualOnly?0:1000,includedFollowups:4,freeProviderCalls:0,costScope:'REPORT_REPAIR_BILINGUAL_AND_FOUR_FOLLOWUPS'})])));
 export const STANDARD_BUNDLE_PRODUCTS = Object.freeze(['COM-REPORT-BAZI-FULL','COM-REPORT-ZIWEI-FULL','COM-REPORT-ASTROLOGY-FULL']);
 export const RETIRED_COMMERCE_PRODUCTS = Object.freeze(['COM-REPORT-BUNDLE-5PLUS']);
-export function reportEconomics(reference) {
+export const COMMERCE_ECONOMICS_R6_VERSION='PHIOS-COMMERCE-R6-2026-12-03';
+const r6Caps=Object.freeze({'COM-REPORT-BAZI-FULL':5,'COM-REPORT-ZIWEI-FULL':4,'COM-REPORT-ASTROLOGY-FULL':4});
+export function reportEconomicsVersion(reference,{version}={}){const row=reportEconomics(reference,{version:COMMERCE_ECONOMICS_VERSION});const selected=version===undefined?(Object.hasOwn(r6Caps,row.productId)?COMMERCE_ECONOMICS_R6_VERSION:COMMERCE_ECONOMICS_VERSION):version;if(selected!==COMMERCE_ECONOMICS_VERSION&&selected!==COMMERCE_ECONOMICS_R6_VERSION)throw Error('REPORT_ECONOMICS_VERSION_INVALID');if(selected===COMMERCE_ECONOMICS_R6_VERSION&&!Object.hasOwn(r6Caps,row.productId))throw Error('REPORT_ECONOMICS_VERSION_PRODUCT_MISMATCH');return selected;}
+export function reportEconomics(reference,{version}={}) {
  const aliases={BAZI:'BZR',ZIWEI:'ZWR',ASTROLOGY:'AST',NUMEROLOGY:'NUM',HUMAN_DESIGN:'HD'};
  const method=aliases[reference]||reference;
  const row=COMMERCE_ECONOMICS[reference]||Object.values(COMMERCE_ECONOMICS).find(p=>p.methodId===method);
  if(!row||row.providerCapUsd===null)throw Error('REPORT_ECONOMICS_PRODUCT_REQUIRED');
+ const selected=version===undefined?(Object.hasOwn(r6Caps,row.productId)?COMMERCE_ECONOMICS_R6_VERSION:COMMERCE_ECONOMICS_VERSION):version;
+ if(selected!==COMMERCE_ECONOMICS_VERSION&&selected!==COMMERCE_ECONOMICS_R6_VERSION)throw Error('REPORT_ECONOMICS_VERSION_INVALID');
+ if(selected===COMMERCE_ECONOMICS_R6_VERSION){if(!Object.hasOwn(r6Caps,row.productId))throw Error('REPORT_ECONOMICS_VERSION_PRODUCT_MISMATCH');return Object.freeze({...row,providerCapUsd:r6Caps[row.productId]});}
  return row;
 }
-export function reportFollowupReserve(reference){return Number((reportEconomics(reference).providerCapUsd*.1).toFixed(8));}
-export function reportGenerationCeiling(reference){const p=reportEconomics(reference);return Number((p.providerCapUsd-reportFollowupReserve(reference)).toFixed(8));}
+export function reportFollowupReserve(reference,options){const p=reportEconomics(reference,options);return reportEconomicsVersion(reference,options)===COMMERCE_ECONOMICS_R6_VERSION?.4:Number((p.providerCapUsd*.1).toFixed(8));}
+export function reportGenerationCeiling(reference,options){const p=reportEconomics(reference,options);return Number((p.providerCapUsd-reportFollowupReserve(reference,options)).toFixed(8));}

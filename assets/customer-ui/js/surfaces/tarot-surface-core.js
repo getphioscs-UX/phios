@@ -1,3 +1,5 @@
+import {renderSymbolicReportPreview, clearSymbolicReportPreview} from './symbolic-report-preview-r1.js';
+import {tarotCardNameZh} from './tarot-card-names-zh-r1.js';
 import {mountSymbolicIntake} from './symbolic-reading-intake-r1.js';
 import {startRitual} from './ritual-sequence.js';
 import {renderQuestionConnection} from './symbolic-question-connection-r2.js';
@@ -390,7 +392,9 @@ function installation(scope = document) {
 
   function localizedReadingText(text,composition=state.currentView?.spreadComposition){
     let value=String(text??'');
-    return isZh()?value.replaceAll('Reality context','现实上下文').replaceAll('Waite','韦特'):value;
+    if(!isZh())return value;
+    for(const card of composition?.positionReadings||[]) value=value.replaceAll(card.canonicalTitle,tarotCardNameZh(card));
+    return value.replaceAll('Reality context','现实上下文').replaceAll('Waite','韦特');
   }
 
   function render(view) {
@@ -406,8 +410,8 @@ function installation(scope = document) {
     if (drawDisplay) {
       drawDisplay.innerHTML = `<div class="sp-card-grid sp-card-grid--reading">${arr(view.hierarchy?.find(entry => entry.id === 'PROJECTION')?.data?.cards).map((card,index) => `
         <article class="sp-card">
-          <div class="sp-card__art">${card.artwork?.src ? `<img src="${esc(card.artwork.src)}" alt="${esc(card.canonicalTitle)}" loading="lazy">` : ''}</div>
-          <div class="sp-card__body"><p>${esc(card.canonicalTitle)}</p></div>
+          <div class="sp-card__art">${card.artwork?.src ? `<img src="${esc(card.artwork.src)}" alt="${esc(isZh()?tarotCardNameZh(card):card.canonicalTitle)}" loading="lazy">` : ''}</div>
+          <div class="sp-card__body"><p>${esc(isZh()?tarotCardNameZh(card):card.canonicalTitle)}</p></div>
         </article>
       `).join('')}</div>`;
     }
@@ -416,7 +420,7 @@ function installation(scope = document) {
       interpretationDisplay.innerHTML = renderQuestionConnection(view,isZh()?'zh-Hans':'en') + composition.positionReadings.map((item,index) => `
         <article class="sp-reading-card">
           <p class="sp-kicker">${esc(t(item.position.labelEn, item.position.labelZhHans))}</p>
-          <h4>${esc(item.canonicalTitle)}</h4>
+          <h4>${esc(isZh()?tarotCardNameZh(item):item.canonicalTitle)}</h4>
           <p>${esc(localizedReadingText(t(item.composedReading.en, item.composedReading.zhHans),composition))}</p>
           <div class="sp-reading-question"><strong>${esc(t('Reality question', '现实追问'))}</strong><p>${esc(t(item.positionPrompt.en, item.positionPrompt.zhHans))}</p></div>
         </article>
@@ -426,7 +430,8 @@ function installation(scope = document) {
     if (realityDisplay) realityDisplay.innerHTML = `<p>${esc(localizedReadingText(t(composition.realityComparison.summary.en, composition.realityComparison.summary.zhHans),composition))}</p>`;
     const nextDisplay = q('[data-next-display]', scope);
     if (nextDisplay) nextDisplay.innerHTML = `<p>${esc(localizedReadingText(t(composition.wholeSpreadSynthesis.decisionBoundary.en, composition.wholeSpreadSynthesis.decisionBoundary.zhHans),composition))}</p>`;
-    setExecutionStatus(t('Basic reading ready. No LLM interpretation was generated.', '基础读取已生成，未调用 LLM 深入解读。'), 'done');
+    renderSymbolicReportPreview(results,{method:'TAROT',locale:isZh()?'zh-Hans':'en',reading:view,intake:readingIntake,figure:composition.positionReadings.map(card=>t(card.position.labelEn,card.position.labelZhHans)+' · '+(isZh()?tarotCardNameZh(card):card.canonicalTitle)+' · '+(card.orientation==='REVERSED'?t('Reversed','逆位'):t('Upright','正位')))});
+    setExecutionStatus(t('Basic reading ready.','基础阅读已生成。'), 'done');
     const save=q('[data-symbolic-save]',scope);if(save)save.disabled=!(state.saveTransportAllowed&&(state.contextPayload?.account?.explicitSaveAvailable===true||state.contextPayload?.account?.saveContractAvailable===true)&&!state.savedReadingId);
     results.scrollIntoView({ behavior: 'smooth' });
   }
@@ -498,7 +503,7 @@ function installation(scope = document) {
       state.selectedCardIds = [];
       state.shuffledCardIds = [];
       const results = q('[data-symbolic-results]', scope);
-      if (results) results.hidden = true;
+      if (results) { clearSymbolicReportPreview(results); results.hidden = true; }
       chooseSpread(state.spreadId);
       setExecutionStatus('');
       q('[data-reading-step="draw"]', scope)?.scrollIntoView({ behavior: 'smooth', block: 'start' });

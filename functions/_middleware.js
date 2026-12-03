@@ -1,3 +1,4 @@
+import {createC3SelfQaPreparationAdapter} from './personal-family/c3-self-qa-preparation-r1.js';
 import {handleC3SelfSourceBindingMutation,readC3SelfSourceCatalogue} from './personal-family/c3-self-source-binding-service-r1.js';
 import {onRequest as accountPersonsApi} from './api/account-persons.js';
 import {onRequest as nativeApiMiddleware} from './api/_middleware.js';
@@ -77,7 +78,23 @@ export async function onRequest(context) {
     try{
       const identity=await authenticate(context);
       if(!identity?.verified||!identity.authenticated)return Response.json({ok:false,code:'ACCOUNT_REQUIRED'},{status:401,headers});
-      if(context.request.method==='GET')return Response.json({ok:true,catalogue:await readC3SelfSourceCatalogue(context,{locale:entryUrl.searchParams.get('lang')||'en'})},{headers});
+      if(context.request.method==='GET'){
+        if(entryUrl.searchParams.get('view')==='preparation'){
+          const keys=[...entryUrl.searchParams.keys()],allowed=['view','subjectId','operation','lang','expectedSubjectVersion','expectedPayloadDigest','bindingId'];
+          if(keys.some(k=>!allowed.includes(k))||new Set(keys).size!==keys.length)return Response.json({ok:false,code:'SELF_PREPARATION_SELECTORS_ONLY'},{status:400,headers});
+          const query={subjectId:entryUrl.searchParams.get('subjectId'),operation:entryUrl.searchParams.get('operation'),locale:entryUrl.searchParams.get('lang')||'en'};
+          const adapter=createC3SelfQaPreparationAdapter({admitQaPreparation:async claim=>{
+            const current=await authenticate(context);
+            if(!isolatedCustomerScope(context)||context.env.PHIOS_ISOLATED_SELF_SUBJECT_WRITES!=='true'||!current?.verified||current.userId!==identity.userId||current.sessionId!==identity.sessionId||claim.purpose!=='QA_REPORT_PREPARATION_ONLY'||claim.actorId!==identity.userId||claim.sessionId!==identity.sessionId||claim.subjectId!==query.subjectId||claim.operation!==query.operation||claim.locale!==query.locale)throw Object.assign(Error('SELF_PREPARATION_ADMISSION_REQUIRED'),{code:'SELF_PREPARATION_ADMISSION_REQUIRED',status:403});
+            return Object.freeze({...claim,expiresAt:Math.min(Date.now()+60000,context.data.isolatedTestAccess.expiresAt*1000)});
+          }});
+          const prepared=await adapter.prepare(context,query),lineage=prepared.lineage;
+          const expected=['expectedSubjectVersion','expectedPayloadDigest','bindingId'].map(k=>entryUrl.searchParams.get(k));
+          if(expected.some(v=>v!==null)&&(expected.some(v=>v===null)||String(lineage.subjectVersion)!==expected[0]||lineage.subjectPayloadDigest!==expected[1]||lineage.bindingId!==expected[2]))return Response.json({ok:false,code:'SELF_PREPARATION_SELECTION_CHANGED_REOPEN_REQUIRED'},{status:409,headers});
+          return new Response(prepared.html,{headers:{...headers,'Cache-Control':'private, no-store','Content-Type':'text/html; charset=utf-8','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','X-PHIOS-Preparation-Purpose':prepared.purpose,'X-PHIOS-Product-Released':'false','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data: https://*.r2.dev https://*.getphios.com; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
+        }
+        return Response.json({ok:true,catalogue:await readC3SelfSourceCatalogue(context,{locale:entryUrl.searchParams.get('lang')||'en'})},{headers});
+      }
       if(context.request.method!=='POST')return new Response(null,{status:405,headers});
       requireSameOrigin(context.request);
       if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415,headers});

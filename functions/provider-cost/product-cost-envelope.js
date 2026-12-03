@@ -1,13 +1,15 @@
 // Latest direct owner limits. Price implementation stays with Commerce's owner.
 import {membershipBudgetPeriod,membershipPeriodPredicate} from '../personal-reading/continuity/membership-period-budget.js';
-import {COMMERCE_ECONOMICS} from '../pws/commercial/commerce-economics-policy.js';
+import {COMMERCE_ECONOMICS,COMMERCE_ECONOMICS_VERSION,COMMERCE_ECONOMICS_R6_VERSION,reportEconomicsVersion,reportEconomics} from '../pws/commercial/commerce-economics-policy.js';
 export const PRODUCT_TOTAL_COST_USD=Object.freeze(Object.fromEntries(Object.values(COMMERCE_ECONOMICS).filter(p=>p.providerCapUsd!==null).map(p=>[p.productId,p.providerCapUsd])));
 const authority='DIRECT_OWNER_COMMERCIAL_AMENDMENT_2026-10-09_INCLUDING_FOUR_ASK';
 const fail=code=>{throw Object.assign(new Error(code),{code,status:409});};
 const micro=v=>{if(!Number.isFinite(v)||v<=0||v>100)fail('COST_ESTIMATE_INVALID');return Math.ceil(v*1e6);};
 const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputTokens','providerRequests','retryCount','providerRequestId','latencyMs','currency','fxReference','estimateBasis','spendStage','sourceVersion','drawDigest','readingId','quotaUnit','billingPeriodStart','billingPeriodEnd','modelCostUSD','toolSearchCostUSD'];if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!keys.includes(k)||!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=400)))fail('COST_METADATA_INVALID');return JSON.stringify(value);};
-export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId},clock=Date.now){
- const maximum=PRODUCT_TOTAL_COST_USD[productId];if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
+export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion},clock=Date.now){
+ const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?COMMERCE_ECONOMICS_VERSION:economicsVersion});
+ const policy=reportEconomics(productId,{version});
+ const maximum=policy.providerCapUsd,policyAuthority=version===COMMERCE_ECONOMICS_R6_VERSION?COMMERCE_ECONOMICS_R6_VERSION:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
  const db=env.RUNTIME_DB,id=crypto.randomUUID();
  // Existing Commerce paid identity admits the cost pool, including bundle child
  // entitlements. Neither a client price nor a client budget is accepted.
@@ -19,9 +21,10 @@ export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,pro
  WHERE p.purchase_id=?3 AND p.purchase_state='purchased' AND o.customer_id=?2
  AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')
  AND e.customer_id=?2 AND e.product_id=?4 AND e.entitlement_status='active'
- AND (e.expires_at IS NULL OR e.expires_at>?7) ON CONFLICT DO NOTHING`).bind(id,ownerAccountId,purchaseId,productId,micro(maximum),authority,new Date(clock()).toISOString()).run();
+ AND (e.expires_at IS NULL OR e.expires_at>?7) ON CONFLICT DO NOTHING`).bind(id,ownerAccountId,purchaseId,productId,micro(maximum),policyAuthority,new Date(clock()).toISOString()).run();
  const row=await db.prepare('SELECT * FROM provider_product_cost_envelopes WHERE owner_account_id=? AND purchase_id=? AND product_id=?').bind(ownerAccountId,purchaseId,productId).first();
- if(!row)fail('PAID_PRODUCT_COST_ENVELOPE_REQUIRED');return row;
+ if(!row)fail('PAID_PRODUCT_COST_ENVELOPE_REQUIRED');
+ if(row.maximum_cost_micro_usd!==micro(maximum)||row.authority_version!==policyAuthority)fail('PRODUCT_COST_ENVELOPE_POLICY_RECEPTION_REQUIRED');return row;
 }
 export async function reserveProductCost(env,{ownerAccountId,envelopeId,requestId,contextId,costClass,conservativeMaximumUSD,payload={}},clock=Date.now){
  if(!requestId||!contextId||!['MODEL','PAYMENT','INFRASTRUCTURE'].includes(costClass))fail('COST_REQUEST_INVALID');

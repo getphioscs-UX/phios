@@ -1,3 +1,4 @@
+import {COMMERCE_ECONOMICS_R6_VERSION} from '../pws/commercial/commerce-economics-policy.js';
 import {assertPaidReportWorkerFence} from './paid-report-worker-fence.js';
 import {createZiweiPaidProviderContext} from './ziwei-paid-provider-context.js';
 import {cachedMethodDelivery,methodCacheIdentity} from './method-delivery-cache.js';
@@ -39,6 +40,7 @@ export async function generateZiweiVfrR1Candidate(context,selection,deps={}){
  const replayOnly=typeof deps.fetcher==='function'&&context.env.PHIOS_ENVIRONMENT==='local'&&context.env.REPORT_ZERO_COST_REPLAY==='true';
  if(deps.paidPlannerModel&&!replayOnly)unavailable('ZWR_PAID_MODEL_OVERRIDE_LOCAL_ONLY');
  if(!replayOnly&&!await assertPaidReportWorkerFence(context.env))throw Object.assign(Error('ZWR_PAID_WORKER_CONTEXT_REQUIRED'),{code:'ZWR_PAID_WORKER_CONTEXT_REQUIRED',status:409});
+ if(replayOnly)assertVfrLiveAllowed(context.env||{});
  const model=deps.paidPlannerModel||selectZwrPaidProductModel();
  const requests=prepareZwrFiveCallRequests({pack,modelId:model?.modelId});
  const plan=await planZwrPaidProductGeneration({pack,requests,model,now:new Date().toISOString()});
@@ -51,7 +53,7 @@ export async function generateZiweiVfrR1Candidate(context,selection,deps={}){
    // Only a cache miss can cross the paid-provider gate. Rights and consent were
    // rechecked by the canonical generator before this persistent lookup.
    assertVfrLiveAllowed(context.env||{});
-   return composeZwrVfrProductionDeepManuscript({pack,env:{...context.env,...(paid?{REPORT_PAID_CONTEXT_FACTORY:paid.forRequest}:{})},fetcher:deps.fetcher||globalThis.fetch,paidPlan:plan});
+   return composeZwrVfrProductionDeepManuscript({pack,env:{...context.env,...(paid?{REPORT_PAID_CONTEXT_FACTORY:paid.forRequest}:{})},fetcher:deps.fetcher||globalThis.fetch,paidPlan:plan,allowAutomaticRepair:plan.economicsVersion!==COMMERCE_ECONOMICS_R6_VERSION});
   }
  });
  const composed=semantic.value;
