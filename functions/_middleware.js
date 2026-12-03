@@ -1,3 +1,4 @@
+import {sealIsolatedCommerceCheckoutBinding,receiveIsolatedCommerceCheckout} from './_lib/isolated-commerce-checkout-scope-r1.js';
 import {sealIsolatedStripeWebhookBinding,receiveIsolatedStripeWebhook} from './_lib/isolated-stripe-webhook-scope-r1.js';
 import {createC3SelfQaPreparationAdapter} from './personal-family/c3-self-qa-preparation-r1.js';
 import {handleC3SelfSourceBindingMutation,readC3SelfSourceCatalogue} from './personal-family/c3-self-source-binding-service-r1.js';
@@ -13,6 +14,7 @@ import {classifyStatelessFreeRequest, sealStatelessFreeBindings} from './_lib/st
 
 export async function onRequest(context) {
   sealIsolatedStripeWebhookBinding(context.env);
+  sealIsolatedCommerceCheckoutBinding(context.env);
   const webhookResponse=await receiveIsolatedStripeWebhook(context);
   if(webhookResponse)return webhookResponse;
   // Reuse verified Cloudflare Access, not header presence or a client authority flag.
@@ -28,6 +30,8 @@ export async function onRequest(context) {
     if(!canonicalOrigin)return Response.redirect(new URL(u.pathname+u.search,env.PHIOS_ISOLATED_TEST_ORIGIN).href,308);
   }
   const isolatedAuthCapability=sealIsolatedAuthBinding(context.env);
+  const checkoutResponse=await receiveIsolatedCommerceCheckout(context);
+  if(checkoutResponse)return checkoutResponse;
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
   const entryUrl = new URL(context.request.url);
   if (['GET','HEAD'].includes(context.request.method) && ['/reality-entry','/reality-entry/','/reality-entry.html'].includes(entryUrl.pathname)) {
@@ -150,3 +154,4 @@ export async function onRequest(context) {
     return maintenanceResponse();
   }
 }
+
