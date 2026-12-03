@@ -1,3 +1,4 @@
+import {sealIsolatedStripeWebhookBinding,receiveIsolatedStripeWebhook} from './_lib/isolated-stripe-webhook-scope-r1.js';
 import {createC3SelfQaPreparationAdapter} from './personal-family/c3-self-qa-preparation-r1.js';
 import {handleC3SelfSourceBindingMutation,readC3SelfSourceCatalogue} from './personal-family/c3-self-source-binding-service-r1.js';
 import {onRequest as accountPersonsApi} from './api/account-persons.js';
@@ -11,6 +12,9 @@ import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateRepo
 import {classifyStatelessFreeRequest, sealStatelessFreeBindings} from './_lib/stateless-free-request-r3.js';
 
 export async function onRequest(context) {
+  sealIsolatedStripeWebhookBinding(context.env);
+  const webhookResponse=await receiveIsolatedStripeWebhook(context);
+  if(webhookResponse)return webhookResponse;
   // Reuse verified Cloudflare Access, not header presence or a client authority flag.
   // Account/OIDC identity, adult consent and product rights remain independent.
   if(context.env?.PHIOS_ISOLATED_CUSTOMER_ACCEPTANCE==='true'&&!['127.0.0.1','localhost','[::1]'].includes(new URL(context.request.url).hostname)){

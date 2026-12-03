@@ -94,6 +94,24 @@ export const FORMAL_SYMBOLIC_REVIEW_PROMPT = [
   'This is a draft for human review. The application inserts the fixed source, evidence, question, context and follow-up sections.'
 ].join('\n');
 
+// Candidate generation instructions bind array shape without changing the response schema or validator.
+export function symbolicReportOutputInstructions(review) {
+  const cardKeys = review.snapshot.sourceUnits.filter(unit => unit.position).map(unit => unit.evidenceRef);
+  const lineKeys = (review.snapshot.confirmedProjection.changingLines || []).map(line => 'LINE_' + line);
+  const expected = review.sections.filter(section => section.contentOwner === 'MODEL_DRAFT').map(({id}) => ({
+    id, itemKeys: id === 'T05' ? cardKeys : id === 'I07' ? lineKeys : []
+  }));
+  const rules = [
+    'Exact output contract: return one section object for each listed id, in this order, with the exact itemKeys array shown.',
+    'Never repeat a section id or skip one. Keep every required section, including T09 and T10 when listed.',
+    'For T05, put all card interpretations in paragraphs within its one body. Copy all card keys into its single itemKeys array in the displayed order.',
+    'For I07, use the literal line keys shown, preserving case and underscores. Do not use source IDs or aliases as itemKeys.',
+    'itemKeys identify cards or moving lines. Cite admitted sources separately in evidenceRefs.',
+    JSON.stringify(expected)
+  ];
+  return [FORMAL_SYMBOLIC_REVIEW_PROMPT, ...rules].join('\n');
+}
+
 export function symbolicReportDraftSchema(review) {
   const modelSections = review.sections.filter(section => section.contentOwner === 'MODEL_DRAFT');
   return {
