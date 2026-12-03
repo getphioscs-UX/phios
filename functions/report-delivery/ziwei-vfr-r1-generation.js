@@ -1,3 +1,4 @@
+import {assertPaidReportWorkerFence} from './paid-report-worker-fence.js';
 import {createZiweiPaidProviderContext} from './ziwei-paid-provider-context.js';
 import {cachedMethodDelivery,methodCacheIdentity} from './method-delivery-cache.js';
 import {requireZwrVfrProfile,requireZwrVfrGenerationAdmission} from './ziwei-vfr-profile-policy.js';
@@ -37,6 +38,7 @@ export async function generateZiweiVfrR1Candidate(context,selection,deps={}){
 
  const replayOnly=typeof deps.fetcher==='function'&&context.env.PHIOS_ENVIRONMENT==='local'&&context.env.REPORT_ZERO_COST_REPLAY==='true';
  if(deps.paidPlannerModel&&!replayOnly)unavailable('ZWR_PAID_MODEL_OVERRIDE_LOCAL_ONLY');
+ if(!replayOnly&&!await assertPaidReportWorkerFence(context.env))throw Object.assign(Error('ZWR_PAID_WORKER_CONTEXT_REQUIRED'),{code:'ZWR_PAID_WORKER_CONTEXT_REQUIRED',status:409});
  const model=deps.paidPlannerModel||selectZwrPaidProductModel();
  const requests=prepareZwrFiveCallRequests({pack,modelId:model?.modelId});
  const plan=await planZwrPaidProductGeneration({pack,requests,model,now:new Date().toISOString()});
