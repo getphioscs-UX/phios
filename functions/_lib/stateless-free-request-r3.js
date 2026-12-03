@@ -56,7 +56,7 @@ export function publicFinancialTestRequest(body,env,origin){
 export async function classifyStatelessFreeRequest(request, env = {}) {
   const url = new URL(request.url);
   if (request.method !== 'POST' || url.search ||
-      !['/api/customer-financial-reality','/api/location-resolve','/api/customer-contextual-ask','/api/method-reading/numerology','/api/method-reading/bazi',...symbolicPaths].includes(url.pathname)) return null;
+      !['/api/customer-hd-free-chart','/api/customer-financial-reality','/api/location-resolve','/api/customer-contextual-ask','/api/method-reading/numerology','/api/method-reading/bazi',...symbolicPaths].includes(url.pathname)) return null;
   // Browser POSTs must be same origin. Missing Origin is deliberately denied.
   if (request.headers.get('origin') !== url.origin) return null;
   const site = request.headers.get('sec-fetch-site');
@@ -66,6 +66,7 @@ export async function classifyStatelessFreeRequest(request, env = {}) {
   if (length !== null && (!/^\d+$/.test(length) || Number(length) > MAX_BYTES)) return null;
   const body = await limitedJson(request);
   if (!plain(body)) return null;
+  if(url.pathname==='/api/customer-hd-free-chart'){const {hdFreeBasicCapability,isHdFreeBasicRequest}=await import('../human-design/free-chart/runtime-r1.js');return hdFreeBasicCapability(env)&&isHdFreeBasicRequest(body)?'HD_FREE_BASIC':null;}
   if(url.pathname==='/api/customer-financial-reality')return publicFinancialTestRequest(body,env,url.origin)?'FINANCIAL_EPHEMERAL_TEST':null;
   if(url.pathname==='/api/method-reading/bazi')return baziFreeChartCapability(env)&&baziFreeChartRequest(body)?'BAZI_FREE_CHART':null;
   if(url.pathname==='/api/method-reading/numerology')return numerologyFreeRequest(body)?'NUMEROLOGY_FREE':null;

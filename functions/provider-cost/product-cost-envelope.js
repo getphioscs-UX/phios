@@ -2,7 +2,7 @@ import {sourceRevocationAdmitted} from '../personal-reading/continuity/continuit
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
 // Latest direct owner limits. Price implementation stays with Commerce's owner.
 import {membershipBudgetPeriod,membershipPeriodPredicate} from '../personal-reading/continuity/membership-period-budget.js';
-import {COMMERCE_ECONOMICS,COMMERCE_ECONOMICS_VERSION,COMMERCE_ECONOMICS_R6_VERSION,reportEconomicsVersion,reportEconomics} from '../pws/commercial/commerce-economics-policy.js';
+import {CURRENT_COMMERCE_ECONOMICS as COMMERCE_ECONOMICS,COMMERCE_ECONOMICS_VERSION,COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION,reportEconomicsVersion,reportEconomics} from '../pws/commercial/commerce-economics-policy.js';
 export const PRODUCT_TOTAL_COST_USD=Object.freeze(Object.fromEntries(Object.values(COMMERCE_ECONOMICS).filter(p=>p.providerCapUsd!==null).map(p=>[p.productId,p.providerCapUsd])));
 const authority='DIRECT_OWNER_COMMERCIAL_AMENDMENT_2026-10-09_INCLUDING_FOUR_ASK';
 const fail=code=>{throw Object.assign(new Error(code),{code,status:409});};
@@ -11,7 +11,7 @@ const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputT
 export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion},clock=Date.now){
  const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?COMMERCE_ECONOMICS_VERSION:economicsVersion});
  const policy=reportEconomics(productId,{version});
- const maximum=policy.providerCapUsd,policyAuthority=version===COMMERCE_ECONOMICS_R6_VERSION?COMMERCE_ECONOMICS_R6_VERSION:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
+ const maximum=policy.providerCapUsd,policyAuthority=[COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION].includes(version)?version:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
  const db=env.RUNTIME_DB,id=crypto.randomUUID();
  // Existing Commerce paid identity admits the cost pool, including bundle child
  // entitlements. Neither a client price nor a client budget is accepted.
