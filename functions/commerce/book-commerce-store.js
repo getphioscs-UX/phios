@@ -183,7 +183,9 @@ export async function refundCommerceOrder(env,object,{fetcher}={}){
   if(object.currency!=='myr'||!Number.isInteger(amount)||amount<0||amount>p.amount_minor) throw Object.assign(new Error('Refund mismatch.'),{status:422,code:'refund_mismatch'});
   await db.batch([
     db.prepare('UPDATE commerce_purchases SET refunded_amount_minor=MAX(refunded_amount_minor,?2),refunded_at=?3,updated_at=?3 WHERE purchase_id=?1').bind(p.purchase_id,amount,now),
-    db.prepare(`UPDATE commerce_checkout_attempts SET order_state=CASE WHEN ?2>=?4 THEN 'REFUNDED' ELSE 'PARTIALLY_REFUNDED' END,review_required=1,updated_at=?3 WHERE checkout_attempt_id=?1 AND order_state<>'REFUNDED'`).bind(p.checkout_attempt_id,Math.max(p.refunded_amount_minor,amount),now,p.amount_minor)
+    db.prepare(`UPDATE commerce_checkout_attempts SET order_state=CASE WHEN ?2>=?4 THEN 'REFUNDED' ELSE 'PARTIALLY_REFUNDED' END,review_required=1,updated_at=?3 WHERE checkout_attempt_id=?1 AND order_state<>'REFUNDED'`).bind(p.checkout_attempt_id,Math.max(p.refunded_amount_minor,amount),now,p.amount_minor),
+    // Full refund revokes only this purchased language SKU; retain other languages and history.
+    ...(bookLanguageIdentity(p.product_id)&&amount===p.amount_minor?[db.prepare("UPDATE digital_entitlements SET entitlement_status='revoked',updated_at=?4 WHERE purchase_id=?1 AND customer_id=?2 AND product_id=?3 AND entitlement_status='active'").bind(p.purchase_id,p.customer_id,p.product_id,now)]:[])
   ]);
   // No blanket revocation policy for these successor products has been approved.
   return {orderId:p.checkout_attempt_id,reviewRequired:true};

@@ -76,22 +76,36 @@ await test('current QA prices, retained history and explicit LIVE bindings agree
     }
     if(p.productId==='COM-REPORT-CROSS-FULL'){
       assert.equal(p.pricingVersion,'PHIOS-CROSS-RM399-USD20-2026-12-03');assert.equal(p.amountMinor,39900);
-      assert.equal(p.qaProductId,'prod_VHPtFwBBbFdgNN');assert.equal(p.qaPriceId,'price_1UGr3WBEKXJyHMkKMzKNaaEm');
+      assert.equal(p.qaProductId,'prod_VHPtFwBBbFdgNN');
+      const realQaPriceId='price_1UGr3WBEKXJyHMkKMzKNaaEm',offlineQaPriceId='price_offlinefixtureCOMREPORTCROSSFULL';
+      if(p.offlineCheckoutFixture){
+        assert.equal(process.env.REPORT_ZERO_COST_REPLAY,'true');assert.equal(isolatedCheckoutFixture,true);
+        assert.equal(p.qaPriceId,offlineQaPriceId);assert.equal(p.qaPriceRebindRequired,false);
+      }else assert.equal(p.qaPriceId,realQaPriceId);
+      const realBinding={...p,qaPriceId:realQaPriceId,offlineCheckoutFixture:false};
       assert.equal(p.liveProductId,'prod_VPJ4aV0LP68Jxa');assert.equal(p.livePriceId,'price_1UOUSGB2F823WiPtatkNT3Xh');
       assert.equal(p.qaPriceVerificationRequired,true);assert.equal(p.checkoutBlockedReason,null);
-      const q=provider.prices.find(q=>q.id===p.qaPriceId);assert(q);
+      const q=provider.prices.find(q=>q.id===realQaPriceId);assert(q);
       assert.equal(q.unit_amount,29900,'Immutable October QA readback remains RM299, not current-price proof');
       assert.equal(q.product,p.qaProductId);assert.equal(q.currency,'myr');assert.equal(q.livemode,false);
       // Local HTTP fixture reproduces the exact 2026-12-03 GetPricesPrice readback,
       // independently verified for QA and LIVE; it never rewrites the October artifact.
       const currentQa={id:'price_1UGr3WBEKXJyHMkKMzKNaaEm',product:'prod_VHPtFwBBbFdgNN',unit_amount:39900,currency:'myr',active:true,livemode:false,type:'one_time',recurring:null};
       const priceFixture=value=>async()=>new Response(JSON.stringify(value),{headers:{'content-type':'application/json'}});
-      assert.deepEqual(await verifyCommerceQaPrice(env,p,priceFixture(currentQa)),{priceId:p.qaPriceId,amountMinor:39900,currency:'myr',verified:true});
-      for(const change of [{unit_amount:29900},{livemode:true},{id:'price_wrong'},{product:'prod_wrong'},{currency:'usd'},{active:false}])await assert.rejects(()=>verifyCommerceQaPrice(env,p,priceFixture({...currentQa,...change})),/confirmed binding/);
+      assert.deepEqual(await verifyCommerceQaPrice(env,realBinding,priceFixture(currentQa)),{priceId:realQaPriceId,amountMinor:39900,currency:'myr',verified:true});
+      for(const change of [{unit_amount:29900},{livemode:true},{id:'price_wrong'},{product:'prod_wrong'},{currency:'usd'},{active:false}])await assert.rejects(()=>verifyCommerceQaPrice(env,realBinding,priceFixture({...currentQa,...change})),/confirmed binding/);
+      if(p.offlineCheckoutFixture){
+        const synthetic=provider.prices.find(q=>q.id===offlineQaPriceId);assert(synthetic);
+        assert.equal(synthetic.unit_amount,39900);assert.equal(synthetic.product,p.qaProductId);assert.equal(synthetic.currency,'myr');assert.equal(synthetic.livemode,false);
+        const offlineQa={...currentQa,id:offlineQaPriceId};
+        assert.deepEqual(await verifyCommerceQaPrice(env,p,priceFixture(offlineQa)),{priceId:offlineQaPriceId,amountMinor:39900,currency:'myr',verified:true});
+        await assert.rejects(()=>verifyCommerceQaPrice(env,realBinding,priceFixture(offlineQa)),/confirmed binding/);
+        await assert.rejects(()=>verifyCommerceQaPrice(env,p,priceFixture(currentQa)),/confirmed binding/);
+      }
       const input={reportLanguageMode:'SINGLE',reportLocale:'en'},oldQuote=quoteReportPresentation('CROSS_FULL_REPORT',input,[],'PHIOS-COMMERCE-2026-10-27',true);
       assert.equal(oldQuote.amountMinor,29900);assert.equal(oldQuote.pricingVersion,'PHIOS-COMMERCE-2026-10-27');
       for(const environment of ['QA','LIVE']){
-        const oldOrder={product_id:p.productId,environment,qa_price_id:environment==='QA'?p.qaPriceId:p.livePriceId,amount_minor:29900,selected_products_json:'[]',context_json:JSON.stringify({reportPresentation:oldQuote})};
+        const oldOrder={product_id:p.productId,environment,qa_price_id:environment==='QA'?realQaPriceId:p.livePriceId,amount_minor:29900,selected_products_json:'[]',context_json:JSON.stringify({reportPresentation:oldQuote})};
         const old=commerceOrderProduct(oldOrder);assert.equal(old.amountMinor,29900);assert.deepEqual(validateOrderReportPresentation(old,oldOrder),oldQuote);
         assert.throws(()=>validateOrderReportPresentation(old,{...oldOrder,amount_minor:39900}),/Stored presentation mismatch/);
       }
