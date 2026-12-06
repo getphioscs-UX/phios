@@ -1,3 +1,5 @@
+import {createQaThreeMethodSourcePreparationR1} from './report-delivery/qa-three-method-source-preparation-r1.js';
+import {onRequest as accountPaidReportSetupApi} from './api/account-paid-report-setup.js';
 import {sealIsolatedCommerceCheckoutBinding,receiveIsolatedCommerceCheckout} from './_lib/isolated-commerce-checkout-scope-r1.js';
 import {sealIsolatedStripeWebhookBinding,receiveIsolatedStripeWebhook} from './_lib/isolated-stripe-webhook-scope-r1.js';
 import {createC3SelfQaPreparationAdapter} from './personal-family/c3-self-qa-preparation-r1.js';
@@ -47,6 +49,30 @@ export async function onRequest(context) {
     const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
     Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});
     return authApi({...context,env:{...context.env,RUNTIME_DB:isolatedAuthCapability}},authAction);
+  }
+  // Finite original Account preparation only; no readiness/order/model authority.
+  if(entryUrl.pathname==='/api/account-paid-report-setup'&&context.request.method==='POST'&&context.env.PHIOS_ISOLATED_REPORT_SOURCE_PREPARATION_ENABLED==='true'){
+    if(!isolatedCustomerScope(context))return maintenanceResponse();
+    const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+    try{
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415,headers});
+      const reader=context.request.clone().body?.getReader();let raw='',size=0;const decoder=new TextDecoder();
+      if(!reader)return Response.json({ok:false,code:'REPORT_SOURCE_PREPARATION_INPUT_INVALID'},{status:422,headers});
+      for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>131072){void reader.cancel();return new Response(null,{status:413,headers});}raw+=decoder.decode(chunk.value,{stream:true});}raw+=decoder.decode();
+      const body=JSON.parse(raw);
+      if(body?.operation==='PREPARE_NATIVE_SOURCES'){
+        if(size>4096||Object.keys(body).some(k=>!['operation','selection'].includes(k)))return Response.json({ok:false,code:'REPORT_SOURCE_PREPARATION_INPUT_INVALID'},{status:422,headers});
+        const scope=JSON.parse(context.env.PHIOS_ISOLATED_REPORT_SOURCE_PREPARATION_SCOPE_JSON||'null');
+        const keys=['ownerAccountId','personId','personVersion','scopeRef','expiresAt'];
+        if(!scope||Array.isArray(scope)||Object.keys(scope).length!==keys.length||Object.keys(scope).some(k=>!keys.includes(k)))throw Object.assign(Error('QA_SOURCE_PREPARATION_SERVER_SCOPE_REQUIRED'),{status:503});
+        const preparation=createQaThreeMethodSourcePreparationR1(scope),readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
+        const env={...context.env,RUNTIME_DB:readOnly,ISOLATED_AUTH_DB:undefined,REPORT_PROVIDER_LIVE_ALLOWED:'false',PHIOS_SHARED_PAID_REPORT_ENABLED:'false',PHIOS_CONTINUITY_PROVIDER_ENABLED:'false',PHIOS_MEMBERSHIP_KNOWLEDGE_EXECUTION_ENABLED:'false'};
+        for(const key of Object.keys(env))if(/^(OPENAI|ANTHROPIC|DEEPSEEK|GEMINI|GOOGLE_AI|OPENROUTER).*(API_KEY|ACCESS_TOKEN|SECRET)$/.test(key))delete env[key];
+        return accountPaidReportSetupApi({...context,env,data:{...context.data,qaThreeMethodSourcePreparation:preparation}});
+      }
+      // Ordinary setup keeps its original READ_ONLY routing and admission.
+    }catch(error){const code=/^[A-Z0-9_:-]{1,120}$/.test(error.code||error.message||'')?(error.code||error.message):'REPORT_SOURCE_PREPARATION_UNAVAILABLE';return Response.json({ok:false,code},{status:error.status||403,headers});}
   }
   if(entryUrl.pathname==='/api/account-persons'&&context.request.method==='POST'&&context.env.PHIOS_ISOLATED_PERSON_WRITES==='true'){
     if(!isolatedCustomerScope(context)||!isolatedPersonCapability(context.env))return maintenanceResponse();

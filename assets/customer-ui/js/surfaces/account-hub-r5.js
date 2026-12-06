@@ -4,6 +4,16 @@ import {esc,tr} from './runtime-ui.js';
 import {resolveApprovedVisual} from '../../../js/runtime/web-production/asset-resolver.js';
 // Display existing server projections. No rights are inferred from redirects,
 // orders, local storage, UI selection or a successful setup response.
+// Validate the existing server credit projection without coercing unknown values.
+function verifiedAccountAskBalance(balance){
+ if(!balance||!Number.isSafeInteger(balance.availableMicroUSD)||balance.availableMicroUSD<0||typeof balance.active!=='boolean'||typeof balance.credits!=='string')return false;
+ const micro=balance.availableMicroUSD,remainder=micro%10000,expected=String(Math.floor(micro/10000))+(remainder?'.'+String(remainder).padStart(4,'0').replace(/0+$/,''):'');
+ return balance.credits===expected;
+}
+function accountAskExecutionReady(payload){
+ const b=payload.balance,period=b?.monthlyBudget;
+ return verifiedAccountAskBalance(b)&&b.active===true&&payload.executionAvailable===true&&payload.executionScope==='KNOWLEDGE_ONLY'&&b.modelCallsAllowed===true&&period?.state!=='UNVERIFIED'&&period?.reconciliationRequired===false&&Number.isSafeInteger(period?.remainingMicroUSD)&&Number.isSafeInteger(b.executionAvailableMicroUSD)&&b.executionAvailableMicroUSD>0&&b.executionAvailableMicroUSD<=b.availableMicroUSD&&b.executionAvailableMicroUSD<=period.remainingMicroUSD;
+}
 const main=document.querySelector('[data-account-r51]');
 if(main){
  const detail=document.getElementById('account-detail'),title=document.getElementById('account-detail-title');
@@ -29,7 +39,7 @@ if(main){
  function select(next,focus=false){area=names[next]?next:'';main.dataset.accountArea=area;detail.hidden=!area;title.textContent=area?tr(...names[area]):tr('Your account details','账户详情');syncSections();
   for(const a of main.querySelectorAll('[data-account-r5-tile] a')){const yes=a.dataset.accountArea===area&&!!area;if(yes)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');if(a.hasAttribute('aria-controls'))a.setAttribute('aria-expanded',String(yes));}
   if(area==='financial')document.dispatchEvent(new Event('phios:account-financial-open'));
-  if(['paid-ask','membership'].includes(area))void loadAsk();
+  if(['paid-ask','membership'].includes(area))void loadAsk({retry:true});
   if(focus){const n=area?title:document.getElementById('account-r5-title');n.tabIndex=-1;n.focus({preventScroll:true});n.scrollIntoView({block:'start'});}
  }
  document.addEventListener('click',event=>{const a=event.target.closest('[data-account-area],[data-account-close]');if(!a||!main.contains(a)||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;const next=a.dataset.accountArea||'';if(location.hash===a.hash){event.preventDefault();select(next,true);}});
@@ -59,7 +69,7 @@ if(main){
   }else lines.push(statusText(auth));
   const overview=main.querySelector('[data-account-overview]');overview.dataset.accountState=auth;overview.hidden=auth!=='signed-in';const icon=document.createElement('img');icon.width=24;icon.height=24;icon.alt='';icon.setAttribute('aria-hidden','true');icon.className='account-r51__status-icon';const status=auth==='unavailable'?'UNAVAILABLE':auth==='loading'?'TEMPORARY':auth==='guest'?'SEPARATE':commerce?.state!=='verified'?(commerce?.state==='unavailable'?'UNAVAILABLE':'TEMPORARY'):reports?.restricted||views.get('methods')?.restricted||account?.orders?.some(o=>['REFUNDED','PAYMENT_FAILED','CANCELED'].includes(o.state))?'PARTIAL':reports?.pending?'TEMPORARY':account?.subscriptions?.some(s=>s.accessGranted===true)||account?.entitlements?.some(e=>e.deliveryState==='ready')||reports?.released?'AVAILABLE':'SEPARATE';icon.dataset.accountIcon='PHIOS-ICON-STATUS-'+status+'-v1.svg';overview.dataset.statusIcon=status;const text=document.createElement('div');text.replaceChildren(...lines.map(value=>{const n=document.createElement('p');n.textContent=value;return n;}));overview.replaceChildren(icon,text);
   const membership=main.querySelector('[data-account-membership-view]');membership.innerHTML=auth!=='signed-in'?p(statusText(auth)):commerce?.state!=='verified'?p(statusText(commerce?.state)):p(account.subscriptions?.some(s=>s.accessGranted===true)?tr('Active membership · verified by your account service.','有效会员 · 已由账户服务核实。'):tr('No active membership was verified.','未核实到有效会员。'))+(account.subscriptions||[]).map(s=>p(tr('Plan','方案')+': '+(s.planName||commerceProductName(s)||s.entitlementCode||tr('Not provided by the account service','账户服务未提供'))+' · '+tr('Status','状态')+': '+(s.accessGranted===true?tr('Active','有效'):tr('Inactive or expired','未生效或已到期'))+(s.paidUntil?' · '+tr('Paid until','付款有效至')+': '+new Date(typeof s.paidUntil==='number'&&s.paidUntil<1e12?s.paidUntil*1000:s.paidUntil).toLocaleDateString(document.documentElement.lang):''))).join('')+p(tr('Product rights are listed below exactly as returned by the account service. A paid order alone does not unlock another product.','以下仅列出账户服务返回的产品权益；订单已付不代表其他产品已解锁。'))+((account.entitlements||[]).length?'<ul>'+account.entitlements.map(e=>'<li>'+esc(e.title||commerceProductName(e)||e.entitlementCode||tr('Product right','产品权益'))+' · '+esc(e.deliveryState||e.state||tr('Check order details','请核对订单详情'))+'</li>').join('')+'</ul>':p(tr('No product entitlements returned.','账户未返回产品权益。')));
-  if(auth==='signed-in'&&commerce?.state==='verified')membership.innerHTML+=p(ask.state==='ready'?tr('Verified remaining usage: ','已核实剩余额度：')+ask.balance.credits+' PHI Credits':tr('Usage has not been verified. Open Paid Ask to check its availability and balance.','使用额度尚未核实，可进入会员 Ask 查看开放状态与余额。'));
+  if(auth==='signed-in'&&commerce?.state==='verified')membership.innerHTML+=p(ask.state==='ready'?tr('Saved credit balance: ','已保存额度：')+ask.balance.credits+' PHI Credits':tr('Usage has not been verified. Open Paid Ask to check its availability and balance.','使用额度尚未核实，可进入会员 Ask 查看开放状态与余额。'));
   renderAsk();renderNextStep();bindIcons();
  }
 
@@ -70,7 +80,7 @@ if(main){
   if(reports?.state==='verified'&&reports.requiredInputs)add('inputs',tr('Review required report information','查看报告所需资料'),'#account-persons');
   if(reports?.state==='verified'&&reports.pending)add('pending',tr('Check report preparation status','查看报告准备状态'),'#account-reports');
   if(reports?.state==='verified'&&reports.released||methods?.state==='ready'&&methods.released)add('released',tr('Open your released report versions','打开已发布的报告版本'),'#account-reports');
-  if(commerce?.state==='verified'&&commerce.account.subscriptions.some(s=>s.accessGranted===true))add('membership',ask.state==='ready'?tr('Review membership · remaining usage: ','查看会员 · 剩余额度：')+ask.balance.credits+' PHI Credits':tr('Review verified membership; usage is not yet verified','查看已核实会员；使用额度尚未核实'),'#account-membership-panel');
+  if(commerce?.state==='verified'&&commerce.account.subscriptions.some(s=>s.accessGranted===true))add('membership',ask.state==='ready'?tr('Review membership · saved credits: ','查看会员 · 已保存额度：')+ask.balance.credits+' PHI Credits':tr('Review verified membership; usage is not yet verified','查看已核实会员；使用额度尚未核实'),'#account-membership-panel');
   if(drafts?.state==='verified'&&drafts.will)add('will',tr('Continue your saved Will preparation','继续已保存的遗嘱准备'),'#account-drafts');
   if(drafts?.state==='verified'&&drafts.financial)add('financial',tr('Continue your saved financial work','继续已保存的财务资料'),'#financial-account-reports');
   const checked=reports?.state==='verified'||methods?.state==='ready'||drafts?.state==='verified'||commerce?.state==='verified';
@@ -78,10 +88,10 @@ if(main){
  }
  function renderAsk(){const host=main.querySelector('[data-account-ask-view]'),auth=views.get('auth')?.state;
   if(auth!=='signed-in'){host.innerHTML=p(statusText(auth));return;}
-  if(ask.state==='ready'){host.innerHTML=p(tr('Verified usage balance','已核实使用额度')+': '+ask.balance.credits+' PHI Credits')+p(ask.balance.active?tr('Subscription active.','订阅有效。'):tr('Subscription is not active.','订阅未生效。'))+p(ask.executionAvailable&&ask.executionScope==='KNOWLEDGE_ONLY'?tr('Knowledge Ask is available under its existing limits.','知识 Ask 按现有限制提供。'):tr('Paid Ask execution is currently restricted. No Provider is started here.','会员 Ask 执行当前受限，此处不会启动 Provider。'))+'<a href="/membership.html" data-ask-existing>'+esc(tr('Open existing Ask area and its conditions','查看现有 Ask 区与使用条件'))+'</a>';
+  if(ask.state==='ready'){host.innerHTML=p(tr('Saved credit balance','已保存额度')+': '+ask.balance.credits+' PHI Credits')+p(ask.balance.active===true?tr('Subscription active.','订阅有效。'):tr('Subscription is not active.','订阅未生效。'))+(ask.balance.active===true&&(ask.balance.monthlyBudget?.state==='UNVERIFIED'||ask.balance.monthlyBudget?.reconciliationRequired!==false)?p(tr('This period’s usable allowance is not verified. Your saved credits are retained.','本期可使用额度尚未核实；已保存额度仍保留。')):'')+p(accountAskExecutionReady(ask)?tr('Knowledge Ask is available under its existing limits.','知识 Ask 按现有限制提供。'):tr('Member Ask is not currently available. Your saved credits are unchanged.','会员问答目前不可用，已保存额度保持不变。'))+'<a href="/membership.html" data-ask-existing>'+esc(tr('Open existing Ask area and its conditions','查看现有 Ask 区与使用条件'))+'</a>';
   }else host.innerHTML=p(ask.state==='loading'?tr('Checking availability and usage…','正在核实开放状态与额度……'):tr('Paid Ask availability or usage could not be verified. No access or credits are assumed.','尚无法核实会员 Ask 的开放状态或额度，不推定已开通或拥有额度。'))+'<a href="/membership.html">'+esc(tr('Read the existing membership and Ask conditions','查看现有会员及 Ask 条件'))+'</a>';
  }
- async function loadAsk(){if(views.get('auth')?.state!=='signed-in'||['loading','ready','unavailable'].includes(ask.state))return;const generation=++askEpoch;ask={state:'loading'};renderAsk();try{const r=await fetch('/api/membership-ask',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(generation!==askEpoch)return;ask=r.ok&&j.ok&&Number.isFinite(j.balance?.credits)?{state:'ready',...j}:{state:'unavailable'};}catch{if(generation===askEpoch)ask={state:'unavailable'};}renderViews();}
+ async function loadAsk({retry=false}={}){if(views.get('auth')?.state!=='signed-in'||(['loading','ready'].includes(ask.state)||ask.state==='unavailable'&&!retry))return;const generation=++askEpoch;ask={state:'loading'};renderAsk();try{const r=await fetch('/api/membership-ask',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(generation!==askEpoch)return;ask=r.ok&&j.ok&&verifiedAccountAskBalance(j.balance)?{state:'ready',...j}:{state:'unavailable'};}catch{if(generation===askEpoch)ask={state:'unavailable'};}renderViews();}
  observeAccountViews(next=>{views=next;renderViews();if(area==='paid-ask'||next.get('auth')?.state==='signed-in'&&next.get('commerce')?.state==='verified'&&next.get('commerce').account.subscriptions.some(s=>s.accessGranted===true))void loadAsk();});
  window.addEventListener('phios:localechange',()=>{renderViews();select(area);});window.addEventListener('phios:account-logout',()=>{askEpoch++;ask={state:'unchecked'};renderViews();});window.addEventListener('pagehide',()=>{askEpoch++;ask={state:'unchecked'};});
  // The approved original Hero remains visible. Other reference bytes remain in the

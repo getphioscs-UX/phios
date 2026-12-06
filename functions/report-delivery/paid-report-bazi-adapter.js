@@ -13,9 +13,7 @@ import {grantDeliveredReportFollowups} from '../account/report-followup-store.js
 import {buildBaziDeepDiagrams} from '../personal-reading/deep-manuscript/bazi-deep-manuscript-publication.js';
 import {expectedBaziDiagramTopology} from '../personal-reading/publication-fit/bazi-publication-fit-gate.js';
 const productId='COM-REPORT-BAZI-FULL';
-export const baziPaidReportAdapter=Object.freeze({
- downloadPdf:downloadAccountBaziPdf,version:'P8-BZR-ADAPTER-1',supportedPresentations:['en','zh-Hans','bilingual'],generationPolicy:{normalCalls:3,technicalRecoveryCalls:2,semanticVerifierCalls:0,editorialRewriteCalls:0},recoveryPolicy:{maximumAttempts:2,rescue:true},costPolicy:reportEconomics(productId),followupPolicy:{includedQuestions:4,reserveUsd:reportFollowupReserve(productId),generationCeilingUsd:reportGenerationCeiling(productId)},
- async readiness(context,intent){
+export async function evaluateBaziNativePaidInputs(context,intent,{inspectSources}={}){
   const subject=await loadCanonicalPersonSubject(context.env,intent.ownerAccountId,intent.personId);
   const request={schemaVersion:'PHI-OS-MCD-METHOD-EXECUTION-REQUEST-v1.0.0',methodCode:'BAZI',methodVersion:'0.1.0',capability:'CALCULATION',purposeCode:'PERSONAL_RUNTIME_METHOD_PROJECTION',canonicalInput:subject.canonicalBirthInput,executionParameters:{traditionalCalculationSex:subject.calculationSex},consentRecordId:subject.methodConsent.consentId,requestId:`BAZI-CANDIDATE:${subject.person.personId}:v${subject.personVersion}`};
   const execution=await executeAndProjectMcd5CurrentRequest(request);
@@ -23,7 +21,12 @@ export const baziPaidReportAdapter=Object.freeze({
   const prepared={customerId:intent.ownerAccountId,personId:intent.personId,personVersion:subject.personVersion,canonicalBirthInputFingerprint:await reportBirthInputFingerprint(subject.canonicalBirthInput),calculationDigest:await sha256Stable(execution.canonicalProjection),execution};
   const native=await buildCustomerNativeBaziInputs(context,prepared),config=context.env.BAZI_REPORT_GENERATION_CONFIG||buildBaziProductionGenerationConfig();
   const diagrams=await buildBaziDeepDiagrams(native.pack);expectedBaziDiagramTopology(diagrams);if(diagrams.length!==15)throw Error('PUBLICATION_PREFLIGHT_INCOMPLETE');
+  if(inspectSources)await inspectSources({subject,prepared,native,pack:native.pack,diagrams});
   return {inputValid:true,calculationReady:true,authorityReady:true,publicationPreflightReady:true,rendererReady:await baziPdfRendererReady(context),productionConfigReady:!!config.approval?.productionFrozen&&!!config.model&&!!config.policy,commercialProductReady:commerceProduct(productId).active===true,personVersion:subject.personVersion,inputDigest:prepared.canonicalBirthInputFingerprint,authorityDigest:native.pack.digest};
+}
+export const baziPaidReportAdapter=Object.freeze({
+ downloadPdf:downloadAccountBaziPdf,version:'P8-BZR-ADAPTER-1',supportedPresentations:['en','zh-Hans','bilingual'],generationPolicy:{normalCalls:3,technicalRecoveryCalls:2,semanticVerifierCalls:0,editorialRewriteCalls:0},recoveryPolicy:{maximumAttempts:2,rescue:true},costPolicy:reportEconomics(productId),followupPolicy:{includedQuestions:4,reserveUsd:reportFollowupReserve(productId),generationCeilingUsd:reportGenerationCeiling(productId)},
+ async readiness(context,intent){return evaluateBaziNativePaidInputs(context,intent);
  },
  // The accepted owner already performs atomic generation -> validation -> compose
  // -> verified rendering -> immutable release -> budget/followups. Preserve it.
