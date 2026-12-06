@@ -1,3 +1,4 @@
+import {qaReportPurchaseDescriptor} from '../report-delivery/qa-report-purchase-scope-r1.js';
 import {fiveMethodReportCapability,requireFiveMethodReportSetup} from '../report-delivery/paid-report-production-capabilities.js';
 import {requireSymbolicCheckoutBinding} from './symbolic-reading-checkout-binding-r2.js';
 import {requirePaidReportCheckout,paidReportSubjectSnapshot} from '../report-delivery/paid-report-readiness.js';
@@ -103,6 +104,7 @@ export async function commerceApi(context,action){
     requirePublicReleaseReportAdmission(product,env);
     const fullReportCapability=requireFiveMethodReportSetup(product.productId,env);
     if(fullReportCapability||env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&isLanguageReport(product)&&!product.productId.includes('BUNDLE')){const readiness=await requirePaidReportCheckout(context,{productId:product.productId,readinessId:body.context?.reportIntentId,presentation:contextSnapshot.reportPresentation});contextSnapshot.reportIntentId=readiness.readinessId;contextSnapshot.reportSubject=paidReportSubjectSnapshot(readiness);}
+    const privateQaPurchase=qaReportPurchaseDescriptor(env,product.productId);if(privateQaPurchase)contextSnapshot.qaReportPurchase={version:'QA_THREE_REPORT_PURCHASE_V1',preparedDigest:privateQaPurchase.preparedDigest,sourceDigest:privateQaPurchase.sourceDigest,finalHead:privateQaPurchase.finalHead,fullCiReceiptDigest:privateQaPurchase.fullCiReceiptDigest,publicationPreflightDigest:privateQaPurchase.publicationPreflightDigest};
     if(commerceEnvironment(env)==='LIVE'&&(isLanguageReport(product)||product.category==='REPORT'))contextSnapshot.p9Canary=await requireP9Payment(context,{productId:product.productId,readinessId:contextSnapshot.reportIntentId,presentation:contextSnapshot.reportPresentation});
     const controlled=controlledPurchaseOffer(env,{ownerId:customerId,productId:product.productId,originalAmountMinor:contextSnapshot.reportPresentation?.amountMinor??product.amountMinor});
     if(controlled){

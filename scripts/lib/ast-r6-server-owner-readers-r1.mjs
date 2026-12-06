@@ -6,6 +6,7 @@ import {resolveAstSubjectD12LayoutR6} from './ast-full-subject-publisher-r33.mjs
 import {personIdentity,loadCanonicalPersonSubject} from '../../functions/account/canonical-person-store.js';
 import {sha256Stable} from '../../functions/interpretation-runtime/mir7-utils.js';
 import {createAstR6ServerInstanceR1} from '../../functions/ast-full-production/ast-r6-server-instance-r1.js';
+import {assertQaReportPaidJobAdmission} from '../../functions/report-delivery/qa-report-purchase-scope-r1.js';
 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const HEX=/^[a-f0-9]{64}$/,HEAD=/^[a-f0-9]{40}$/;
@@ -54,7 +55,14 @@ export function createAstR6OriginalOwnerReadersR1({sourceRoot,gitRoot,expectedHe
   return {finalHead:expectedHead,fullCiReceiptDigest:hash(raw.bytes),sourceSetSHA256,evidenceRef:pins.ciReceipt.path,wireSha256,checks:record.runs.map(r=>({name:r.name,runId:r.id,headSha:expectedHead,conclusion:r.conclusion}))};
  }
  async function current(context,binding){
-  if(personIdentity(context).userId!==binding?.ownerAccountId)fail('AST_R6_ORIGINAL_OWNER_ACCOUNT_REQUIRED');
+  let owner;
+  if(context.data?.qaReportPaidJobAdmission!==undefined){
+   if(context.data.symbolicAccountIdentity)fail('AST_R6_ORIGINAL_OWNER_ACCOUNT_REQUIRED');
+   const grant=assertQaReportPaidJobAdmission(context.data.qaReportPaidJobAdmission,{env:context.env,job:context.data.qaReportPaidJob});
+   if(['ownerAccountId','personId','personVersion','inputDigest','authorityDigest','packDigest','preparedDigest','preparedKey'].some(k=>grant[k]!==binding?.[k])||grant.sourceDigest!==binding.sourceDigest||grant.publicationPreflightDigest!==binding.publicationPreflightDigest||grant.methodCode!=='AST'||grant.productId!=='COM-REPORT-ASTROLOGY-FULL')fail('AST_R6_ORIGINAL_SIGNED_JOB_SOURCE_REQUIRED');
+   const ci=await readFullCi();if(grant.finalHead!==ci.finalHead||grant.fullCiReceiptDigest!==ci.fullCiReceiptDigest||JSON.stringify(grant.wireSha256)!==JSON.stringify(ci.wireSha256))fail('AST_R6_ORIGINAL_SIGNED_JOB_CI_REQUIRED');owner=grant.ownerAccountId;
+  }else owner=personIdentity(context).userId;
+  if(owner!==binding?.ownerAccountId)fail('AST_R6_ORIGINAL_OWNER_ACCOUNT_REQUIRED');
   const subject=await loadCanonicalPersonSubject(context.env,binding.ownerAccountId,binding.personId);
   if(subject.personVersion!==binding.personVersion||await sha256Stable(subject.canonicalBirthInput)!==binding.inputDigest)fail('AST_R6_ORIGINAL_OWNER_SUBJECT_CHANGED');return subject;
  }

@@ -14,7 +14,7 @@ export const isAstR6AuthoringAdapter=adapter=>!!adapter&&adapters.has(adapter);
 const requireEnvironment=env=>{if(env?.REPORT_ACCESS_TIER==='FREE')fail('FREE_REPORT_PROVIDER_FORBIDDEN');if(!['local','qa','preview'].includes(env?.PHIOS_ENVIRONMENT)||commerceEnvironment(env)!=='QA')fail('AST_R6_VALIDATION_ENVIRONMENT_REQUIRED');};
 // All dependencies are original server-owner capabilities, never request fields.
 // This factory is opt-in only; it does not register a sellable/commercial method.
-export function createAstR6AuthoringPhaseAdapter({publicationVersion,authorizePhase,executor,nativeOwner,loadFullSource,assertPublicationAdmission,prepareAuthoring=prepareAstPaidAuthoringHandoffR1,loadFrozenPrepared=async(_c,_j,fresh)=>fresh}={}){
+export function createAstR6AuthoringPhaseAdapter({publicationVersion,authorizePhase,executor,nativeOwner,loadFullSource,assertPublicationAdmission,prepareAuthoring=prepareAstPaidAuthoringHandoffR1,loadFrozenPrepared=async(_c,_j,fresh)=>fresh,resolveServiceContext=null}={}){
  if(!publicationVersion||typeof authorizePhase!=='function'||typeof loadFullSource!=='function'||typeof assertPublicationAdmission!=='function'||!executor||!['issue','execute'].every(k=>typeof executor[k]==='function')||!nativeOwner||!['compile','render','release','reconcile','verifyDelivered'].every(k=>typeof nativeOwner[k]==='function'))fail('AST_R6_PHASE_OWNER_DEPENDENCIES_REQUIRED');
  async function currentSubject(env,owner,selection){
   const s=await loadCanonicalPersonSubject(env,owner,selection.personId),inputDigest=await sha256Stable(s.canonicalBirthInput);
@@ -27,10 +27,10 @@ export function createAstR6AuthoringPhaseAdapter({publicationVersion,authorizePh
   return g;
  }
  async function native(context,selection){
-  requireEnvironment(context.env);const owner=personIdentity(context).userId;
+  requireEnvironment(context.env);const service=typeof resolveServiceContext==='function'?await resolveServiceContext(context,selection):null,owner=service?service.ownerAccountId:personIdentity(context).userId;
   if(selection.ownerAccountId!==owner||selection.productId&&selection.productId!==PRODUCT||selection.presentation?.reportLocale!=='bilingual')fail('AST_R6_PHASE_OWNER_OR_LANGUAGE_MISMATCH');
   const {subject,inputDigest}=await currentSubject(context.env,owner,selection);
-  const fresh=await prepareAuthoring(context,{personId:selection.personId,reportLocale:'bilingual'}),s=fresh.subjectBinding;
+  const fresh=service?await loadFrozenPrepared(context,selection):await prepareAuthoring(context,{personId:selection.personId,reportLocale:'bilingual'}),s=fresh.subjectBinding;
   if(s?.ownerAccountId!==owner||s.personId!==selection.personId||s.personVersion!==subject.personVersion||s.inputDigest!==inputDigest||!fresh.authorityDigest)fail('AST_R6_NATIVE_CURRENT_SUBJECT_REQUIRED');
   if(selection.authorityDigest!==undefined&&selection.authorityDigest!==fresh.authorityDigest)fail('AST_R6_AUTHORITY_MISMATCH');
   const bound={...selection,ownerAccountId:owner,productId:PRODUCT,personVersion:subject.personVersion,inputDigest,authorityDigest:fresh.authorityDigest};
@@ -42,7 +42,7 @@ export function createAstR6AuthoringPhaseAdapter({publicationVersion,authorizePh
   const actual=await context.env.RUNTIME_DB.prepare('SELECT record_json FROM paid_report_jobs WHERE job_id=? AND owner_account_id=?').bind(job.jobId,job.ownerAccountId).first();
   const saved=actual?JSON.parse(actual.record_json):null;if(!saved||[...fields,'purchaseId','orderId','reportId','authoringPhase'].some(k=>saved[k]!==job[k]))fail('AST_R6_ACTUAL_JOB_SOURCE_MISMATCH');
   const row=await context.env.RUNTIME_DB.prepare("SELECT p.purchase_id FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id JOIN digital_entitlements e ON e.purchase_id=p.purchase_id WHERE p.purchase_id=? AND p.customer_id=? AND p.product_id=? AND p.purchase_state='purchased' AND o.checkout_attempt_id=? AND o.customer_id=p.customer_id AND o.environment=? AND o.order_state='FULFILLED' AND o.review_required=0 AND e.customer_id=p.customer_id AND e.product_id=p.product_id AND e.entitlement_status='active' AND (e.expires_at IS NULL OR e.expires_at>?)").bind(job.purchaseId,job.ownerAccountId,PRODUCT,job.orderId,commerceEnvironment(context.env),new Date().toISOString()).first();if(!row)fail('AST_R6_PHASE_PAID_ENTITLEMENT_REQUIRED');
-  if(!requireAuthoring){requireEnvironment(context.env);if(personIdentity(context).userId!==job.ownerAccountId)fail('AST_R6_PHASE_OWNER_OR_LANGUAGE_MISMATCH');await currentSubject(context.env,job.ownerAccountId,job);return {};}
+  if(!requireAuthoring){requireEnvironment(context.env);const service=typeof resolveServiceContext==='function'?await resolveServiceContext(context,job):null;if((service?service.ownerAccountId:personIdentity(context).userId)!==job.ownerAccountId)fail('AST_R6_PHASE_OWNER_OR_LANGUAGE_MISMATCH');await currentSubject(context.env,job.ownerAccountId,job);return {};}
   return native(context,job);
  }
  const key=job=>'ast-r6-authoring/'+job.jobId+'/body.json';

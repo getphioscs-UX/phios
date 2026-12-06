@@ -31,6 +31,25 @@ function exactCurrentEndpoint(current){
  return row.sha256;
 }
 
+
+// A separate exact QA renderer lineage is admitted without changing the original
+// provider append, historical audit, or any unknown-drift rejection.
+function appendExactQaRendererLineage(record,expected){
+ const file='workers/method-report-renderer/index.js';
+ const actual=record.owners.find(x=>x.path===file),prior=expected.owners.find(x=>x.path===file);
+ const count=prior?.successorChain?.length||0;
+ if(actual?.successorChain?.length!==count+2)return;
+ const tail=actual.successorChain.slice(count);
+ assert.equal(sha(Buffer.from(JSON.stringify(tail))),'1cc69b6480117d6b527af1cee063c9fb44c08015adc19bd9445dd6d428598493','EXACT_QA_RENDERER_LINEAGE_ONLY');
+ const current=fs.readFileSync(file);
+ assert.equal(sha(current),'c96d67c567ad8d11bd6b380debcaa6af4febaa00d18eab609fbf6b203678d403','CURRENT_QA_RENDERER_PHYSICAL_DRIFT');
+ const text=current.toString('utf8'),token="ok:true,status:'ready',pdfTransferProtocol:";
+ assert.equal(text.split(token).length,2,'QA_RENDERER_HEALTH_ONLY_EXACT_DELTA');
+ assert.equal(sha(Buffer.from(text.replace(token,"ok:true,pdfTransferProtocol:"))),'eb570665cc896622a36b46a4cf572418c99cf5c6f8258667d9881a5dbe2b0040','QA_RENDERER_DEPLOYED_SOURCE_PREDECESSOR');
+ assert.equal(sha(fs.readFileSync('functions/report-delivery/report-pdf-qa-retained-source-finalizer-r1.js')),'5d7af8ca03c5787fdcd10bfb3585d9218a65d0cd1a4033b9bc7d7fe8ebb7cb85','QA_RETAINED_FINALIZER_ORIGINAL_BLOB');
+ prior.successorChain.push(...tail);
+}
+
 // This is an additional narrow assertion. The original prelive loop still hashes
 // the CURRENT file and compares it against its fully linked registered endpoint.
 export function assertExactBaziProviderSuccessor({record=JSON.parse(fs.readFileSync(SUCCESSOR_RECORD,'utf8')),current=fs.readFileSync(PROVIDER_PATH)}={}){
@@ -39,7 +58,7 @@ export function assertExactBaziProviderSuccessor({record=JSON.parse(fs.readFileS
  assert.equal(sha(fs.readFileSync(AUDIT)),'3138f0b2b2df6d5c036ab8042c02a1066a1a076399b678f65b6b997a9afa66a0','historical audit unchanged');
  const expected=JSON.parse(oldRecord),owner=expected.owners.find(x=>x.path===PROVIDER_PATH);
  assert.equal(owner.successorSha256,OLD);assert.equal(owner.successorChain,undefined);
- owner.successorChain=[step];assert.deepEqual(record,expected,'only the exact Owner-authorized chain append is allowed');
+ owner.successorChain=[step];appendExactQaRendererLineage(record,expected);assert.deepEqual(record,expected,'only the exact Owner-authorized chain append is allowed');
  const old=git(PROVIDER_PATH);assert.equal(sha(old),OLD,'immutable provider predecessor');
  const currentEndpoint=exactCurrentEndpoint(current);
  assert.equal(sha(current),currentEndpoint,'current provider must equal exact authorized endpoint');

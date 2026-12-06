@@ -1,3 +1,4 @@
+import {qaReportPurchaseAdapter,qaReportPurchaseReady} from './qa-report-purchase-scope-r1.js';
 import {isAstR6AuthoringAdapter} from './ast-r6-authoring-phase-adapter.js';
 import {normalizePaidReportMethodInputs} from './paid-report-method-inputs.js';
 import {personIdentity} from '../account/canonical-person-store.js';
@@ -24,10 +25,10 @@ export async function evaluatePaidReportReadiness(context,selection,{registry=PA
  await store.saveReadiness(r);return r;
 }
 export async function requirePaidReportCheckout(context,{productId,readinessId,presentation},{registry=PAID_REPORT_METHODS,clock=Date.now}={}){
- requireSharedPaidReportLocal(context.env);const owner=personIdentity(context).userId;if(context.env.STRIPE_ENVIRONMENT==='LIVE')requireP9Owner(context.env,owner,{clock});const r=await paidReportStateStore(context.env,clock).readiness(readinessId||'',owner),adapter=Object.values(registry).find(a=>a.productId===productId);
- if(!r||!adapter?.p8Admitted||r.state!=='READY_TO_PAY'||r.productId!==productId||r.methodCode!==adapter.methodCode||r.expiresAt<=clock()||r.presentation.reportLocale!==presentation.reportLocale||r.presentation.reportLanguageMode!==presentation.reportLanguageMode)throw paidReportError('PAID_REPORT_READINESS_REQUIRED',409);
+ requireSharedPaidReportLocal(context.env);const owner=personIdentity(context).userId;if(context.env.STRIPE_ENVIRONMENT==='LIVE')requireP9Owner(context.env,owner,{clock});const r=await paidReportStateStore(context.env,clock).readiness(readinessId||'',owner),adapter=qaReportPurchaseAdapter(context.env,productId,Object.values(registry).find(a=>a.productId===productId));const privateQa=qaReportPurchaseReady(context.env,r);
+ if(!r||!privateQa&&(!adapter?.p8Admitted||r.state!=='READY_TO_PAY')||r.productId!==productId||r.methodCode!==adapter.methodCode||r.expiresAt<=clock()||r.presentation.reportLocale!==presentation.reportLocale||r.presentation.reportLanguageMode!==presentation.reportLanguageMode)throw paidReportError('PAID_REPORT_READINESS_REQUIRED',409);
  // Current server person/config is checked again; old READY bytes cannot admit a changed subject.
- const current=await adapter.readiness(context,r);if(current.personVersion!==r.personVersion||current.inputDigest!==r.inputDigest||current.authorityDigest!==r.authorityDigest||['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady'].some(k=>current[k]!==true))throw paidReportError('PAID_REPORT_READINESS_STALE');return r;
+ const current=await adapter.readiness(context,r);if(current.personVersion!==r.personVersion||current.inputDigest!==r.inputDigest||current.authorityDigest!==r.authorityDigest||(privateQa&&isAstR6AuthoringAdapter(adapter)?['inputValid','calculationReady','authorityReady','authoringReady']:['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady']).some(k=>current[k]!==true))throw paidReportError('PAID_REPORT_READINESS_STALE');return r;
 }
 export function customerReportSetup(r,clock=Date.now){return {...customerReportStatus(r.expiresAt<=clock()?{...r,state:'SYSTEM_AUTO_REPAIRING'}:r),selection:{methodCode:r.methodCode,productId:r.productId,personId:r.personId,presentation:r.presentation}};}
 export async function readPaidReportReadiness(context,id){requireSharedPaidReportLocal(context.env);const r=await paidReportStateStore(context.env).readiness(id,personIdentity(context).userId);if(!r)throw paidReportError('REPORT_SETUP_UNAVAILABLE',404);return customerReportSetup(r);}
