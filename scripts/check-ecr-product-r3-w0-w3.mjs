@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {post38dCurrentInputPredecessor} from './lib/pr24-post38d-exact-source-reception-r1.mjs';
 import {assertPprCurrentSharedOwner} from './lib/ppr-current-shared-owner.mjs';
 import {buildEcrCustomerFullReport} from '../functions/ecr-full-report/ecr-customer-full-report.js';
 import {adaptEcrPersonalRealityProduct} from '../functions/personal-reality-product/adapters/ecr-production-adapter.js';
@@ -26,7 +27,9 @@ const ecrStylesheetPath='assets/customer-ui/surfaces/ecr-specialist.css';
 const ecrStylesheetCurrentSha=sha(ecrStylesheetPath);
 if(acceptance.currentMain.ecrStylesheetSha256!==ecrStylesheetCurrentSha)assertPprCurrentSharedOwner(ecrStylesheetPath,{historicalDigest:acceptance.currentMain.ecrStylesheetSha256,label:'ECR-R3 W0-W3 stylesheet successor'});
 else assert.equal(acceptance.currentMain.ecrStylesheetSha256,ecrStylesheetCurrentSha);
-assert.equal(acceptance.currentMain.readingRendererSha256,sha('assets/customer-ui/js/specialists/ecr/reading-report-renderer.js'));
+// Validate the exact physical successor before comparing its pinned historical view.
+const readingRendererPath='assets/customer-ui/js/specialists/ecr/reading-report-renderer.js';
+assert.equal(acceptance.currentMain.readingRendererSha256,crypto.createHash('sha256').update(post38dCurrentInputPredecessor(readingRendererPath,fs.readFileSync(readingRendererPath))).digest('hex'));
 assert.equal(acceptance.currentMain.calculationStoryRendererSha256,sha('assets/customer-ui/js/specialists/ecr/calculation-story-renderer.js'));
 
 const groupIds=['CORE','DRIVER','GIFT','TENSION','FIELD','PHASE'];
@@ -69,7 +72,14 @@ for(let index=0;index<groupIds.length;index+=1){
   const unitId=`UNIT-${index+1}`;
   assert.match(html,new RegExp(`id="ecr-reading-pair-${cardId}"[^>]*data-ecr-lineage-id="${unitId}"[^>]*data-ecr-card-id="${cardId}"`));
   assert.match(html,new RegExp(`href="#ecr-phi-card-${cardId}"`));
-  assert.match(html,new RegExp(`id="ecr-phi-card-${cardId}"[^>]*data-ecr-lineage-id="${unitId}"[^>]*data-ecr-card-id="${cardId}"`));
+  const cardTag=html.match(new RegExp(`<article id="ecr-phi-card-${cardId}"[^>]*>`))?.[0];
+  assert.ok(cardTag,'Every selected card retains its unique presentation anchor');
+  assert.match(cardTag,new RegExp(`data-ecr-card-id="${cardId}"`));
+  const encodedSources=cardTag.match(/data-ecr-card-sources="([^"]*)"/)?.[1];
+  assert.ok(encodedSources,'Merged-card display retains all source lineage');
+  const cardSources=JSON.parse(encodedSources.replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&'));
+  assert.equal(cardSources.length,1);
+  assert.deepEqual(cardSources[0].lineage,{interpretationUnitId:unitId});
   assert.match(html,new RegExp(`href="#ecr-reading-pair-${cardId}"`));
 }
 assert.match(html,/对应视觉摘要/);
