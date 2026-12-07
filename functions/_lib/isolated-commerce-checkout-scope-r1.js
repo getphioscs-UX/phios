@@ -1,4 +1,5 @@
-import {hasQaReportPurchaseOwner,bindQaReportPurchaseCheckout} from '../report-delivery/qa-report-purchase-scope-r1.js';
+import {onRequest as accountPaidReportSetupApi} from '../api/account-paid-report-setup.js';
+import {hasQaReportPurchaseOwner,bindQaReportPurchaseCheckout,bindQaReportSourceReadiness} from '../report-delivery/qa-report-purchase-scope-r1.js';
 import {commerceReportQuote} from '../commerce/report-presentation.js';
 import {paidReportSubjectSnapshot} from '../report-delivery/paid-report-readiness.js';
 import {sha256Hex} from '../commerce/commerce-crypto.js';
@@ -11,7 +12,19 @@ import {requireBookPdfReadiness,bookLanguageIdentity} from '../commerce/book-pro
 import {verifyCommerceQaPrice,verifyStripeQaAccount} from '../commerce/stripe-client.js';
 const ORIGIN='https://qa.phios-github.pages.dev',ACCOUNT='acct_1UFr0TBEKXJyHMkK',MEMBER='COM-SUBSCRIPTION-MONTHLY';
 const bindings=new WeakMap(),norm=q=>q.trim().replace(/\s+/g,' '),fail=(code,status=503)=>{throw Object.assign(Error(code),{code,status});};
-export async function assertIsolatedCommerceRegistry(){if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='e2b5a96a77c175bb4a7b4be53b8e946ab8dd41a6277e983b02551351ffe3a394')fail('QA_COMMERCE_REGISTRY_DRIFT');}
+const registryBeforeWillRetirement='e2b5a96a77c175bb4a7b4be53b8e946ab8dd41a6277e983b02551351ffe3a394';
+const registryAfterWillRetirement='043cb89604deaf26002f8fb766af99235c03afdbae45e926f208b58109d07a04';
+export async function assertIsolatedCommerceRegistry(){
+ const rows=STRIPE_PRODUCT_REGISTRY;
+ if(await sha256Hex(JSON.stringify(rows))!==registryAfterWillRetirement)fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const previous=rows.map(row=>{
+  if(row.productId!=='COM-WILL-WRITING')return row;
+  const {catalogVisible,checkoutBlockedReason,...prior}=row;
+  if(catalogVisible!==false||checkoutBlockedReason!=='COMMERCE_PRODUCT_RETIRED')fail('QA_COMMERCE_REGISTRY_DRIFT');
+  return prior;
+ });
+ if(await sha256Hex(JSON.stringify(previous))!==registryBeforeWillRetirement)fail('QA_COMMERCE_REGISTRY_DRIFT');
+}
 export function isolatedCommerceProduct(env,id){
  if(id!==MEMBER&&!bookLanguageIdentity(id)&&!hasQaReportPurchaseOwner(env,id))fail('QA_COMMERCE_PRODUCT_NOT_ADMITTED',403);
  let rows;try{rows=JSON.parse(env.PHIOS_ISOLATED_COMMERCE_SKU_BINDINGS_JSON||'null');}catch{}
@@ -85,4 +98,52 @@ export async function receiveIsolatedCommerceCheckout(context){
   await verifyStripeQaAccount(scopedEnv,scopedFetch);await verifyCommerceQaPrice(scopedEnv,product,scopedFetch);
   const request=new Request(context.request.url,{method:'POST',headers:context.request.headers,body:raw});return await commerceApi({...context,request,env:scopedEnv,fetch:scopedFetch,data:{...context.data,symbolicAccountIdentity:actor}},'checkout');
  }catch(e){return Response.json({success:false,code:e.code||'QA_CHECKOUT_REJECTED'},{status:Number.isInteger(e.status)?e.status:503,headers:{'Cache-Control':'no-store'}});}finally{s?.close();reportLease?.close();}
+}
+
+// Reuse this module's private same-Sandbox binding. Only one exact source-bound
+// readiness row can be written; every other SQL mutation remains READ_ONLY.
+const sourceReadinessSql='INSERT INTO paid_report_readiness VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(readiness_id) DO UPDATE SET state=excluded.state,record_json=excluded.record_json,expires_at=excluded.expires_at,updated_at=excluded.updated_at WHERE paid_report_readiness.owner_account_id=excluded.owner_account_id';
+function sourceReadinessDatabase(db,lease,context){
+ const readOnly=guardD1Binding(db,'READ_ONLY'),d=lease.descriptor;
+ const cap=Object.create(null);
+ cap.prepare=q=>{
+  lease.alive();if(norm(q)!==sourceReadinessSql)return readOnly.prepare(q);
+  const project=values=>Object.freeze({bind:(...v)=>project(v),async run(){
+   lease.alive();if(values.length!==9)fail('QA_REPORT_READINESS_SQL_BINDING');
+   const [id,owner,product,method,person,state,text,expires,updated]=values;let row;try{row=JSON.parse(text);}catch{fail('QA_REPORT_READINESS_SQL_BINDING');}
+   const keys=['ownerAccountId','personId','personVersion','productId','methodCode','readinessId','inputDigest','authorityDigest','preparedDigest','sourceDigest','packDigest','finalHead','fullCiReceiptDigest','publicationPreflightDigest'];
+   const allowed=[...keys,'presentation','createdAt','updatedAt','expiresAt','attempts','inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady','state','blockerCode','blockerClass','responsibilityOwner'];
+   if(id!==d.readinessId||owner!==d.ownerAccountId||product!==d.productId||method!=='BZR'||person!==d.personId||state!=='READY_TO_PAY'||row.state!==state||keys.some(k=>row[k]!==d[k])||Object.keys(row).some(k=>!allowed.includes(k))||JSON.stringify(row.presentation)!==JSON.stringify({reportLocale:'bilingual',reportLanguageMode:'BILINGUAL'})||row.updatedAt!==updated||row.expiresAt!==expires||!Number.isFinite(expires)||expires<=Date.now()||expires>d.expiresAt||!Number.isSafeInteger(row.attempts)||row.attempts<1||['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady'].some(k=>row[k]!==true))fail('QA_REPORT_READINESS_SQL_BINDING');
+   await lease.readinessSource(context,row);lease.alive();
+   // Atomically refuse an existing row with a different source identity rather
+   // than overwriting its JSON under the same readiness identifier.
+   const identity=['ownerAccountId','readinessId','productId','methodCode','personId','personVersion','inputDigest','authorityDigest','preparedDigest','sourceDigest','packDigest','finalHead','fullCiReceiptDigest','publicationPreflightDigest'];
+   const guarded=sourceReadinessSql+' AND paid_report_readiness.product_id=? AND paid_report_readiness.method_code=? AND paid_report_readiness.person_id=?'+identity.map(k=>` AND json_extract(paid_report_readiness.record_json,'$.${k}')=?`).join('');
+   const result=await db.prepare(guarded).bind(...values,d.productId,d.methodCode,d.personId,...identity.map(k=>d[k])).run();
+   if(result.meta?.changes!==1)fail('QA_REPORT_READINESS_IMMUTABLE_SOURCE_CONFLICT');return result;
+  },first:()=>fail('QA_REPORT_READINESS_SQL_METHOD'),all:()=>fail('QA_REPORT_READINESS_SQL_METHOD'),raw:()=>fail('QA_REPORT_READINESS_SQL_METHOD')});
+  return project([]);
+ };
+ for(const k of ['batch','exec','dump','withSession'])cap[k]=()=>fail('QA_REPORT_READINESS_SQL_METHOD');return Object.freeze(cap);
+}
+export async function receiveIsolatedReportSourceReadiness(context){
+ const env=context.env||{},url=new URL(context.request.url);
+ if(url.pathname!=='/api/account-paid-report-setup'||context.request.method!=='POST'||env.PHIOS_ISOLATED_REPORT_PURCHASE_ENABLED!=='true'||!hasQaReportPurchaseOwner(env,'COM-REPORT-BAZI-FULL'))return null;
+ let lease;const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+ try{
+  if(!configured(env)||!isolatedCustomerScope(context)||url.origin!==ORIGIN||url.search)fail('QA_REPORT_SOURCE_READINESS_ROUTE_REQUIRED',403);
+  requireSameOrigin(context.request);if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')fail('QA_REPORT_READINESS_JSON_REQUIRED',415);
+  const raw=await limitedText(context.request.clone().body,2048,Date.now()+5000),selection=JSON.parse(raw);
+  // The separate, already-accepted native-source operation keeps its own route.
+  if(selection?.operation==='PREPARE_NATIVE_SOURCES')return null;
+  if(!selection||selection.methodCode!=='BZR')return null;
+  const actor=await authenticate(context);if(!actor?.verified||!actor.authenticated)fail('QA_REPORT_PURCHASE_NATIVE_ACTOR_REQUIRED',401);
+  const native={...context,data:{...context.data,symbolicAccountIdentity:actor}};
+  lease=await bindQaReportSourceReadiness(native,selection);const db=bindings.get(env);if(!db)fail('QA_CHECKOUT_BINDING_REQUIRED');
+  const scopedEnv={...env,RUNTIME_DB:sourceReadinessDatabase(db,lease,native),ISOLATED_AUTH_DB:undefined,REPORT_PROVIDER_LIVE_ALLOWED:'false',PHIOS_SHARED_PAID_REPORT_ENABLED:'false',PHIOS_CONTINUITY_PROVIDER_ENABLED:'false',PHIOS_MEMBERSHIP_KNOWLEDGE_EXECUTION_ENABLED:'false'};
+  for(const key of Object.keys(scopedEnv))if(/^(OPENAI|ANTHROPIC|DEEPSEEK|GEMINI|GOOGLE_AI|OPENROUTER).*(API_KEY|ACCESS_TOKEN|SECRET)$/.test(key))delete scopedEnv[key];
+  lease.bindEnv(scopedEnv);
+  return await accountPaidReportSetupApi({...native,env:scopedEnv});
+ }catch(e){return Response.json({ok:false,code:e.code||'QA_REPORT_SOURCE_READINESS_REJECTED'},{status:Number.isInteger(e.status)?e.status:503,headers});}
+ finally{lease?.close();}
 }

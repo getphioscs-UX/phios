@@ -489,6 +489,7 @@ Object.assign(rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL'),{qaPriceId
 // Owner amount revision; retain both old environment prices for persisted orders.
 const previousCrossProduct=Object.freeze({...rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL')});
 Object.assign(rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL'),{amountMinor:39900,pricingVersion:CROSS_FULL_ECONOMICS_VERSION,qaPriceId:'price_1UGr3WBEKXJyHMkKMzKNaaEm',livePriceId:'price_1UOUSGB2F823WiPtatkNT3Xh',qaPriceVerificationRequired:true,livePriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_AND_PRICE_READ_VERIFIED_2026_12_03',checkoutBlockedReason:null});
+Object.assign(rows.find(p=>p.productId==='COM-WILL-WRITING'),{catalogVisible:false,checkoutBlockedReason:'COMMERCE_PRODUCT_RETIRED'});
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze(row)));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);

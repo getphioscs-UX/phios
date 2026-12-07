@@ -64,7 +64,9 @@ export async function ownedReportPresentation(env,customerId,productId,clock=Dat
  AND (e.expires_at IS NULL OR e.expires_at>?3) AND o.review_required=0
  AND o.customer_id=e.customer_id AND p.purchase_state='purchased'
  AND o.order_state IN ('FULFILLED','FULFILLMENT_PENDING') AND o.environment=?4 AND (?5 IS NULL OR e.purchase_id=?5) ORDER BY e.granted_at DESC LIMIT 1`).bind(customerId,productId,nowIso(clock),commerceEnvironment(env),purchaseId).first();
- return row?{entitlement_id:row.entitlement_id,entitlement_status:row.entitlement_status,purchase_id:row.purchase_id,reportPresentation:orderReportPresentation(row)}:null;
+ if(!row)return null;
+ const symbolicReadingSnapshot=JSON.parse(row.context_json||'{}').symbolicReadingSnapshot;
+ return {entitlement_id:row.entitlement_id,entitlement_status:row.entitlement_status,purchase_id:row.purchase_id,reportPresentation:orderReportPresentation(row),...(symbolicReadingSnapshot?{product_id:productId,symbolicReadingSnapshot}:{} )};
 }
 export async function commerceCustomerBinding(env,customerId){
   return dbFrom(env).prepare('SELECT * FROM commerce_customer_bindings WHERE customer_id=?1 AND environment=?2').bind(customerId,commerceEnvironment(env)).first();

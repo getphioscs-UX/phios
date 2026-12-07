@@ -1,6 +1,11 @@
+import {sealIsolatedEcrSection11Binding,createIsolatedEcrSection11Scope} from './_lib/isolated-ecr-section11-scope-r1.js';
+import {onRequest as ecrSection11Api} from './api/account-ecr-section11-local.js';
+import {bindQaDeliveredReportFollowup} from './report-delivery/qa-report-purchase-scope-r1.js';
+import {onRequestPost as accountReportQuestionsPost} from './api/account-report-questions.js';
+import {installQaReportOwnerFromPrivateSource,receiveQaApprovedReportExecution} from './report-delivery/qa-report-purchase-owner-installation-r1.js';
 import {createQaThreeMethodSourcePreparationR1} from './report-delivery/qa-three-method-source-preparation-r1.js';
 import {onRequest as accountPaidReportSetupApi} from './api/account-paid-report-setup.js';
-import {sealIsolatedCommerceCheckoutBinding,receiveIsolatedCommerceCheckout} from './_lib/isolated-commerce-checkout-scope-r1.js';
+import {sealIsolatedCommerceCheckoutBinding,receiveIsolatedCommerceCheckout,receiveIsolatedReportSourceReadiness} from './_lib/isolated-commerce-checkout-scope-r1.js';
 import {sealIsolatedStripeWebhookBinding,receiveIsolatedStripeWebhook} from './_lib/isolated-stripe-webhook-scope-r1.js';
 import {createC3SelfQaPreparationAdapter} from './personal-family/c3-self-qa-preparation-r1.js';
 import {handleC3SelfSourceBindingMutation,readC3SelfSourceCatalogue} from './personal-family/c3-self-source-binding-service-r1.js';
@@ -15,6 +20,9 @@ import {financialQaPath,rawWorldSnapshotPath,lockedLocalEvidencePath,privateRepo
 import {classifyStatelessFreeRequest, sealStatelessFreeBindings} from './_lib/stateless-free-request-r3.js';
 
 export async function onRequest(context) {
+  if(context.env?.PHIOS_ISOLATED_REPORT_PURCHASE_ENABLED==='true'&&context.request.method==='POST'&&['/api/account-paid-report-setup','/api/commerce-checkout','/api/stripe-webhook','/api/account-report-questions'].includes(new URL(context.request.url).pathname)){
+    try{context={...context,env:await installQaReportOwnerFromPrivateSource(context)};}catch(error){return Response.json({ok:false,code:/^[A-Z0-9_]+$/.test(error.code||'')?error.code:'QA_REPORT_OWNER_INSTALLATION_REQUIRED'},{status:503,headers:{'Cache-Control':'private, no-store'}});}
+  }
   sealIsolatedStripeWebhookBinding(context.env);
   sealIsolatedCommerceCheckoutBinding(context.env);
   const webhookResponse=await receiveIsolatedStripeWebhook(context);
@@ -31,7 +39,44 @@ export async function onRequest(context) {
     // Immutable protected previews reuse the canonical QA Account callback. APIs and writes never move origin.
     if(!canonicalOrigin)return Response.redirect(new URL(u.pathname+u.search,env.PHIOS_ISOLATED_TEST_ORIGIN).href,308);
   }
+  sealIsolatedEcrSection11Binding(context.env);
   const isolatedAuthCapability=sealIsolatedAuthBinding(context.env);
+  // A finite reflection owner scope; other routes retain the original READ_ONLY policy.
+  if(new URL(context.request.url).pathname==='/api/account-ecr-section11-local'&&context.env.PHIOS_ISOLATED_ECR_SECTION11_ENABLED==='true'){
+    let scope;
+    try{
+      scope=await createIsolatedEcrSection11Scope(context);
+      const scoped=scope.bindEnv();
+      scoped.next=()=>ecrSection11Api(scoped);
+      return await nativeApiMiddleware(scoped);
+    }catch(error){
+      const status=Number.isInteger(error.status)&&error.status>=400&&error.status<600?error.status:403;
+      return Response.json({ok:false,code:/^[A-Z0-9_]{1,100}$/.test(error.code||'')?error.code:'ECR_SECTION11_SCOPE_REQUIRED'},{status,headers:{'Cache-Control':'private, no-store'}});
+    }finally{scope?.close();}
+  }
+  const executionResponse=await receiveQaApprovedReportExecution(context);
+  if(executionResponse)return executionResponse;
+  // A delivered report question has a fresh native-owner scope, never the closed primary Worker.
+  if(context.request.method==='POST'&&new URL(context.request.url).pathname==='/api/account-report-questions'&&context.env.PHIOS_ISOLATED_REPORT_FOLLOWUP_ENABLED==='true'){
+    const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+    if(!isolatedCustomerScope(context))return maintenanceResponse();
+    try{
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return new Response(null,{status:415,headers});
+      const reader=context.request.clone().body?.getReader();if(!reader)return new Response(null,{status:400,headers});
+      const decoder=new TextDecoder();let text='',bytes=0;
+      for(;;){const chunk=await reader.read();if(chunk.done)break;bytes+=chunk.value.byteLength;if(bytes>12000){void reader.cancel();return new Response(null,{status:413,headers});}text+=decoder.decode(chunk.value,{stream:true});}text+=decoder.decode();
+      const selection=JSON.parse(text);if(!selection||Array.isArray(selection)||Object.keys(selection).sort().join(',')!=='consentVersion,question,reportId,requestId')return new Response(null,{status:422,headers});
+      const nativeContext={...context,data:{...context.data}};
+      nativeContext.next=async()=>{
+        const scope=await bindQaDeliveredReportFollowup(nativeContext,selection);if(!scope)return maintenanceResponse();
+        try{const child={...nativeContext,env:{...nativeContext.env}};scope.bindEnv(child.env);return await accountReportQuestionsPost(child);}finally{scope.close();}
+      };
+      return await nativeApiMiddleware(nativeContext);
+    }catch(error){const status=Number.isInteger(error.status)&&error.status>=400&&error.status<600?error.status:409;return Response.json({ok:false,code:/^[A-Z0-9_]{1,100}$/.test(error.code||'')?error.code:'QA_REPORT_FOLLOWUP_UNAVAILABLE'},{status,headers});}
+  }
+  const readinessResponse=await receiveIsolatedReportSourceReadiness(context);
+  if(readinessResponse)return readinessResponse;
   const checkoutResponse=await receiveIsolatedCommerceCheckout(context);
   if(checkoutResponse)return checkoutResponse;
   // Retire the legacy entry before its frozen scripts or meta refresh can run.
@@ -159,8 +204,25 @@ export async function onRequest(context) {
   if (mode !== 'READ_ONLY') return maintenanceResponse();
   try {
     const mutation = ['POST','PUT','PATCH','DELETE'].includes(context.request.method);
-    const freeRoute = mutation ? await classifyStatelessFreeRequest(context.request, context.env) : null;
-    if (mutation && !freeRoute) return maintenanceResponse();
+    let ownedFinancialSummaryRead=false;
+    if(context.request.method==='POST'&&entryUrl.pathname==='/api/account-financial-summary'){
+      if(!isolatedCustomerScope(context))return maintenanceResponse();
+      requireSameOrigin(context.request);
+      if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')return maintenanceResponse();
+      const reader=context.request.clone().body?.getReader();if(!reader)return maintenanceResponse();
+      const decoder=new TextDecoder();let text='',size=0;
+      for(;;){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.byteLength;if(size>4096){void reader.cancel();return maintenanceResponse();}text+=decoder.decode(chunk.value,{stream:true});}text+=decoder.decode();
+      const body=JSON.parse(text),ref=body?.savedDraftRef;
+      if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['savedDraftRef','consent','locale'].includes(k))||body.consent!==true||!['en','zh-Hans'].includes(body.locale)||!ref||Array.isArray(ref)||ref.sourceKind!=='SAVED_INTAKE'||ref.kind!=='FINANCIAL'||!Number.isSafeInteger(ref.version)||ref.version<1)return maintenanceResponse();
+      const identity=await authenticate({...context,env:{...context.env,RUNTIME_DB:guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY'),ISOLATED_AUTH_DB:undefined}});
+      if(!identity?.authenticated||identity.verified!==true||ref.ownerRef!==identity.userId||ref.subjectRef!==identity.userId)return maintenanceResponse();
+      // This POST only selects an exact existing encrypted revision. The original
+      // API middleware authenticates again; loadOwnedDraft verifies every ref,
+      // ownership, expiry, encryption and content digest. No write cap is issued.
+      ownedFinancialSummaryRead=true;
+    }
+    const freeRoute = mutation&&!ownedFinancialSummaryRead ? await classifyStatelessFreeRequest(context.request, context.env) : null;
+    if (mutation && !freeRoute&&!ownedFinancialSummaryRead) return maintenanceResponse();
     const freeViolations = freeRoute ? sealStatelessFreeBindings(context.env) : () => 0;
     const freeBefore = freeViolations();
     // Pages next() captures this env object. Replacing context.env would NOT

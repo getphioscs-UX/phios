@@ -1,3 +1,7 @@
+import {commerceOrder,ownedReportPresentation} from '../commerce/book-commerce-store.js';
+import {requirePurchasedSymbolicReadingSnapshot} from '../commerce/symbolic-reading-checkout-binding-r2.js';
+import {createSymbolicReadingD1StoreV2} from '../symbolic-method-persistence/symbolic-reading-store-d1-v2.js';
+import {PAID_SYMBOLIC_CONTEXT_PURPOSE,PAID_SYMBOLIC_CONTEXT_VERSION,normalizePaidSymbolicContext} from './report-context-admission.js';
 import {deepFreeze,sha256Stable} from '../interpretation-runtime/mir7-utils.js';
 import {personIdentity,loadCanonicalPersonSubject} from '../account/canonical-person-store.js';
 import {admitPersonUse} from '../account/person-use-policy.js';
@@ -47,7 +51,9 @@ export async function listOwnedConfirmedRealityBriefs(context){
 }
 async function access(context,personId,locale){const owner=personIdentity(context).userId;await requireZiweiEntitlement(context,locale);const record=await loadCanonicalPersonSubject(context.env,owner,personId);admitPersonUse({userId:owner,person:record.person,consent:record.reportConsent,purpose:'REPORT'});return owner;}
 export async function processAccountReportContext(context,body){
- requireSameOrigin(context.request);personIdentity(context);
+ requireSameOrigin(context.request);
+ if(paidActions.has(body?.action))return processPaidSymbolicContextAction(context,body);
+ personIdentity(context);
  if(!['local','qa','preview'].includes(context.env.PHIOS_ENVIRONMENT))fail('CONTEXTUAL_REPORT_AUTHORITY_UNAVAILABLE',403);
  if(body.action==='REPORT_CONTEXT_ELIGIBLE'){only(body,['action','locale']);await requireZiweiEntitlement(context,body.locale);return {eligible:true};}
  if(body.action==='REPORT_CONTEXT_READ'){only(body,['action','recordId']);const intent=await loadContextRecord(context,body.recordId,'INTENT');await access(context,intent.personId,intent.locale);return {intent};}
@@ -79,7 +85,7 @@ export async function consumeOwnedRealityBrief(context,id,personId,locale){
 
 // Typed Symbolic adapter inside the original Context Owner. All callbacks are
 // constructor-only server dependencies; no request body can select a resolver.
-const symbolicKinds=new Set(['SYMBOLIC_CONTEXT','SYMBOLIC_CONTEXT_CONFIRMATION','SYMBOLIC_CONTEXT_REVOKE','SYMBOLIC_CONTEXT_COMMIT']);
+const symbolicKinds=new Set(['SYMBOLIC_CONTEXT','SYMBOLIC_CONTEXT_CONFIRMATION','SYMBOLIC_CONTEXT_REVOKE','SYMBOLIC_CONTEXT_COMMIT','PAID_SYMBOLIC_CONTEXT','PAID_SYMBOLIC_CONTEXT_COMMIT','PAID_SYMBOLIC_CONTEXT_REVOKE']);
 const symbolicOwnerAccess=Object.freeze({});
 const contextAnchor=(kind,payload)=>symbolicKinds.has(kind)?payload.readingAnchor:kind==='NAVIGATION'&&!payload.personId?'ACCOUNT_CONTEXT':payload.personId;
 const contextAad=(owner,anchor,id,kind)=>symbolicKinds.has(kind)?enc.encode(JSON.stringify(['REPORT_CONTEXT_R1','SYMBOLIC_CONTEXT_R1',kind,owner,anchor,id])):aad(owner,anchor,id);
@@ -152,4 +158,149 @@ export function createSymbolicPreparationContextOwner({resolveOriginalReading,re
    await same(context,selection,'REVOKE',s);return Object.freeze({revoked:true,reference:input.reference});
   }
  });
+}
+
+const paidActions=new Set(['REPORT_CONTEXT_SYMBOLIC_PAID_SAVE','REPORT_CONTEXT_SYMBOLIC_PAID_READ','REPORT_CONTEXT_SYMBOLIC_PAID_REVOKE']);
+const paidKind='PAID_SYMBOLIC_CONTEXT',paidCommit='PAID_SYMBOLIC_CONTEXT_COMMIT',paidRevoke='PAID_SYMBOLIC_CONTEXT_REVOKE';
+const paidRef=record=>({recordId:record.contextRecordId,version:record.contextVersion,digest:record.contextRecordDigest});
+const paidMark=(kind,id)=>kind+'-'+id;
+function requirePaidContextReference(reference){
+ only(reference,['recordId','version','digest']);
+ if(!/^PSC-[a-f0-9]{64}$/.test(reference.recordId)||!Number.isSafeInteger(reference.version)||reference.version<1||!(/^[a-f0-9]{64}$/).test(reference.digest))fail('PAID_SYMBOLIC_CONTEXT_REFERENCE_INVALID');
+}
+async function paidContextActor(context){
+ if(!['local','qa','preview'].includes(context.env.PHIOS_ENVIRONMENT)||context.env.PHIOS_SYMBOLIC_PAID_CONTEXT_ENABLED!=='true')fail('PAID_SYMBOLIC_CONTEXT_SCOPE_UNAVAILABLE',403);
+ const actor=await authenticate(context);
+ if(!actor?.verified||!actor.authenticated||!actor.sessionId)fail('PAID_SYMBOLIC_CONTEXT_NATIVE_SESSION_REQUIRED',401);
+ return {actor,scoped:{...context,data:{...context.data,symbolicAccountIdentity:actor}}};
+}
+async function purchasedContextState(context,selection){
+ only(selection,['orderId','purchaseId','productId']);
+ const {orderId,purchaseId,productId}=selection;
+ if(![orderId,purchaseId,productId].every(s=>typeof s==='string'&&/^[-_A-Za-z0-9]{1,160}$/.test(s)))fail('PAID_SYMBOLIC_CONTEXT_ORDER_INVALID');
+ const {actor,scoped}=await paidContextActor(context),env=scoped.env;
+ const order=await commerceOrder(env,orderId,actor.userId);
+ const ownership=await ownedReportPresentation(env,actor.userId,productId,Date.now,{purchaseId});
+ const purchase=await env.RUNTIME_DB.prepare("SELECT purchase_id FROM commerce_purchases WHERE purchase_id=? AND checkout_attempt_id=? AND customer_id=? AND product_id=? AND purchase_state='purchased' AND refunded_amount_minor=0").bind(purchaseId,orderId,actor.userId,productId).first();
+ const ordered=order&&JSON.parse(order.context_json||'{}').symbolicReadingSnapshot;
+ if(!ordered||order.product_id!==productId||!purchase||!ownership?.symbolicReadingSnapshot||
+    ownership.purchase_id!==purchaseId||ownership.reportPresentation?.reportLanguageMode!=='SINGLE'||
+    ownership.reportPresentation.reportLocale!==ordered.reportPresentation?.reportLocale||
+    await sha256Stable(ownership.symbolicReadingSnapshot)!==await sha256Stable(ordered))fail('PAID_SYMBOLIC_CONTEXT_PURCHASE_REQUIRED',403);
+ const snapshot=await requirePurchasedSymbolicReadingSnapshot(scoped,productId,ordered);
+ const savedRecord=await createSymbolicReadingD1StoreV2({db:env.RUNTIME_DB}).read({identity:actor,readingId:snapshot.readingId});
+ if(!savedRecord||savedRecord.artifactId!==snapshot.artifactId)fail('PAID_SYMBOLIC_CONTEXT_READING_REQUIRED',403);
+ const binding={ownerAccountId:actor.userId,orderId,purchaseId,productId,readingId:snapshot.readingId,
+  artifactId:snapshot.artifactId,methodCode:savedRecord.methodCode,reportPresentation:snapshot.reportPresentation,
+  snapshotBindingDigest:snapshot.bindingDigest,entitlementRef:ownership.entitlement_id};
+ const authorityDigest=await sha256Stable(binding),readingAnchor='PAID-SYMBOLIC:'+authorityDigest;
+ return {actor,scoped,snapshot,savedRecord,binding,authorityDigest,readingAnchor};
+}
+const writePaid=(s,kind,record)=>saveContextRecord(s.scoped,kind,record,{symbolicAccess:symbolicOwnerAccess});
+const loadPaid=(s,id,kind)=>loadContextRecord(s.scoped,id,kind,symbolicOwnerAccess);
+const paidMarked=(s,id,kind)=>s.scoped.env.RUNTIME_DB.prepare('SELECT record_id FROM report_context_records WHERE owner_account_id=? AND record_id=? AND record_kind=?').bind(s.actor.userId,paidMark(kind,id),kind).first();
+const paidRecordId=async(s,version)=>'PSC-'+await digest(s.readingAnchor+'|'+version);
+async function latestPaidVersion(s){
+ const rows=(await s.scoped.env.RUNTIME_DB.prepare('SELECT record_id FROM report_context_records WHERE owner_account_id=? AND person_id=? AND record_kind=?').bind(s.actor.userId,s.readingAnchor,paidKind).all()).results||[];
+ // Versions are contiguous because only a successful INSERT can advance them.
+ return rows.length;
+}
+async function latestCommittedPaidVersion(s){
+ const latest=await latestPaidVersion(s);
+ if(!latest)return 0;
+ return await paidMarked(s,await paidRecordId(s,latest),paidCommit)?latest:latest-1;
+}
+async function samePaidState(context,selection,before){
+ const now=await purchasedContextState(context,selection);
+ if(now.authorityDigest!==before.authorityDigest||now.actor.sessionId!==before.actor.sessionId)fail('PAID_SYMBOLIC_CONTEXT_AUTHORITY_CHANGED',409);
+}
+async function assertPaidRecord(s,reference){
+ const record=await loadPaid(s,reference.recordId,paidKind);
+ const {contextRecordDigest,...seed}=record;
+ if(record.purpose!==PAID_SYMBOLIC_CONTEXT_PURPOSE||record.schemaVersion!==PAID_SYMBOLIC_CONTEXT_VERSION||
+    await sha256Stable(seed)!==contextRecordDigest||record.contextVersion!==reference.version||contextRecordDigest!==reference.digest||
+    record.authorityDigest!==s.authorityDigest||record.readingAnchor!==s.readingAnchor)fail('PAID_SYMBOLIC_CONTEXT_BINDING_MISMATCH',403);
+ if(!(Date.parse(record.retention.expiresAt)>Date.now())||
+    !(Date.parse(record.retention.expiresAt)<=Date.parse(s.snapshot.retentionExpiresAt)))fail('PAID_SYMBOLIC_CONTEXT_EXPIRED',410);
+ const marker=await loadPaid(s,paidMark(paidCommit,reference.recordId),paidCommit);
+ if(await sha256Stable(marker.target)!==await sha256Stable(reference))fail('PAID_SYMBOLIC_CONTEXT_NOT_COMMITTED',409);
+ if(await paidMarked(s,reference.recordId,paidRevoke)||record.contextVersion!==await latestCommittedPaidVersion(s))fail('PAID_SYMBOLIC_CONTEXT_REVOKED_OR_REPLACED',403);
+ return record;
+}
+// Server callers use this after reading the same order. The customer action never returns the grant.
+export async function readPurchasedSymbolicContext(context,{selection,reference}){
+ requirePaidContextReference(reference);
+ const s=await purchasedContextState(context,selection);
+ const record=await assertPaidRecord(s,reference);
+ await samePaidState(context,selection,s);
+ await assertPaidRecord(s,reference);
+ const {entitlementRef,...binding}=s.binding;
+ const paidContextGrant={schemaVersion:PAID_SYMBOLIC_CONTEXT_VERSION,purpose:PAID_SYMBOLIC_CONTEXT_PURPOSE,
+  ...binding,contextReference:paidRef(record),...record.customer,confirmation:record.confirmation,
+  retention:{expiresAt:record.retention.expiresAt,revocationState:'ACTIVE'},authorityRef:entitlementRef,authorityDigest:s.authorityDigest};
+ return deepFreeze({verifiedSnapshot:s.snapshot,savedRecord:s.savedRecord,paidContextGrant});
+}
+async function processPaidSymbolicContextAction(context,body){
+ if(body.action==='REPORT_CONTEXT_SYMBOLIC_PAID_SAVE'){
+  only(body,['action','selection','expectedVersion','context','confirmation','retention']);
+  only(body.confirmation,['contextConfirmed','privacyConsent','reportPurpose','reportPurposeConsentRef']);
+  only(body.retention,['expiresAt','confirmed']);
+  if(body.confirmation.contextConfirmed!==true||body.confirmation.privacyConsent!==true||
+     body.confirmation.reportPurpose!==PAID_SYMBOLIC_CONTEXT_PURPOSE||
+     typeof body.confirmation.reportPurposeConsentRef!=='string'||!/^[-_A-Za-z0-9]{1,160}$/.test(body.confirmation.reportPurposeConsentRef)||
+     body.retention.confirmed!==true)fail('PAID_SYMBOLIC_CONTEXT_EXPLICIT_CONSENT_REQUIRED',403);
+  if(!Number.isSafeInteger(body.expectedVersion)||body.expectedVersion<0)fail('PAID_SYMBOLIC_CONTEXT_VERSION_REQUIRED');
+  const s=await purchasedContextState(context,body.selection);
+  const expiresAt=Date.parse(body.retention.expiresAt),originalExpiry=Date.parse(s.snapshot.retentionExpiresAt);
+  if(!(expiresAt>Date.now())||!(expiresAt<=originalExpiry))fail('PAID_SYMBOLIC_CONTEXT_RETENTION_NOT_ADMITTED',403);
+  const customer=normalizePaidSymbolicContext(body.context,s.savedRecord.reading.question,s.snapshot.reportPresentation.reportLocale);
+  const latest=await latestPaidVersion(s);
+  const contextVersion=body.expectedVersion+1,contextRecordId=await paidRecordId(s,contextVersion);
+  const common={schemaVersion:PAID_SYMBOLIC_CONTEXT_VERSION,purpose:PAID_SYMBOLIC_CONTEXT_PURPOSE,
+   ownerAccountId:s.actor.userId,readingAnchor:s.readingAnchor,authorityDigest:s.authorityDigest};
+  const seed={...common,contextRecordId,contextVersion,customer,confirmation:{
+   contextConfirmed:true,privacyConsent:true,reportPurposeConsentRef:'PSC-CONSENT-'+await sha256Stable([s.authorityDigest,contextRecordId,body.confirmation.reportPurposeConsentRef])},
+   retention:{expiresAt:new Date(expiresAt).toISOString()},confirmedAt:new Date().toISOString()};
+  const proposed={...seed,contextRecordDigest:await sha256Stable(seed)};
+  let entry=proposed;
+  if(latest===body.expectedVersion){
+   if(await latestCommittedPaidVersion(s)!==latest)fail('PAID_SYMBOLIC_CONTEXT_CONFIRMATION_RETRY_REQUIRED',409);
+   await samePaidState(context,body.selection,s);
+   try{await writePaid(s,paidKind,entry);}catch(error){
+    if(!/UNIQUE|constraint/i.test(error.message))throw error;
+    entry=await loadPaid(s,contextRecordId,paidKind);
+   }
+  }else if(latest===contextVersion){
+   entry=await loadPaid(s,contextRecordId,paidKind);
+  }else fail('PAID_SYMBOLIC_CONTEXT_VERSION_CONFLICT',409);
+  // An incomplete write can be resumed only by submitting the original
+  // consent reference, content and expiry against the same order revision.
+  const {confirmedAt,contextRecordDigest,...stored}=entry;
+  const {confirmedAt:proposedAt,...requested}=seed;
+  if(contextRecordDigest!==await sha256Stable({...stored,confirmedAt})||
+     await sha256Stable(stored)!==await sha256Stable(requested))fail('PAID_SYMBOLIC_CONTEXT_VERSION_CONFLICT',409);
+  await samePaidState(context,body.selection,s);
+  const commitId=paidMark(paidCommit,contextRecordId);
+  if(!await paidMarked(s,contextRecordId,paidCommit)){
+   try{await writePaid(s,paidCommit,{...common,contextRecordId:commitId,target:paidRef(entry)});}catch(error){
+    if(!/UNIQUE|constraint/i.test(error.message)||!await paidMarked(s,contextRecordId,paidCommit))throw error;
+   }
+  }
+  await readPurchasedSymbolicContext(context,{selection:body.selection,reference:paidRef(entry)});
+  return {reference:paidRef(entry),expiresAt:entry.retention.expiresAt};
+ }
+ if(body.action==='REPORT_CONTEXT_SYMBOLIC_PAID_READ'){
+  only(body,['action','selection','reference']);
+  const {paidContextGrant:g}=await readPurchasedSymbolicContext(context,body);
+  return {reference:g.contextReference,context:{originalQuestion:g.originalQuestion,confirmedQuestion:g.confirmedQuestion,topic:g.topic,concern:g.concern,facts:g.facts},expiresAt:g.retention.expiresAt};
+ }
+ only(body,['action','reference']);requirePaidContextReference(body.reference);
+ const s=await paidContextActor(context),id=body.reference.recordId,record=await loadPaid(s,id,paidKind);
+ if(record.purpose!==PAID_SYMBOLIC_CONTEXT_PURPOSE||await sha256Stable(paidRef(record))!==await sha256Stable(body.reference))fail('PAID_SYMBOLIC_CONTEXT_BINDING_MISMATCH',403);
+ const marker={schemaVersion:PAID_SYMBOLIC_CONTEXT_VERSION,purpose:PAID_SYMBOLIC_CONTEXT_PURPOSE,ownerAccountId:s.actor.userId,
+  readingAnchor:record.readingAnchor,contextRecordId:paidMark(paidRevoke,id),target:body.reference,revokedAt:new Date().toISOString()};
+ if(!await paidMarked(s,id,paidRevoke)){
+  try{await writePaid(s,paidRevoke,marker);}catch(error){if(!/UNIQUE|constraint/i.test(error.message)||!await paidMarked(s,id,paidRevoke))throw error;}
+ }
+ return {revoked:true,reference:body.reference};
 }

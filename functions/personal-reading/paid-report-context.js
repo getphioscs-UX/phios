@@ -1,3 +1,4 @@
+import {NUM5_PRODUCT,NUM5_VERSION,loadNum5Authority,assertNum5PolicyInstalled,assertNum5RequestProof} from '../provider-cost/num-approved-request-preflight-r1.js';
 import {reportEconomics,reportEconomicsVersion} from '../pws/commercial/commerce-economics-policy.js';
 import {inspectReportBudget} from './report-generation-budget.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
@@ -5,6 +6,7 @@ import {createReportGenerationStore} from './report-generation-store.js';
 import {createPaidProductCostAuthority} from './paid-product-cost-authority.js';
 import {createPaidReportTransport} from './paid-report-transport.js';
 import {assertPaidReportWorkerFence} from '../report-delivery/paid-report-worker-fence.js';
+import {loadNumNoDispatchAudit} from '../provider-cost/num-no-dispatch-audit-r1.js';
 // Server caller supplies identity from authentication and canonical report
 // ownership. SQL verifies purchase, environment and order before any transport.
 export async function createServerPaidReportContext({env,binding,request,model,validateProviderOutput}){
@@ -25,7 +27,14 @@ export async function createServerPaidReportContext({env,binding,request,model,v
  const initial={...binding,environment,verifiedPayment:true};
  const store=await createReportGenerationStore(env,initial);
  const existing=await store.withLock('lifecycle',()=>store.get('lifecycle'));
- const currentVersion=reportEconomicsVersion(binding.productId);
+ const num5=binding.productId===NUM5_PRODUCT?await loadNum5Authority(env,binding):null;
+ const currentVersion=num5?await assertNum5PolicyInstalled(num5,binding):reportEconomicsVersion(binding.productId);
+ if(existing?.version===NUM5_VERSION&&!num5)throw Error('NUM5_OPAQUE_AUTHORITY_REQUIRED');
+ if(num5){
+  const saved=request.phase==='FOLLOWUP'&&request.projectedMaximumUsd===0?await env.RUNTIME_DB.prepare("SELECT request_id FROM account_report_followup_questions WHERE request_id=? AND owner_account_id=? AND report_id=? AND history_state='COMPLETE' AND answer_object_key IS NOT NULL AND answer_digest IS NOT NULL").bind(request.requestId,binding.ownerAccountId,binding.reportId).first():null;
+  if(!saved){const proof=assertNum5RequestProof(request.numPreflightProof,num5,request);request={...request,numSlotId:proof.slotId};}
+ }
+
  let economicsVersion=currentVersion;
  if(existing){
   inspectReportBudget(existing);
@@ -37,6 +46,7 @@ export async function createServerPaidReportContext({env,binding,request,model,v
  const verified={...initial,economicsVersion};
  const productCostAuthority=await createPaidProductCostAuthority(env,verified);
  const key='lifecycle';
- const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority});
+ const noDispatchAudit=await loadNumNoDispatchAudit(env,verified);
+ const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});
  return {transport,store,key,binding:verified};
 }

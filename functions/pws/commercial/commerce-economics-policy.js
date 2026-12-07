@@ -22,15 +22,20 @@ export const COMMERCE_ECONOMICS = Object.freeze(Object.fromEntries(rows.map(([pr
 // Owner revision 2026-12-03. Frozen October rows remain usable by stored orders/plans.
 export const CROSS_FULL_ECONOMICS_VERSION='PHIOS-CROSS-RM399-USD20-2026-12-03';
 const crossFullCurrent=Object.freeze({...COMMERCE_ECONOMICS['COM-REPORT-CROSS-FULL'],amountMinor:39900,providerCapUsd:20});
-export const CURRENT_COMMERCE_ECONOMICS=Object.freeze({...COMMERCE_ECONOMICS,'COM-REPORT-CROSS-FULL':crossFullCurrent});
+export const RETIRED_COMMERCE_PRODUCTS = Object.freeze(['COM-REPORT-BUNDLE-5PLUS','COM-WILL-WRITING']);
+const currentEconomics=Object.fromEntries(Object.entries(COMMERCE_ECONOMICS).filter(([id])=>!RETIRED_COMMERCE_PRODUCTS.includes(id)));
+export const CURRENT_COMMERCE_ECONOMICS=Object.freeze({...currentEconomics,'COM-REPORT-CROSS-FULL':crossFullCurrent});
 export const STANDARD_BUNDLE_PRODUCTS = Object.freeze(['COM-REPORT-BAZI-FULL','COM-REPORT-ZIWEI-FULL','COM-REPORT-ASTROLOGY-FULL']);
-export const RETIRED_COMMERCE_PRODUCTS = Object.freeze(['COM-REPORT-BUNDLE-5PLUS']);
+
 export const COMMERCE_ECONOMICS_R6_VERSION='PHIOS-COMMERCE-R6-2026-12-03';
+export const NUM_FULL_ECONOMICS_VERSION='PHIOS-NUM-USD5-OWNER-2026-12-07';
+const numFive=Object.freeze({...COMMERCE_ECONOMICS['COM-REPORT-NUMEROLOGY-FULL'],providerCapUsd:5});
 const r6Caps=Object.freeze({'COM-REPORT-BAZI-FULL':5,'COM-REPORT-ZIWEI-FULL':4,'COM-REPORT-ASTROLOGY-FULL':4});
 function economicsVersion(row,version){
  const selected=version??(row.productId==='COM-REPORT-CROSS-FULL'?CROSS_FULL_ECONOMICS_VERSION:Object.hasOwn(r6Caps,row.productId)?COMMERCE_ECONOMICS_R6_VERSION:COMMERCE_ECONOMICS_VERSION);
- if(![COMMERCE_ECONOMICS_VERSION,COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION].includes(selected))throw Error('REPORT_ECONOMICS_VERSION_INVALID');
+ if(![COMMERCE_ECONOMICS_VERSION,COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION,NUM_FULL_ECONOMICS_VERSION].includes(selected))throw Error('REPORT_ECONOMICS_VERSION_INVALID');
  if(selected===COMMERCE_ECONOMICS_R6_VERSION&&!Object.hasOwn(r6Caps,row.productId)||selected===CROSS_FULL_ECONOMICS_VERSION&&row.productId!=='COM-REPORT-CROSS-FULL')throw Error('REPORT_ECONOMICS_VERSION_PRODUCT_MISMATCH');
+ if(selected===NUM_FULL_ECONOMICS_VERSION&&row.productId!==numFive.productId)throw Error('REPORT_ECONOMICS_VERSION_PRODUCT_MISMATCH');
  return selected;
 }
 export function reportEconomicsVersion(reference,{version}={}){return economicsVersion(reportEconomics(reference,{version:COMMERCE_ECONOMICS_VERSION}),version);}
@@ -40,9 +45,10 @@ export function reportEconomics(reference,{version}={}) {
  const row=COMMERCE_ECONOMICS[reference]||Object.values(COMMERCE_ECONOMICS).find(p=>p.methodId===method);
  if(!row||row.providerCapUsd===null)throw Error('REPORT_ECONOMICS_PRODUCT_REQUIRED');
  const selected=economicsVersion(row,version);
+ if(selected===NUM_FULL_ECONOMICS_VERSION)return numFive;
  if(selected===CROSS_FULL_ECONOMICS_VERSION)return crossFullCurrent;
  if(selected===COMMERCE_ECONOMICS_R6_VERSION){if(!Object.hasOwn(r6Caps,row.productId))throw Error('REPORT_ECONOMICS_VERSION_PRODUCT_MISMATCH');return Object.freeze({...row,providerCapUsd:r6Caps[row.productId]});}
  return row;
 }
-export function reportFollowupReserve(reference,options){const p=reportEconomics(reference,options);return reportEconomicsVersion(reference,options)===COMMERCE_ECONOMICS_R6_VERSION?.4:Number((p.providerCapUsd*.1).toFixed(8));}
+export function reportFollowupReserve(reference,options){const p=reportEconomics(reference,options);const version=reportEconomicsVersion(reference,options);return version===NUM_FULL_ECONOMICS_VERSION?2.079552:version===COMMERCE_ECONOMICS_R6_VERSION?.4:Number((p.providerCapUsd*.1).toFixed(8));}
 export function reportGenerationCeiling(reference,options){const p=reportEconomics(reference,options);return Number((p.providerCapUsd-reportFollowupReserve(reference,options)).toFixed(8));}

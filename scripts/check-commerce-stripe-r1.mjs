@@ -269,6 +269,15 @@ await test('active single products fulfill after verified payment',async()=>{
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Standalone Profile must not create an order');
       continue;
     }
+    if(product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'){
+      assert.equal(product.productId,'COM-WILL-WRITING');
+      assert.equal(product.catalogVisible,false);
+      assert.equal(response.status,410,product.productId);
+      assert.equal((await response.json()).error,'COMMERCE_PRODUCT_RETIRED');
+      assert.equal(stripeCalls.length,beforeCalls,'Retired Will must not call Stripe');
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Retired Will must not create an order');
+      continue;
+    }
     if(isLanguageReport(product)&&resolveReportProduct(reportContractId(product.productId)).newPurchaseDefault===false){
       assert.equal(response.status,422,product.productId);assert.equal((await response.json()).error,'PWS_REPORT_LEGACY_NEW_PURCHASE_DISABLED');
       assert.equal(stripeCalls.length,beforeCalls);assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders);
@@ -290,7 +299,7 @@ await test('active single products fulfill after verified payment',async()=>{
   const account=await commerceAccountProjection(env,identity.userId);
   assert.deepEqual(account.services.map(s=>s.productId).sort(),[
     'COM-SERVICE-NATURAL-HEALER','COM-SERVICE-CASH-FLOW-GAME',
-    'COM-SERVICE-FINANCIAL-CONSULTATION','COM-WILL-WRITING'
+    'COM-SERVICE-FINANCIAL-CONSULTATION'
   ].sort());assert(account.services.every(s=>s.state==='INTAKE_REQUIRED'));
   assert.equal(account.services.find(s=>s.productId.includes('CASH-FLOW')).durationMinutes,120);
   assert.equal(account.services.find(s=>s.productId.includes('NATURAL')).modality,'UNDECIDED');

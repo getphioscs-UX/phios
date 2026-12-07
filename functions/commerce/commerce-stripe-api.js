@@ -81,7 +81,7 @@ export async function commerceApi(context,action){
     // below is persisted and sent to Stripe; unknown identity/price IDs still fail.
     const allowed=new Set(['productId','selectedProducts','locale','context','acceptDigitalPolicy','reportLanguageMode','reportLocale','amount','surcharge','total','purchaseKind','subscriptionId']);
     if(Object.keys(body).some(k=>!allowed.has(k))) throw Object.assign(new Error('Only canonical product input is accepted.'),{status:422,code:'checkout_input_invalid'});
-    let product=commerceProduct(body.productId);if(product.checkoutBlockedReason)throw Object.assign(Error(product.checkoutBlockedReason),{status:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
+    let product=commerceProduct(body.productId);if(product.checkoutBlockedReason)throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
     // A registered price does not establish that the private book can be delivered.
     let bookPdf=null;if(product.category==='BOOK'){if(bookLanguageIdentity(product.productId))bookPdf=await requireBookPdfReadiness(env,product.productId);else resolveCommerceBookSourceKey(env,product.productId);}
     if(body.acceptDigitalPolicy!==true) throw Object.assign(new Error('Accept purchase terms.'),{status:422,code:'digital_policy_acceptance_required'});
@@ -90,13 +90,14 @@ export async function commerceApi(context,action){
     // Context stores only an opaque existing report reference, never raw intake.
     const reference=body.context?.readingId;
     if(body.context&&(Object.keys(body.context).some(k=>!['readingId','reportIntentId'].includes(k))||(reference!==undefined&&(typeof reference!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(reference)))||(body.context.reportIntentId!==undefined&&(typeof body.context.reportIntentId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(body.context.reportIntentId))))) throw Object.assign(new Error('Invalid report reference.'),{status:422,code:'checkout_context_invalid'});
-    await requireSymbolicCheckoutBinding(context,product.productId,reference);
-    const contextSnapshot=reference?{readingId:reference}:{};if(bookPdf)contextSnapshot.bookPdf=bookPdf;
+    const purchasedPresentation=isLanguageReport(product)?commerceReportQuote(product,body,selected):null;
+    const symbolicBinding=await requireSymbolicCheckoutBinding(context,product.productId,reference,purchasedPresentation||undefined);
+    const contextSnapshot=reference?{readingId:reference}:{};if(symbolicBinding?.symbolicReadingSnapshot)contextSnapshot.symbolicReadingSnapshot=symbolicBinding.symbolicReadingSnapshot;if(bookPdf)contextSnapshot.bookPdf=bookPdf;
     // R1.2 leaves purchased refill units intact; new sales require reconciliation
     // with the explicit account-period $3 cap. No paid refill can expand that cap.
     if(body.purchaseKind!==undefined)throw Object.assign(Error('CONTINUITY_REFILL_R12_COMMERCIAL_REVIEW_REQUIRED'),{code:'CONTINUITY_REFILL_R12_COMMERCIAL_REVIEW_REQUIRED',status:409});
     if(body.subscriptionId!==undefined)throw Object.assign(Error('CONTINUITY_REFILL_KIND_REQUIRED'),{status:422});
-    if(isLanguageReport(product))contextSnapshot.reportPresentation=commerceReportQuote(product,body,selected);
+    if(isLanguageReport(product))contextSnapshot.reportPresentation=purchasedPresentation;
     else if(body.reportLanguageMode||body.reportLocale)throw Object.assign(new Error('Report language is not applicable.'),{status:422,code:'REPORT_PRESENTATION_NOT_APPLICABLE'});
     // Identity, origin, input and canonical quote are validated above. Preserve
     // the QA price-binding contract before report admission, with no writes.

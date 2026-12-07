@@ -136,3 +136,12 @@ body[data-cx-surface="ACCOUNT"] [data-account-r51] .account-r5__head{grid-templa
 [data-account-r51] .account-r52-next a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:#185d54;text-underline-offset:4px}
 [data-account-r51] .account-r52-next a:focus-visible{outline:3px solid #997b40;outline-offset:3px}
 @media(max-width:680px){[data-account-r51] .account-r52-next ul{display:block}}
+
+/* Existing Person and report owners share one component, with separate customer areas. */
+[data-account-r51][data-account-area="profile"] [data-account-person-library]{display:none}
+[data-account-r51][data-account-area="reports"] [data-account-person-profile]{display:none}
+[data-account-r51] [data-account-person-profile] .cx-person-hub__header h2{display:none}
+body[data-cx-surface="ACCOUNT"] [data-account-r51] .account-r5__head{grid-template-columns:minmax(0,1fr) minmax(160px,300px);gap:20px;align-items:start}
+[data-account-r51] .account-r51__hero-media{width:100%;max-width:300px;justify-self:end}
+[data-account-r51] .account-r51__hero-media>img{height:100%;object-fit:contain}
+@media(max-width:719px){body[data-cx-surface="ACCOUNT"] [data-account-r51] .account-r5__head{grid-template-columns:1fr}[data-account-r51] .account-r51__hero-media{max-width:240px;justify-self:start}}

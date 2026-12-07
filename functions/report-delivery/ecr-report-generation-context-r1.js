@@ -1,3 +1,5 @@
+import {selectAcceptedEcrEditorialDelta} from './ecr-personal-applicability-r1.js';
+import {prepareEcrPersonalApplicabilityRules,selectAcceptedEcrPersonalApplications} from './ecr-personal-applicability-r1.js';
 import acceptedGeneral from './ecr-accepted-general-reference-r1.js';
 import environmentGeneral from '../../content/embodied-configuration/ecr-environment-first-configuration-v1.json';
 import driverBindingGeneral from '../../content/embodied-configuration/ecr-planetary-driver-binding-v1.json';
@@ -81,4 +83,21 @@ export async function buildEcrAcceptedGeneralReferenceContext(options={}){
  const references=await Promise.all(selectedIds.map(async id=>{const r=byId.get(id),text=r.text[locale],digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),b=>b.toString(16).padStart(2,'0')).join('');if(digest!==r.textSHA256[locale])fail('ECR_GENERAL_REFERENCE_ACCEPTED_TEXT_CHANGED');return {referenceId:id,family:r.family,text,locale,textSHA256:digest,sourceRefs:r.sourceRefs,useScope:r.useScope};}));
  const result={version:'ECR-ACCEPTED-GENERAL-REFERENCE-CONTEXT-R1',locale,sourceConfigurationId:ir.configurationId,sourceCalculationDigest:ir.initialization.calculationDigest,sourceConfigurationSHA256:expectedConfigurationSHA256,sourceVersion:acceptedGeneral.version,sourceAcceptanceSHA256:sourceUseReceiptSHA256,generalGuideIds,positions,references,selectionBoundary:{gqrDerivedFromGate:false,personalGqrSelected:false,personalRuntimeOwnerAssigned:false,gateLineMeaningCreated:false,pairExampleCoverageComplete:false},boundaries:{generalGuideUseAccepted:true,personalApplication:'ONLY_EXACT_SUPPORTED_BASELINE_HMA_FIELDS_NOT_REALITY_INFERENCE',completePaidManuscript:false,paidFullReportContextAdmitted:false,customerPublicationAllowed:false,commercialAdmission:false},providerCalls:0};
  return {...result,digest:await sha256Stable(result)};
+}
+
+// Named review-only port; original paid chapter resolver is unchanged.
+export async function buildEcrPersonalApplicabilityReviewContext(options={}){
+ const generalContext=await buildEcrAcceptedGeneralReferenceContext(options);
+ return prepareEcrPersonalApplicabilityRules({ir:options.ir,generalContext,locale:options.locale});
+}
+
+// Named accepted-source preparation; default finite chapter resolver is unchanged.
+export async function buildEcrAcceptedPersonalApplicationContext(options={}){
+ const personalContext=await buildEcrPersonalApplicabilityReviewContext(options);
+ return selectAcceptedEcrPersonalApplications({ir:options.ir,personalContext,locale:options.locale});
+}
+
+export async function buildEcrAcceptedEditorialManuscriptPreparation(options={}){
+ const personalContext=await buildEcrPersonalApplicabilityReviewContext(options);
+ return selectAcceptedEcrEditorialDelta({ir:options.ir,personalContext,locale:options.locale});
 }

@@ -33,5 +33,100 @@ function currentStageNode(){return document.querySelector(`[data-cx-financial-st
 document.addEventListener('phios:financial-stage-request',event=>{const index=event.detail?.index;if(Number.isInteger(index)&&index>=0&&index<=8)setIntakeStage(index,{focus:false});});
 function stageCanAdvance(){const stage=currentStageNode();if(!stage)return true;for(const field of stage.querySelectorAll('input,select,textarea'))if(!field.checkValidity()){field.reportValidity();return false}return true}
 function setIntakeStage(index,{focus=true}={}){const stages=[...document.querySelectorAll('[data-cx-financial-stage-index]')];intakeStage=Math.max(0,Math.min(stages.length-1,index));stages.forEach((stage,i)=>{stage.hidden=i!==intakeStage});document.querySelectorAll('[data-cx-financial-stage-go]').forEach(button=>button.setAttribute('aria-current',button.dataset.cxFinancialStageGo===String(intakeStage)?'step':'false'));const prev=document.querySelector('[data-cx-financial-stage-prev]'),next=document.querySelector('[data-cx-financial-stage-next]'),submit=document.querySelector('[data-cx-financial-submit]');if(prev)prev.disabled=intakeStage===0;if(next)next.hidden=intakeStage===stages.length-1;if(submit)submit.hidden=intakeStage!==stages.length-1;const status=document.querySelector('[data-cx-financial-stage-status]');if(status)status.textContent=tr(`Step ${intakeStage+1} of ${stages.length}`,`第 ${intakeStage+1} / ${stages.length} 步`);if(focus)currentStageNode()?.querySelector('input,select,textarea')?.focus()}
-function boot(){const form=document.querySelector('[data-cx-financial-form]'),status=document.querySelector('[data-cx-financial-status]');const readInventory=installFinancialInventory(form);const tools=installFinancialTools(form);const preparation=installFinancialPreparationActions(form);const draftHost=document.createElement('div');form.after(draftHost);const draftFields=['asOfDate','baseCurrency','household','monthlyIncome','monthlyIncomeBasis','monthlyExpenses','liquidAssets','investments','property','liabilities','monthlyDebtRepayment','protection','goals','constraints','documents','unknowns'];installSecureDrafts({host:draftHost,kind:'FINANCIAL',capture:()=>{const p=Object.fromEntries(draftFields.filter(k=>form.elements[k]).map(k=>[k,form.elements[k].value]));const inventory=readInventory();if(inventory)p.inventory=inventory;p.toolScenarios=tools.capture();p.jurisdictionProfile=preparation.capture();return p;},restore:p=>{form.reset();for(const k of draftFields)if(form.elements[k])form.elements[k].value=p[k]??'';readInventory.restore(p.inventory);tools.restore(p.toolScenarios);preparation.restore(p.jurisdictionProfile);form.elements.consent.checked=false;}});installEstatePlanning({form,readFinancialInventory:readInventory});if(form?.elements?.asOfDate&&!form.elements.asOfDate.value)form.elements.asOfDate.value=localDate();setIntakeStage(0,{focus:false});document.addEventListener('phios:financial-field-request',event=>{const group=event.detail?.group;if(!['people','incomeStreams','expenses','assets','liabilities','guarantees','policies','goals','assumptions'].includes(group))return;const section=form.querySelector('[data-inventory-group="'+group+'"]'),stage=section?.closest('[data-cx-financial-stage-index]');if(stage)setIntakeStage(Number(stage.dataset.cxFinancialStageIndex),{focus:false});});document.querySelector('[data-cx-financial-stage-prev]')?.addEventListener('click',()=>setIntakeStage(intakeStage-1));document.querySelector('[data-cx-financial-stage-next]')?.addEventListener('click',()=>{if(stageCanAdvance())setIntakeStage(intakeStage+1)});document.querySelectorAll('[data-cx-financial-stage-go]').forEach(button=>button.addEventListener('click',()=>{const target=Number(button.dataset.cxFinancialStageGo);if(target<=intakeStage||stageCanAdvance())setIntakeStage(target)}));document.querySelectorAll('[data-cx-financial-result-tab]').forEach(button=>button.addEventListener('click',()=>setResultTab(button.dataset.cxFinancialResultTab)));form?.addEventListener('submit',async event=>{event.preventDefault();if(!form.elements.consent.checked)return;const body=Object.fromEntries(new FormData(form).entries());body.consent=true;body.locale=locale();const inventory=readInventory();if(inventory)body.inventory=inventory;setStatus(status,tr('Preparing your Financial Reality…','正在准备你的 Financial Reality…'));try{const saved=getSecureDraft('FINANCIAL');const exact=saved?.savedRef&&!saved.dirty;const payload=await postJson(exact?'/api/account-financial-summary':'/api/customer-financial-reality',exact?{savedDraftRef:saved.savedRef,consent:true,locale:locale()}:body);view=payload.view;view.sourceEvidence=exact?payload.savedDraftRef:{sourceKind:'EPHEMERAL'};resultTab='overview';render();setStatus(status,tr('Financial Reality ready. Saved-version summaries use your exact saved revision; unsaved edits remain temporary.','Financial Reality 已建立。已保存摘要绑定精确版本；未保存编辑仅为临时预览。'),'success');document.querySelector('[data-cx-financial-results]').scrollIntoView({behavior:'smooth',block:'start'})}catch(error){view=null;document.querySelector('[data-cx-financial-results]').hidden=true;setStatus(status,error?.httpStatus===503?tr('This submission is unavailable in the current read-only environment. Your form remains here; no new result was created.','当前只读环境暂不能接受此提交。表单仍保留在此，没有生成新结果。'):tr('Financial Reality could not be built with the current information.','目前无法使用这些资料建立 Financial Reality。'),'error')}});form?.addEventListener('reset',()=>{view=null;document.querySelector('[data-cx-financial-results]').hidden=true;setStatus(status,'');setTimeout(()=>{if(form.elements.asOfDate&&!form.elements.asOfDate.value)form.elements.asOfDate.value=localDate();setIntakeStage(0,{focus:false})},0)});const dialog=document.getElementById('cx-financial-handoff-dialog');document.querySelector('[data-cx-financial-handoff]')?.addEventListener('click',()=>dialog?.showModal());document.querySelector('[data-cx-financial-handoff-confirm]')?.addEventListener('click',async()=>{const consent=document.querySelector('[data-cx-financial-handoff-consent]'),s=document.querySelector('[data-cx-financial-handoff-status]');if(!consent?.checked){setStatus(s,tr('Choose the consent box before continuing.','继续前请勾选同意选项。'),'error');return}try{setStatus(s,tr('Preparing My Reality…','正在准备 My Reality…'));await handoffToMyReality({sourceType:'FINANCIAL_REALITY',viewModel:view,statusNode:s});setStatus(s,tr('My Reality opened.','My Reality 已打开。'),'success')}catch{setStatus(s,tr('The handoff could not be completed right now.','目前无法完成带入。'),'error')}});reRenderOnLocale(()=>{setIntakeStage(intakeStage,{focus:false});render()})}
+function installStatementRows(form, readInventory){
+  let rows=[], applied=false, generation=0;
+  const panel=document.createElement('fieldset');
+  panel.className='cx-p1-fields';
+  form.prepend(panel);
+  panel.innerHTML='<legend></legend><p data-format></p><label data-date><span></span><input type="date"></label><label data-amount><span></span><input type="text" inputmode="decimal"></label><button type="button" data-add></button><label data-import><span></span><input type="file" accept=".csv,text/csv"></label><ol></ol><button type="button" data-apply></button><p role="status"></p>';
+  const find=selector=>panel.querySelector(selector);
+  const notice=(en,zh)=>{find('[role=status]').textContent=tr(en,zh);};
+  const amount=minor=>(minor/100).toFixed(2);
+  const minor=value=>{
+    if(!/^\d{1,8}(?:\.\d{1,2})?$/.test(value))throw Error('amount');
+    const [whole,decimals='']=value.split('.');
+    return Number(whole)*100+Number(decimals.padEnd(2,'0'));
+  };
+  const category=node=>node.value==='LOAN'?'CURRENT_LOAN':null;
+  const sums=()=>rows.reduce((sum,row)=>({...sum,[row.category]:sum[row.category]+row.minor}),{LIVING:0,LOAN:0});
+  function render(){
+    find('legend').textContent=tr('Monthly transaction review','月度逐笔核对');
+    find('[data-format]').textContent=tr('MYR only. Import a UTF-8 CSV with row_id,date,amount,category. Use YYYY-MM-DD, positive amounts, and LIVING or LOAN. Review before replacing monthly expenses.','仅限 MYR。导入 UTF-8 CSV，表头为 row_id,date,amount,category。日期格式 YYYY-MM-DD，金额为正数，分类填 LIVING 或 LOAN。核对后才替换月支出。');
+    const labels={'[data-date] span':['Date','日期'],'[data-amount] span':['Amount (RM)','金额（RM）'],'[data-add]':['Add expense','记一笔支出'],'[data-import] span':['Import supported CSV','导入支持的 CSV'],'[data-apply]':['Use reviewed month','采用已核对的月份']};
+    for(const [selector,text] of Object.entries(labels))find(selector).textContent=tr(...text);
+    find('ol').replaceChildren(...rows.map((row,index)=>{
+      const li=document.createElement('li'),select=document.createElement('select'),remove=document.createElement('button');
+      const label=document.createElement('label');
+      label.textContent=row.source+' '+row.id+' · '+row.date+' · RM'+amount(row.minor)+' · '+tr('original: ','原分类：')+row.originalCategory+' ';
+      select.add(new Option(tr('Living expense','生活支出'),'LIVING'));
+      select.add(new Option(tr('Repayment of current loan','现有贷款还款'),'LOAN'));
+      select.value=row.category;label.append(select);
+      select.addEventListener('change',()=>{row.category=select.value;row.loanRef=category(select);applied=false;render();});
+      remove.type='button';remove.textContent=tr('Remove','移除');
+      remove.addEventListener('click',()=>{rows.splice(index,1);applied=false;render();});
+      li.append(label,remove);return li;
+    }));
+    if(rows.length){
+      const sum=sums(),total=amount(sum.LIVING+sum.LOAN);
+      notice('Reviewed rows: RM'+total+' outflow, including RM'+amount(sum.LOAN)+' loan repayment'+(applied?' · applied':''),'逐笔流出 RM'+total+'，其中还贷 RM'+amount(sum.LOAN)+(applied?' · 已采用':''));
+    }else notice('No rows added.','尚无逐笔记录。');
+  }
+  function makeRow(source,id,date,value,kind){
+    const n=minor(value);
+    if(!/^[A-Za-z0-9_-]{1,48}$/.test(id)||!/^\d{4}-\d\d-\d\d$/.test(date)||new Date(date).toJSON()?.slice(0,10)!==date||n<=0||!['LIVING','LOAN'].includes(kind))throw Error('row');
+    return {source,id,date,minor:n,originalCategory:kind,category:kind,loanRef:kind==='LOAN'?'CURRENT_LOAN':null};
+  }
+  function merge(batch){
+    const merged=new Map(rows.map(row=>[row.source+':'+row.id,row]));
+    for(const row of batch){
+      const key=row.source+':'+row.id,old=merged.get(key);
+      if(old&&(old.date!==row.date||old.minor!==row.minor))throw Error('duplicate');
+      if(!old)merged.set(key,row);
+    }
+    if(merged.size>100)throw Error('limit');
+    rows=[...merged.values()];applied=false;render();
+  }
+  find('[data-add]').onclick=()=>{
+    try{merge([makeRow('MANUAL',crypto.randomUUID(),find('[data-date] input').value,find('[data-amount] input').value.trim(),'LIVING')]);find('[data-amount] input').value='';}
+    catch{notice('Enter a valid date and positive amount. Up to 100 rows can be reviewed.','请输入有效日期和正金额。最多可核对 100 行。');}
+  };
+  find('[data-import] input').onchange=async event=>{
+    const {files}=event.target, file=files[0], epoch=++generation;
+    try{
+      if(!file||file.size>24000)throw Error('size');
+      const lines=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()).trimEnd().split(/\r?\n/);
+      if(epoch!==generation)return;
+      if(lines.shift()!=='row_id,date,amount,category'||!lines.length||lines.length>100)throw Error('format');
+      merge(lines.map(line=>{const columns=line.split(',');if(columns.length!==4)throw Error('columns');return makeRow('CSV',...columns);}));
+    }catch{if(epoch===generation)notice('The CSV could not be imported. Check the supported header, row IDs, dates, amounts and categories.','无法导入。请核对支持的表头、行 ID、日期、金额和分类。');}
+    finally{if(epoch===generation)event.target.value='';}
+  };
+  const ready=()=>{
+    const {asOfDate,baseCurrency,monthlyDebtRepayment,liabilities}=form.elements;
+    const sum=sums(),inventory=readInventory();
+    const subjectOnly=!inventory||(inventory.people?.length===1&&Object.entries(inventory).every(([group,items])=>group==='people'||group==='disclosure'||(Array.isArray(items)&&!items.length)));
+    return rows.length>0&&baseCurrency.value==='MYR'&&!!asOfDate.value&&subjectOnly&&
+      rows.every(row=>row.date.slice(0,7)===asOfDate.value.slice(0,7)&&row.date<=asOfDate.value)&&
+      sum.LOAN===minor(monthlyDebtRepayment?.value||'0')&&(!sum.LOAN||Number(liabilities.value)>0);
+  };
+  find('[data-apply]').onclick=()=>{
+    try{
+      if(!ready())throw Error('scope');
+      form.elements.monthlyExpenses.value=amount(sums().LIVING);applied=true;render();
+    }catch{notice('Check the MYR month, existing loan amount and repayment. Keep only your own person row if you use the structured form; other detailed rows cannot be combined with this reviewed month.','请核对 MYR 月份、已有贷款余额及月供。若使用详细表单，请只保留一条本人资料；其他清单记录不能与本次月度流水混用。');}
+  };
+  render();reRenderOnLocale(render);
+  return {
+    capture(){return rows.length?(applied?structuredClone(rows):[]):undefined;},
+    hasRows(){return rows.length>0;},
+    ready(){return !rows.length||(applied&&ready()&&minor(form.elements.monthlyExpenses.value)===sums().LIVING);},
+    restore(value){
+      generation++;rows=structuredClone(value||[]);applied=rows.length>0;
+      for(const input of panel.querySelectorAll('input'))input.value='';
+      render();
+    }
+  };
+}
+
+function boot(){const form=document.querySelector('[data-cx-financial-form]'),status=document.querySelector('[data-cx-financial-status]');const readInventory=installFinancialInventory(form);const reviewRows=installStatementRows(form,readInventory);const tools=installFinancialTools(form);const preparation=installFinancialPreparationActions(form);const draftHost=document.createElement('div');form.after(draftHost);const draftFields=['asOfDate','baseCurrency','household','monthlyIncome','monthlyIncomeBasis','monthlyExpenses','liquidAssets','investments','property','liabilities','monthlyDebtRepayment','protection','goals','constraints','documents','unknowns'];installSecureDrafts({host:draftHost,kind:'FINANCIAL',capture:()=>{const p=Object.fromEntries(draftFields.filter(k=>form.elements[k]).map(k=>[k,form.elements[k].value]));const inventory=readInventory();if(inventory)p.inventory=inventory;const statementRows=reviewRows.capture();if(statementRows)p.statementRows=statementRows;p.toolScenarios=tools.capture();p.jurisdictionProfile=preparation.capture();return p;},restore:p=>{form.reset();for(const k of draftFields)if(form.elements[k])form.elements[k].value=p[k]??'';readInventory.restore(p.inventory);reviewRows.restore(p.statementRows);tools.restore(p.toolScenarios);preparation.restore(p.jurisdictionProfile);form.elements.consent.checked=false;}});installEstatePlanning({form,readFinancialInventory:readInventory});if(form?.elements?.asOfDate&&!form.elements.asOfDate.value)form.elements.asOfDate.value=localDate();setIntakeStage(0,{focus:false});document.addEventListener('phios:financial-field-request',event=>{const group=event.detail?.group;if(!['people','incomeStreams','expenses','assets','liabilities','guarantees','policies','goals','assumptions'].includes(group))return;const section=form.querySelector('[data-inventory-group="'+group+'"]'),stage=section?.closest('[data-cx-financial-stage-index]');if(stage)setIntakeStage(Number(stage.dataset.cxFinancialStageIndex),{focus:false});});document.querySelector('[data-cx-financial-stage-prev]')?.addEventListener('click',()=>setIntakeStage(intakeStage-1));document.querySelector('[data-cx-financial-stage-next]')?.addEventListener('click',()=>{if(stageCanAdvance())setIntakeStage(intakeStage+1)});document.querySelectorAll('[data-cx-financial-stage-go]').forEach(button=>button.addEventListener('click',()=>{const target=Number(button.dataset.cxFinancialStageGo);if(target<=intakeStage||stageCanAdvance())setIntakeStage(target)}));document.querySelectorAll('[data-cx-financial-result-tab]').forEach(button=>button.addEventListener('click',()=>setResultTab(button.dataset.cxFinancialResultTab)));form?.addEventListener('submit',async event=>{event.preventDefault();if(!form.elements.consent.checked)return;try{if(!reviewRows.ready())throw Error();}catch{setStatus(status,tr('Review and apply the transaction rows before calculating.','请先核对并采用逐笔记录，再计算。'),'error');return;}const body=Object.fromEntries(new FormData(form).entries());body.consent=true;body.locale=locale();const inventory=readInventory();if(inventory&&!reviewRows.hasRows())body.inventory=inventory;setStatus(status,tr('Preparing your Financial Reality…','正在准备你的 Financial Reality…'));try{const saved=getSecureDraft('FINANCIAL');const exact=saved?.savedRef&&!saved.dirty;const payload=await postJson(exact?'/api/account-financial-summary':'/api/customer-financial-reality',exact?{savedDraftRef:saved.savedRef,consent:true,locale:locale()}:body);view=payload.view;view.sourceEvidence=exact?payload.savedDraftRef:{sourceKind:'EPHEMERAL'};resultTab='overview';render();setStatus(status,tr('Financial Reality ready. Saved-version summaries use your exact saved revision; unsaved edits remain temporary.','Financial Reality 已建立。已保存摘要绑定精确版本；未保存编辑仅为临时预览。'),'success');document.querySelector('[data-cx-financial-results]').scrollIntoView({behavior:'smooth',block:'start'})}catch(error){view=null;document.querySelector('[data-cx-financial-results]').hidden=true;setStatus(status,error?.httpStatus===503?tr('This submission is unavailable in the current read-only environment. Your form remains here; no new result was created.','当前只读环境暂不能接受此提交。表单仍保留在此，没有生成新结果。'):tr('Financial Reality could not be built with the current information.','目前无法使用这些资料建立 Financial Reality。'),'error')}});form?.addEventListener('reset',()=>{reviewRows.restore();view=null;document.querySelector('[data-cx-financial-results]').hidden=true;setStatus(status,'');setTimeout(()=>{if(form.elements.asOfDate&&!form.elements.asOfDate.value)form.elements.asOfDate.value=localDate();setIntakeStage(0,{focus:false})},0)});const dialog=document.getElementById('cx-financial-handoff-dialog');document.querySelector('[data-cx-financial-handoff]')?.addEventListener('click',()=>dialog?.showModal());document.querySelector('[data-cx-financial-handoff-confirm]')?.addEventListener('click',async()=>{const consent=document.querySelector('[data-cx-financial-handoff-consent]'),s=document.querySelector('[data-cx-financial-handoff-status]');if(!consent?.checked){setStatus(s,tr('Choose the consent box before continuing.','继续前请勾选同意选项。'),'error');return}try{setStatus(s,tr('Preparing My Reality…','正在准备 My Reality…'));await handoffToMyReality({sourceType:'FINANCIAL_REALITY',viewModel:view,statusNode:s});setStatus(s,tr('My Reality opened.','My Reality 已打开。'),'success')}catch{setStatus(s,tr('The handoff could not be completed right now.','目前无法完成带入。'),'error')}});reRenderOnLocale(()=>{setIntakeStage(intakeStage,{focus:false});render()})}
 boot();

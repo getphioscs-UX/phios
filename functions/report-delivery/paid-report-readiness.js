@@ -1,4 +1,4 @@
-import {qaReportPurchaseAdapter,qaReportPurchaseReady} from './qa-report-purchase-scope-r1.js';
+import {qaReportPurchaseAdapter,qaReportPurchaseReady,qaReportSourceReadinessDescriptor} from './qa-report-purchase-scope-r1.js';
 import {isAstR6AuthoringAdapter} from './ast-r6-authoring-phase-adapter.js';
 import {normalizePaidReportMethodInputs} from './paid-report-method-inputs.js';
 import {personIdentity} from '../account/canonical-person-store.js';
@@ -10,6 +10,7 @@ export function requireSharedPaidReportLocal(env){if(!['local','qa','preview'].i
 const states={PHIOS_SYSTEM:'SYSTEM_AUTO_REPAIRING',CUSTOMER_INPUT:'CUSTOMER_INPUT_REQUIRED',EXTERNAL_TEMPORARY_SERVICE:'TEMPORARY_SERVICE_RECOVERY',METHOD_SCOPE:'METHOD_SCOPE_ALTERNATIVE'};
 export function readinessBlocker(error){const code=error.code||error.message;const responsibilityOwner=error.responsibilityOwner||(/PERSON_NOT_FOUND|BIRTH_|CONSENT|PLACE_|SUBJECT_SELECTION/.test(code)?'CUSTOMER_INPUT':/UNSUPPORTED|SCOPE/.test(code)?'METHOD_SCOPE':/TEMPORARY_PROVIDER|SERVICE_UNAVAILABLE/.test(code)?'EXTERNAL_TEMPORARY_SERVICE':'PHIOS_SYSTEM');return {blockerCode:code,blockerClass:responsibilityOwner,responsibilityOwner,state:states[responsibilityOwner]};}
 export async function evaluatePaidReportReadiness(context,selection,{registry=PAID_REPORT_METHODS,clock=Date.now}={}){
+ const sourceDescriptor=qaReportSourceReadinessDescriptor(context);if(sourceDescriptor)return evaluateFiniteBaziSourceReadiness(context,selection,sourceDescriptor,{registry,clock});
  requireSharedPaidReportLocal(context.env);const owner=personIdentity(context).userId,store=paidReportStateStore(context.env,clock),policy=context.env.STRIPE_ENVIRONMENT==='LIVE'?requireP9Owner(context.env,owner,{clock}):null,prior=selection.readinessId?await store.readiness(selection.readinessId,owner):policy?await store.readiness(policy.readinessId,owner):null;
  if(policy&&(selection.methodCode!=='BZR'||selection.personId!==policy.personId))throw paidReportError('P9_SUBJECT_OR_METHOD_DENIED',403);
  if(selection.readinessId&&!prior)throw paidReportError('REPORT_SETUP_UNAVAILABLE',404);
@@ -41,4 +42,22 @@ export function paidReportSubjectSnapshot(r){
  if(typeof s.methodCode!=='string'||!/^[A-Z]{2,8}$/.test(s.methodCode)||typeof s.personId!=='string'||!s.personId||s.personId.length>200||!Number.isSafeInteger(s.personVersion)||s.personVersion<1||['inputDigest','authorityDigest'].some(k=>typeof s[k]!=='string'||!s[k]||s[k].length>512))throw paidReportError('PAID_REPORT_SUBJECT_SNAPSHOT_INVALID',409);
  if(r?.methodInputs!==undefined)s.methodInputs=normalizePaidReportMethodInputs(s.methodCode,r.methodInputs);
  return Object.freeze(s);
+}
+
+// Exact source-only scope, reached through the original authenticated Account
+// API. No incident repair, paid job, Provider, checkout or release is issued here.
+async function evaluateFiniteBaziSourceReadiness(context,selection,d,{registry,clock}){
+ const deny=()=>{throw paidReportError('QA_REPORT_SOURCE_READINESS_SELECTION_REQUIRED',409);};
+ if(!selection||Object.keys(selection).some(k=>!['methodCode','personId','presentation','readinessId'].includes(k))||selection.methodCode!=='BZR'||selection.personId!==d.personId||selection.readinessId&&selection.readinessId!==d.readinessId||JSON.stringify(selection.presentation)!==JSON.stringify({reportLocale:'bilingual',reportLanguageMode:'BILINGUAL'})||personIdentity(context).userId!==d.ownerAccountId)deny();
+ const adapter=registry.BZR;if(adapter!==PAID_REPORT_METHODS.BZR)deny();
+ const store=paidReportStateStore(context.env,clock),prior=await store.readiness(d.readinessId,d.ownerAccountId);
+ const keys=['ownerAccountId','personId','personVersion','productId','methodCode','readinessId','inputDigest','authorityDigest','preparedDigest','sourceDigest','packDigest','finalHead','fullCiReceiptDigest','publicationPreflightDigest'];
+ if(prior&&keys.some(k=>prior[k]!==d[k]))deny();
+ const now=clock(),r={...Object.fromEntries(keys.map(k=>[k,d[k]])),presentation:{reportLocale:'bilingual',reportLanguageMode:'BILINGUAL'},createdAt:prior?.createdAt??now,updatedAt:now,expiresAt:Math.min(d.expiresAt,now+PAID_REPORT_POLICY.readinessRetention),attempts:(prior?.attempts||0)+1};
+ const checks=await adapter.readiness(context,r),required=['inputValid','calculationReady','authorityReady','publicationPreflightReady','rendererReady','productionConfigReady','commercialProductReady'];
+ if(required.some(k=>checks[k]!==true)||['personVersion','inputDigest','authorityDigest'].some(k=>checks[k]!==d[k]))throw paidReportError('QA_REPORT_SOURCE_READINESS_NOT_READY');
+ Object.assign(r,checks,{state:'READY_TO_PAY',blockerCode:null,blockerClass:null,responsibilityOwner:null});
+ // The route's exact SQL facade independently revalidates the live source and
+ // current authenticated Person immediately before this single existing write.
+ await store.saveReadiness(r);return r;
 }

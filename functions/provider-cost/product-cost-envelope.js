@@ -1,4 +1,8 @@
+import {NUM5_VERSION,NUM5_ENVELOPE,NUM5_APPROVAL_SHA256,num5CapabilityDetails} from './num-approved-request-preflight-r1.js';
+import {canonicalJson} from '../document-assembly/canonical-json.js';
+import {sha256Hex} from '../commerce/commerce-crypto.js';
 import {sourceRevocationAdmitted} from '../personal-reading/continuity/continuity-source-revocation-admission-r1.js';
+import {auditedNumNoDispatchSqlRequest} from './num-no-dispatch-audit-r1.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
 // Latest direct owner limits. Price implementation stays with Commerce's owner.
 import {membershipBudgetPeriod,membershipPeriodPredicate} from '../personal-reading/continuity/membership-period-budget.js';
@@ -11,7 +15,7 @@ const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputT
 export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion},clock=Date.now){
  const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?COMMERCE_ECONOMICS_VERSION:economicsVersion});
  const policy=reportEconomics(productId,{version});
- const maximum=policy.providerCapUsd,policyAuthority=[COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION].includes(version)?version:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
+ const maximum=policy.providerCapUsd,policyAuthority=[COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION,NUM5_VERSION].includes(version)?version:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
  const db=env.RUNTIME_DB,id=crypto.randomUUID();
  // Existing Commerce paid identity admits the cost pool, including bundle child
  // entitlements. Neither a client price nor a client budget is accepted.
@@ -39,6 +43,7 @@ export async function reserveProductCost(env,{ownerAccountId,envelopeId,requestI
  const continuity=envelope?.product_id==='COM-SUBSCRIPTION-MONTHLY';
  const revocationAdmitted=continuity?await sourceRevocationAdmitted(env):false;
  const period=continuity?await membershipBudgetPeriod(env,ownerAccountId,clock):null;
+ const auditedNoDispatchRequest=await auditedNumNoDispatchSqlRequest(env,{ownerAccountId,envelopeId});
  const inserted=await db.prepare(`INSERT OR IGNORE INTO provider_product_cost_entries
  (request_id,envelope_id,cost_class,context_id,reserved_micro_usd,state,cost_basis,payload_json,created_at)
  SELECT ?1,a.envelope_id,?4,?5,?6,'RESERVED','CONSERVATIVE_PRECALL_BOUND',?7,?8
@@ -51,9 +56,9 @@ export async function reserveProductCost(env,{ownerAccountId,envelopeId,requestI
  AND q.quota_unit_id=json_extract(?7,'$.quotaUnit') AND json_extract(?7,'$.billingPeriodEnd')=s.current_period_end
  AND COALESCE((SELECT SUM(COALESCE(x.measured_micro_usd,x.reserved_micro_usd)) FROM provider_product_cost_entries x WHERE x.envelope_id=a.envelope_id AND json_extract(x.payload_json,'$.quotaUnit')=q.quota_unit_id),0)+?6<=q.maximum_micro_usd)`:`EXISTS(SELECT 1 FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id JOIN digital_entitlements e ON e.purchase_id=p.purchase_id WHERE p.purchase_id=a.purchase_id AND p.purchase_state='purchased' AND o.customer_id=a.owner_account_id AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED') AND e.customer_id=a.owner_account_id AND e.product_id=a.product_id AND e.entitlement_status='active' AND (e.expires_at IS NULL OR e.expires_at>?8))`}
  AND ${continuity?membershipPeriodPredicate({owner:'?3',start:'?9',end:'?10',bound:'?6',environment:commerceEnvironment(env),sourceRevocationEnabled:revocationAdmitted}):'(?9 IS NULL AND ?10 IS NULL)'}
- AND NOT EXISTS(SELECT 1 FROM provider_product_cost_entries WHERE envelope_id=?2 AND state='USAGE_UNKNOWN')
+ AND NOT EXISTS(SELECT 1 FROM provider_product_cost_entries WHERE envelope_id=?2 AND state='USAGE_UNKNOWN' AND (?11 IS NULL OR request_id<>?11))
  AND COALESCE((SELECT SUM(COALESCE(measured_micro_usd,reserved_micro_usd)) FROM provider_product_cost_entries WHERE envelope_id=?2),0)+?6<=a.maximum_cost_micro_usd`)
- .bind(requestId,envelopeId,ownerAccountId,costClass,contextId,bound,json,new Date(clock()).toISOString(),period?.start??null,period?.end??null).run();
+ .bind(requestId,envelopeId,ownerAccountId,costClass,contextId,bound,json,new Date(clock()).toISOString(),period?.start??null,period?.end??null,auditedNoDispatchRequest).run();
  const entry=await db.prepare('SELECT x.* FROM provider_product_cost_entries x JOIN provider_product_cost_envelopes a ON a.envelope_id=x.envelope_id WHERE x.request_id=? AND x.envelope_id=? AND a.owner_account_id=?').bind(requestId,envelopeId,ownerAccountId).first();
  if(!entry)fail('COMPLETE_PRODUCT_COST_LIMIT_OR_UNKNOWN_USAGE');
  if(entry.context_id!==contextId||entry.cost_class!==costClass||entry.reserved_micro_usd!==bound||entry.payload_json!==json)fail('COST_REQUEST_CONFLICT');
@@ -70,4 +75,18 @@ export async function settleProductCost(env,{ownerAccountId,requestId,measuredUS
  const result=await db.prepare("UPDATE provider_product_cost_entries SET measured_micro_usd=?,state=?,cost_basis=?,payload_json=? WHERE request_id=? AND state='RESERVED'").bind(measured,valid?'METERED':'USAGE_UNKNOWN',valid?costBasis:'UNKNOWN_OR_EXCEEDED_BOUND',safePayload,requestId).run();
  if(result.meta?.changes!==1)fail('COST_ALREADY_SETTLED');
  if(!valid)fail('PRODUCT_COST_USAGE_UNKNOWN_OR_OVER_BOUND');
+}
+
+export async function receiveNumFiveDollarEnvelopePolicy(env,{capability,store,binding,envelopeId,expectedEnvelopeDigest}){
+ const c=num5CapabilityDetails(capability,binding);if(c.env.RUNTIME_DB!==env.RUNTIME_DB||envelopeId!==NUM5_ENVELOPE||store?.namespace!==c.namespace||!expectedEnvelopeDigest)fail('NUM5_ENVELOPE_OWNER_SCOPE_REQUIRED');
+ return store.withLock('lifecycle',async()=>{
+  const row=await env.RUNTIME_DB.prepare('SELECT * FROM provider_product_cost_envelopes WHERE envelope_id=? AND owner_account_id=?').bind(envelopeId,c.binding.ownerAccountId).first();
+  if(!row||row.product_id!==c.binding.productId||row.purchase_id!==c.binding.purchaseId)fail('NUM5_ENVELOPE_BINDING_CHANGED');
+  const prior=await store.get('NUM5_ENVELOPE_POLICY_RECEPTION');if(row.maximum_cost_micro_usd===5000000&&row.authority_version===NUM5_VERSION){if(prior?.approvalSHA256!==NUM5_APPROVAL_SHA256||prior.beforeEnvelopeDigest!==expectedEnvelopeDigest)fail('NUM5_ENVELOPE_RECEPTION_CHANGED');return row;}
+  if(row.maximum_cost_micro_usd!==2000000||await sha256Hex(canonicalJson(row))!==expectedEnvelopeDigest)fail('NUM5_ENVELOPE_ORIGINAL_CHANGED');
+  const audit={version:NUM5_VERSION,approvalSHA256:NUM5_APPROVAL_SHA256,beforeEnvelopeDigest:expectedEnvelopeDigest,priorEnvelope:row};
+  if(prior&&canonicalJson(prior)!==canonicalJson(audit))fail('NUM5_ENVELOPE_RECEPTION_CONFLICT');if(!prior&&!await store.putIfAbsent('NUM5_ENVELOPE_POLICY_RECEPTION',audit))fail('NUM5_ENVELOPE_RECEPTION_CONFLICT');
+  const update=await env.RUNTIME_DB.prepare('UPDATE provider_product_cost_envelopes SET maximum_cost_micro_usd=?,authority_version=? WHERE envelope_id=? AND owner_account_id=? AND maximum_cost_micro_usd=? AND authority_version=?').bind(5000000,NUM5_VERSION,envelopeId,c.binding.ownerAccountId,2000000,row.authority_version).run();if(update.meta?.changes!==1)fail('NUM5_ENVELOPE_CONCURRENT_CHANGE');
+  return env.RUNTIME_DB.prepare('SELECT * FROM provider_product_cost_envelopes WHERE envelope_id=? AND owner_account_id=?').bind(envelopeId,c.binding.ownerAccountId).first();
+ });
 }

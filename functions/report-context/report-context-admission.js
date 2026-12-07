@@ -1,3 +1,4 @@
+import {confirmSymbolicReportIntake} from '../interpretation-runtime/symbolic-formal-report-r1.js';
 import {CURRENT_REALITY_DOMAINS,CURRENT_REALITY_SENSITIVE_DOMAINS,CURRENT_REALITY_PURPOSE,REALITY_COMPARISON_STATES,normalizePersonalCurrentRealityInput,canonicalizeCurrentRealityObservations,confirmGuidedReality} from '../current-reality/personal-current-reality-runtime.js';
 import {MEMORY_EVIDENCE_CLASSES} from '../runtime/memory/runtime-memory-contract.js';
 import {sha256Stable,deepFreeze} from '../interpretation-runtime/mir7-utils.js';
@@ -87,4 +88,19 @@ export function assertSymbolicContextAuthority(authority,{actor,pins,action,poli
  if(!Number.isFinite(date(retainUntil))||date(retainUntil)<=now||date(retainUntil)>date(pins.retentionNotAfter)||typeof policyVersion!=='string'||!policyVersion||policyVersion.length>120)fail('SYMBOLIC_CONTEXT_RETENTION_NOT_ADMITTED',403);
  if(action==='SAVE'&&(authority.confirmationRef!==confirmationRef||typeof confirmationRef!=='string'||!confirmationRef||confirmationRef.length>200||authority.contextDigest!==contextDigest||authority.expectedVersion!==expectedVersion||authority.customerConfirmed!==true||authority.explicitRetentionConfirmed!==true))fail('SYMBOLIC_CONTEXT_CONFIRMATION_AUTHORITY_REQUIRED',403);
  return authority;
+}
+
+export const PAID_SYMBOLIC_CONTEXT_PURPOSE='SYMBOLIC_PAID_PERSONAL_READING';
+export const PAID_SYMBOLIC_CONTEXT_VERSION='C5_PAID_SYMBOLIC_CONTEXT_V1';
+export function normalizePaidSymbolicContext(input,originalQuestion,locale){
+ const fields=['situation','people','events','choices','constraints','deadline'];
+ if(!input||Array.isArray(input)||typeof input!=='object'||Object.keys(input).some(k=>!['originalQuestion','confirmedQuestion','topic','concern','facts'].includes(k)))fail('PAID_SYMBOLIC_CONTEXT_INVALID');
+ const text=(value,max)=>{if(typeof value!=='string'||!value.trim()||value.length>max)fail('PAID_SYMBOLIC_CONTEXT_TEXT_INVALID');return value.normalize('NFC').trim();};
+ if(typeof originalQuestion!=='string'||!originalQuestion.trim()||input.originalQuestion!==originalQuestion)fail('PAID_SYMBOLIC_CONTEXT_QUESTION_MISMATCH',403);
+ if(!input.facts||Array.isArray(input.facts)||typeof input.facts!=='object'||Object.keys(input.facts).some(k=>!fields.includes(k)))fail('PAID_SYMBOLIC_CONTEXT_FACTS_INVALID');
+ const facts=Object.fromEntries(Object.entries(input.facts).map(([k,v])=>[k,text(v,2000)]));
+ if(!Object.keys(facts).length)fail('PAID_SYMBOLIC_CONTEXT_FACTS_REQUIRED');
+ const customer={originalQuestion,confirmedQuestion:text(input.confirmedQuestion,800),topic:text(input.topic,250),concern:text(input.concern,2000),facts};
+ try{confirmSymbolicReportIntake({...facts,...customer,locale,confirmed:true,privacyConsent:true});}catch(error){fail(error.code||'PAID_SYMBOLIC_CONTEXT_INVALID');}
+ return deepFreeze(customer);
 }

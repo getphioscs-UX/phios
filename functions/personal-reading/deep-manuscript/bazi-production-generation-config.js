@@ -1,4 +1,4 @@
-﻿import {VERSIONS} from './bazi-deep-manuscript-contract.js';
+import {VERSIONS} from './bazi-deep-manuscript-contract.js';
 import {
   reportEconomics,
   reportGenerationCeiling,
@@ -15,8 +15,8 @@ const MODEL = Object.freeze({
   reasoningSupported: true,
   constraintsVerified: true,
   pricingVerified: true,
-  verifiedAt: '2026-12-03',
-  reviewAfter: '2026-12-04',
+  verifiedAt: '2026-12-07',
+  reviewAfter: '2026-12-08',
   verificationSource: 'CURRENT_OFFICIAL_OPENAI_DOCUMENTATION',
   pricing: Object.freeze({
     currency: 'USD',

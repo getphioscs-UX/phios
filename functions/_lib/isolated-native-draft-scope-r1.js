@@ -31,6 +31,27 @@ const projections={SESSION:'s.user_id,s.issuer,s.expires_at',PERSON:personColumn
 const guardSQL=Object.fromEntries(Object.entries(projections).map(([key,columns])=>{const rows=NATIVE_DRAFT_SQL[key].replace(/^SELECT [\s\S]*? FROM /,`SELECT json_array(${columns}) AS snapshot FROM `);return[key,`SELECT CASE WHEN (SELECT json_group_array(json(snapshot)) FROM (${rows}))=json(?) THEN 1 ELSE ${fail} END AS ok`];}));
 const project=(key,rows)=>JSON.stringify(rows.map(row=>projections[key].split(',').map(col=>{const name=col.split('.').at(-1);need(Object.hasOwn(row,name),'NATIVE_DRAFT_GUARD_COLUMN_MISSING');return row[name];})));
 
+
+const financialQaScopeFields=['version','ownerAccountId','personId','personVersion','financialPersonRef','startsAt','expiresAt'];
+const isoUtc=text=>{
+ if(typeof text!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(text))return NaN;
+ const time=Date.parse(text);
+ return Number.isFinite(time)&&new Date(time).toISOString()===text?time:NaN;
+};
+function financialQaWriteDeadline(raw,owner,body,selection,now=Date.now()){
+ if(raw===undefined)return Infinity;
+ let scope;
+ try{if(typeof raw==='string'&&raw.length<=2048)scope=JSON.parse(raw);}catch{}
+ need(only(scope,financialQaScopeFields)&&Object.keys(scope).length===financialQaScopeFields.length&&scope.version==='FINANCIAL_QA_SCOPE_V1'&&id(scope.ownerAccountId)&&id(scope.personId)&&id(scope.financialPersonRef)&&Number.isSafeInteger(scope.personVersion)&&scope.personVersion>0,'FINANCIAL_QA_SCOPE_INVALID');
+ const start=isoUtc(scope.startsAt),end=isoUtc(scope.expiresAt);
+ need(start<=now&&end>now&&end-start<=30*60*1000,'FINANCIAL_QA_SCOPE_EXPIRED');
+ // Financial authorization comes from the native customer's explicit save
+ // and retention decisions for this purpose, checked again by the draft Owner.
+ need(body?.action==='save'&&body.draftType==='FINANCIAL'&&body.purpose==='FINANCIAL_PLANNING'&&body.saveConsent===true&&body.retentionConsent===true,'FINANCIAL_QA_SCOPE_ACTION_DENIED');
+ need(scope.ownerAccountId===owner&&scope.personId===selection?.personId&&scope.personVersion===selection?.expectedPersonVersion&&scope.financialPersonRef===selection?.financialPersonRef,'FINANCIAL_QA_SCOPE_SUBJECT_DENIED');
+ return end;
+}
+
 export function isolatedNativeDraftCapability(db,actor,accessExpiry){
  const owner=actor?.userId;
  // The sole public method accepts a real Owner request, never SQL/cipher plans.
@@ -38,6 +59,7 @@ export function isolatedNativeDraftCapability(db,actor,accessExpiry){
   need(actor?.verified&&actor.authenticated&&owner&&db?.prepare&&db?.batch,'NATIVE_DRAFT_SERVER_CAP_REQUIRED');
   need(isolatedCustomerScope(context)&&context.env.PHIOS_ISOLATED_NATIVE_DRAFT_WRITES==='true'&&context.request.method==='POST','NATIVE_DRAFT_QA_SCOPE_REQUIRED');requireSameOrigin(context.request);
   const native=await authenticate(context);need(native?.verified&&native.authenticated&&native.userId===owner&&native.sessionId===actor.sessionId&&native.providerId===actor.providerId,'NATIVE_DRAFT_SESSION_MISMATCH');
+  const scopeDeadline=financialQaWriteDeadline(context.env.PHIOS_ISOLATED_FINANCIAL_QA_SCOPE_JSON,owner,body,selection);
   const save=body?.action==='save',withdraw=['withdraw','delete'].includes(body?.action);
   need(save||withdraw,'NATIVE_DRAFT_ACTION_DENIED');
   need(only(body,save?['action','draftId','draftType','payload','expectedVersion','saveConsent','retentionConsent','expiresAt','purpose']:['action','draftId','confirmed']),'NATIVE_DRAFT_FIELDS_ONLY');
@@ -53,7 +75,7 @@ export function isolatedNativeDraftCapability(db,actor,accessExpiry){
   const first=async(key,params)=>db.prepare(NATIVE_DRAFT_SQL[key]).bind(...params).first();
   const all=async(key,params)=>(await db.prepare(NATIVE_DRAFT_SQL[key]).bind(...params).all()).results;
   const sessionParams=[actor.sessionId,owner,actor.providerId],session=await first('SESSION',sessionParams);need(session,'NATIVE_DRAFT_SESSION_EXPIRED');
-  let lease=Math.min(Date.now()+60000,accessExpiry*1000,context.data.isolatedTestAccess.expiresAt*1000,session.expires_at*1000),person=null,personRow=null;
+  let lease=Math.min(Date.now()+60000,scopeDeadline,accessExpiry*1000,context.data.isolatedTestAccess.expiresAt*1000,session.expires_at*1000),person=null,personRow=null;
   async function checkPerson(){
    const p=await loadCanonicalPerson(c.env,owner,selection.personId);need(p.ownerAccountId===owner&&p.subjectClass==='SELF'&&p.consentState==='ACTIVE'&&p.version===selection.expectedPersonVersion,'NATIVE_DRAFT_SELF_PERSON_CHANGED');
    admitPersonUse({userId:owner,person:{personId:p.personId,accountOwnerUserId:owner,displayName:p.name,subjectClass:'SELF'},consent:p.reportConsent,purpose:'REPORT'});return p;

@@ -17,7 +17,7 @@ function accountAskExecutionReady(payload){
 const main=document.querySelector('[data-account-r51]');
 if(main){
  const detail=document.getElementById('account-detail'),title=document.getElementById('account-detail-title');
- const names={membership:['Membership and rights','会员与权益'],'paid-ask':['Paid Ask availability','会员 Ask 开放状态'],reports:['My reports','我的报告'],will:['My Will','我的遗嘱'],financial:['Financial records','财务记录'],orders:['Orders and settings','订单与设置']};
+ const names={profile:['My Profile','我的资料'],membership:['Membership and rights','会员与权益'],'paid-ask':['Paid Ask availability','会员 Ask 开放状态'],reports:['My reports','我的报告'],will:['My Will','我的遗嘱'],financial:['Financial records','财务记录'],orders:['Orders and settings','订单与设置']};
  const panels={membership:'account-membership-panel','paid-ask':'account-ask-panel',reports:'account-report-panel',will:'account-will-panel',financial:'account-financial-panel',orders:'account-commerce-panel'};
  let area='',views=new Map(),ask={state:'unchecked'},askEpoch=0,heroGeneration=0;
  const assets=new Map(),assetFor=id=>{if(!assets.has(id))assets.set(id,resolveApprovedVisual(id));return assets.get(id);};
@@ -30,9 +30,9 @@ if(main){
   try{const a=await assetFor('HERO-017');if(a.objectKey!=='images/hero/PHIOS-HERO-ACCOUNT-CONTINUITY-v1.webp')throw Error('ACCOUNT_HERO_IDENTITY_CONFLICT');frame.dataset.accountObject=a.objectKey;frame.dataset.accountResolver=a.sourceReference;n.onload=()=>{if(generation!==heroGeneration)return;clearTimeout(timer);frame.dataset.accountAssetState='ready';n.hidden=false;fallback.hidden=true;};n.onerror=()=>{clearTimeout(timer);fail();};n.loading='eager';timer=setTimeout(fail,9000);n.src=a.src;if(n.complete&&n.naturalWidth)n.onload();}catch{fail();}
  }
  main.querySelector('[data-account-hero-retry]').addEventListener('click',()=>void loadHero());
- function areaForHash(){const id=location.hash.slice(1);if(/^(account-persons|account-reports|account-report-panel)/.test(id))return 'reports';if(id==='account-drafts'||id==='account-will-panel')return 'will';if(/^(financial-account-reports|account-financial)/.test(id))return 'financial';if(/^(account-commerce|account-settings|account-profile|account-continuity)/.test(id))return 'orders';if(id==='account-membership-panel')return 'membership';if(id==='account-ask-panel')return 'paid-ask';return '';}
+ function areaForHash(){const id=location.hash.slice(1);if(/^account-persons(?:-|$)/.test(id))return 'profile';if(/^(account-reports|account-report-panel)/.test(id))return 'reports';if(id==='account-drafts'||id==='account-will-panel')return 'will';if(/^(financial-account-reports|account-financial)/.test(id))return 'financial';if(/^(account-commerce|account-settings|account-profile|account-continuity)/.test(id))return 'orders';if(id==='account-membership-panel')return 'membership';if(id==='account-ask-panel')return 'paid-ask';return '';}
  function syncSections(){
-  for(const [key,id]of Object.entries(panels)){const n=document.getElementById(id);if(n)n.hidden=area!==key;}
+  for(const [key,id]of Object.entries(panels)){const n=document.getElementById(id);if(n)n.hidden=area!==key&&!(key==='reports'&&area==='profile');}
   const materials=main.querySelector('[data-account-private-slot]');materials.hidden=!['reports','will','financial'].includes(area);
   for(const [id,key]of [['account-reports','reports'],['account-drafts','will'],['account-financial-drafts','financial']]){const n=document.getElementById(id);if(n)n.hidden=area!==key;}
  }

@@ -131,6 +131,7 @@ async function execute(context, payload) {
     request: context.request,
     env: context.env || {},
     depth: input.depth,
+    freeAskTransportActor: context.data?.freeAskTransportActor,
     retrievalOptions: { source: input.source, mode: 'auto' }
   });
   const clientAnswer = projectCkaClientAnswer(result, {

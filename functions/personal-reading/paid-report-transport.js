@@ -28,7 +28,7 @@ export function meterReportProviderUsage(response,model){
 }
 // Bind AFTER existing Commerce has verified payment/entitlement and person use.
 // No constructor in this module verifies a browser's claim of payment.
-export function createPaidReportTransport({store,key,binding,request,model,validateProviderOutput,productCostAuthority}){
+export function createPaidReportTransport({store,key,binding,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit=null}){
  const policy=reportEconomics(binding?.productId);
  if(!productCostAuthority?.reserve||!productCostAuthority.settle||!binding?.purchaseId||['ownerAccountId','purchaseId','productId'].some(k=>productCostAuthority[k]!==binding[k]))throw Error('PAID_REPORT_SHARED_COST_AUTHORITY_REQUIRED');
  if(typeof validateProviderOutput!=='function')throw Error('PAID_REPORT_DOMAIN_VALIDATOR_REQUIRED');
@@ -38,7 +38,7 @@ export function createPaidReportTransport({store,key,binding,request,model,valid
  const rejectedBeforeDispatch=new WeakSet();
  const usageCost=response=>rejectedBeforeDispatch.has(response)?0:parsedProviderResults.has(response)?meterReportProviderUsage(response,model):null;
  return Object.freeze({purpose:'PAID_UNLOCKED_REPORT',productId:policy.productId,async invokeBudgeted(invoke){
-  const result=await runBudgetedReportCall({store,key,binding,request,usageCost,
+  const result=await runBudgetedReportCall({store,key,binding,request,usageCost,noDispatchAudit,
    invoke:async()=>{let reservation;try{reservation=await productCostAuthority.reserve(request);}catch(error){if(error&&(typeof error==='object'||typeof error==='function'))rejectedBeforeDispatch.add(error);throw error;}if(!reservation.newReservation)throw Error('REPORT_SHARED_COST_RECONCILIATION_REQUIRED');
     let result;try{result=await observeReportProviderAttempt({store,request,invoke});parsedProviderResults.add(result);}catch(error){try{await productCostAuthority.settle(request,null);}catch{}throw error;}
     try{await productCostAuthority.settle(request,usageCost(result));}catch(error){try{await persistProviderObservation(store,request,result.attemptObservation,'SETTLEMENT_UNKNOWN',{usageState:'USAGE_UNKNOWN'});}catch{}throw error;}
@@ -53,6 +53,6 @@ export function createPaidReportTransport({store,key,binding,request,model,valid
   return response;
  }});
 }
-export async function completePaidReportBudget({store,key,generationComplete,publicationComplete}){
- return store.withLock(key,async()=>{const ledger=await store.get(key);markReportBudgetDelivered(ledger,{generationComplete,publicationComplete});await store.put(key,ledger);return {budgetDelivered:true};});
+export async function completePaidReportBudget({store,key,generationComplete,publicationComplete,noDispatchAudit=null}){
+ return store.withLock(key,async()=>{const ledger=await store.get(key);markReportBudgetDelivered(ledger,{generationComplete,publicationComplete},noDispatchAudit);await store.put(key,ledger);return {budgetDelivered:true};});
 }
