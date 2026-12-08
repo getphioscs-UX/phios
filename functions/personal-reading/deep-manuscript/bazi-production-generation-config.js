@@ -1,4 +1,4 @@
-﻿import {VERSIONS} from './bazi-deep-manuscript-contract.js';
+import {VERSIONS} from './bazi-deep-manuscript-contract.js';
 import {
   reportEconomics,
   reportGenerationCeiling,
@@ -15,22 +15,22 @@ const MODEL = Object.freeze({
   reasoningSupported: true,
   constraintsVerified: true,
   pricingVerified: true,
-  verifiedAt: '2026-10-06',
-  reviewAfter: '2026-11-06',
+  verifiedAt: '2026-12-07',
+  reviewAfter: '2026-12-08',
   verificationSource: 'CURRENT_OFFICIAL_OPENAI_DOCUMENTATION',
   pricing: Object.freeze({
     currency: 'USD',
     perTokens: 1000000,
     longContextInputThresholdTokens: 272000,
     short: Object.freeze({
-      input: 4,
-      cachedInput: 0.4,
-      output: 20
+      input: 5,
+      cachedInput: 0.5,
+      output: 30
     }),
     long: Object.freeze({
-      input: 8,
-      cachedInput: 0.8,
-      output: 30
+      input: 10,
+      cachedInput: 1,
+      output: 45
     }),
     cacheWriteMultiplier: 1.25,
     scope:
@@ -220,7 +220,7 @@ export function buildBaziProductionGenerationConfig() {
     !Number.isSafeInteger(economics.amountMinor) ||
     economics.amountMinor <= 0 ||
     economics.currency !== 'MYR' ||
-    economics.providerCapUsd !== 4 ||
+    economics.providerCapUsd !== 5 ||
     economics.includedFollowups !== 4
   ) {
     throw Error(
@@ -229,7 +229,7 @@ export function buildBaziProductionGenerationConfig() {
   }
 
   if (
-    reportGenerationCeiling('BZR') !== 3.6 ||
+    reportGenerationCeiling('BZR') !== 4.6 ||
     reportFollowupReserve('BZR') !== 0.4
   ) {
     throw Error(

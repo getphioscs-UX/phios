@@ -1,0 +1,247 @@
+import {prepareBaselineQaPack} from './symbolic-source-bound-qa-r1.js';
+import {canonicalJson} from '../document-assembly/canonical-json.js';
+import {sha256Hex} from '../commerce/commerce-crypto.js';
+import {prepareSymbolicNarrativePack, upgradeSymbolicNarrativePack} from './symbolic-personalized-narrative-r2.js';
+import {symbolicReportDraftSchema} from './symbolic-formal-report-r1.js';
+import {tarotKeyedResponseSchema} from './symbolic-tarot-keyed-output-contract-r1.js';
+import knowledge from '../../content/interpretation/symbolic/c5-owner-commercial-coordinate-addendum-v1.json';
+import {prepareSymbolicReportReview, FORMAL_SYMBOLIC_REVIEW_PROMPT, symbolicReportOutputInstructions} from './symbolic-formal-report-r1.js';
+
+const entries = new Map(knowledge.entries.map(entry => [entry.coordinate, entry]));
+
+function selectedEntries(pack, {omitUnchangedRelating = false} = {}) {
+  const projection = pack.confirmedProjection;
+  if (pack.method === 'TAROT') {
+    return (projection.cards || []).map(card => ({
+      entry:entries.get(card.cardId), position:card.position, orientation:card.orientation
+    })).filter(selection => selection.entry);
+  }
+  if (pack.method !== 'I_CHING') return [];
+  const primary = projection.primary?.hexagramId;
+  const relating = omitUnchangedRelating && !projection.changingLines?.length
+    ? null : projection.relating?.hexagramId;
+  return [
+    {entry:entries.get(primary), role:'PRIMARY'},
+    ...(projection.changingLines || []).map(linePosition => ({
+      entry:entries.get(primary + ':L' + linePosition), role:'PRIMARY', linePosition
+    })),
+    {entry:entries.get(relating), role:'RELATING'}
+  ].filter(selection => selection.entry);
+}
+
+function boundUnit(pack, {entry,position,orientation,role,linePosition}) {
+  if (position) return pack.sourceUnits.find(unit =>
+    unit.evidenceRef === entry.coordinate && unit.position?.positionId === position.positionId &&
+    unit.position.order === position.order && unit.orientation === orientation);
+  const canonical = pack.sourceUnits.find(unit =>
+    unit.evidenceRef === entry.reference && unit.role === role &&
+    (unit.linePosition ?? null) === (linePosition ?? null));
+  if (!canonical) return undefined;
+  return pack.sourceUnits.find(unit => unit.evidenceRef === entry.coordinate &&
+    (unit.role ?? 'PRIMARY') === role &&
+    (unit.linePosition ?? null) === (linePosition ?? null)) || canonical;
+}
+
+// The caller supplies a server-resolved pack. This path grants no execution or publication permission.
+export async function prepareCommercialSymbolicReportReview(intake, trustedSourcePack, {prioritizeApprovedKnowledge = false} = {}) {
+  const pack = structuredClone(trustedSourcePack);
+  const prioritized = new Set();
+  for (const selection of selectedEntries(pack,{omitUnchangedRelating:prioritizeApprovedKnowledge})) {
+    const {entry} = selection;
+    const unit = boundUnit(pack, selection);
+    const explanation = entry.localeProjections[pack.language];
+    if (!unit || !explanation || (pack.method === 'TAROT' && !unit.sourceText)) {
+      throw Error('SYMBOLIC_ENRICHMENT_TRUSTED_BINDING_REQUIRED');
+    }
+    unit.ownerCommercialKnowledge = {
+      version:knowledge.schemaVersion,
+      coordinate:entry.coordinate,
+      reference:entry.reference,
+      originalSource:entry.locator,
+      ...(prioritizeApprovedKnowledge ? admittedExplanation(entry, explanation, pack.language) : explanation)
+    };
+    prioritized.add(unit);
+  }
+  if (prioritizeApprovedKnowledge && prioritized.size) {
+    for (const unit of prioritized) scopeLegacyReadingText(unit);
+    pack.narrativePriority = {
+      version:'C5-SYMBOLIC-COMMERCIAL-NARRATIVE-1'
+    };
+  }
+  return prepareSymbolicReportReview(intake, pack);
+}
+function scopeLegacyReadingText(unit) {
+  // The stored SourcePack remains the archival witness; this clone is the model input.
+  if (unit.position) delete unit.positionPrompt;
+  if (unit.content && typeof unit.content === 'object') {
+    for (const field of ['constructiveExpressionOrMovement','whatToObserve','reflectionQuestions']) {
+      delete unit.content[field];
+    }
+  }
+}
+
+const leggeComparison = {
+  en:" Legge's note reads it as early precaution before the horns develop.",
+  'zh-Hans':'Legge 的注以尚未长成的角与早期防护解释此象。'
+};
+
+function admittedExplanation(entry, explanation, locale) {
+  if (!entry.locator.legge) return explanation;
+  const {legge, ...locator} = entry.locator;
+  if (entry.coordinate !== 'HEXAGRAM-26:L4') return {...explanation, originalSource:locator};
+  const comparison = leggeComparison[locale];
+  if (!explanation.symbolicMeaning.endsWith(comparison)) {
+    throw Error('SYMBOLIC_ENRICHMENT_COMPARATOR_BINDING_DRIFT');
+  }
+  return {...explanation, originalSource:locator,
+    symbolicMeaning:explanation.symbolicMeaning.slice(0, -comparison.length)
+  };
+}
+
+function commercialNarrativeInstructions(method) {
+  const shared = [
+    'Answer the customer-confirmed concern as stated, in the order locale. Do not turn it into a generic observation or decision exercise. Preserve the original question exactly, even if it uses another language.',
+    'For enriched coordinates, use ownerCommercialKnowledge first for distinctive symbolism, personal meaning and interpretation. Use other admitted commentary where relevant, while keeping source facts, historical interpretation and modern application distinct.',
+    'Keep safety, privacy, source, uncertainty and factual limits. Avoid repeatedly listing observations, dates, practical checks or disclaimers. Place concrete choices and action in their own existing chapters.',
+    'Write naturally for a customer. Save source provenance and engineering terms for the evidence display. Do not say admitted judgment, canonical witness, or supplied editorial layer in the customer prose.'
+  ];
+  if (method === 'TAROT') return [...shared,
+    'T05 gives each actual card its own imagery, meaning and actual position. T06 synthesizes the spread, T07 addresses the central concern, T08 finds resources, T09 considers choice and acceptance, and T10 offers direction and a personal closing.'
+  ];
+  return [...shared,
+    'I05 explains the primary figure, I07 interprets each actual moving line with its image, I08 explains the relating figure, and I09 synthesizes the transformation. Use I10 for readiness, I11 for trade-offs, and I12 for growth, inner balance and a personal closing.'
+  ];
+}
+export function commercialSymbolicReportOutputInstructions(review) {
+  if (review.snapshot.narrativePriority?.version !== 'C5-SYMBOLIC-COMMERCIAL-NARRATIVE-1') {
+    return symbolicReportOutputInstructions(review);
+  }
+  const method = review.snapshot.method;
+  const formal = method === 'TAROT'
+    ? FORMAL_SYMBOLIC_REVIEW_PROMPT.split('\n').filter(line => !line.startsWith('Use itemKeys')).join('\n')
+    : symbolicReportOutputInstructions(review);
+  const focused = formal.replace(
+    'In each interpretation distinguish supplied fact, source-backed symbolic meaning, conditional application and neutral questions.',
+    'Distinguish supplied facts, source-backed symbolism and conditional personal application. Use focused questions only when they deepen understanding.'
+  );
+  const keyed = method === 'TAROT'
+    ? 'Use the required keyed section object and T05 card slots from the strict schema. The server supplies section IDs and ordered itemKeys.'
+    : '';
+  return [focused, keyed, ...commercialNarrativeInstructions(method)].filter(Boolean).join('\n');
+}
+const purchasedMethods = {
+  'COM-READING-TAROT-FULL':'TAROT',
+  'COM-READING-ICHING-FULL':'I_CHING'
+};
+const contextFields = ['situation','people','events','choices','constraints','deadline'];
+const isDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const supplied = value => typeof value === 'string' && value.trim().length > 0;
+const expired = value => !Number.isFinite(Date.parse(value)) || Date.parse(value) <= Date.now();
+const refuse = code => { throw Object.assign(new TypeError(code), {code, status:403}); };
+
+// verifiedSnapshot and paidContextGrant are issued by the authenticated server order and Context owners.
+export async function preparePurchasedSymbolicReportReview(input) {
+  return preparePurchasedReview(input, false);
+}
+
+export async function preparePurchasedSymbolicSourceBoundQaReview(input) {
+  return preparePurchasedReview(input, true);
+}
+
+async function preparePurchasedReview({
+  verifiedSnapshot:snapshot, savedRecord, paidContextGrant:grant, trustedDepthSupplement = null, ...unexpected
+} = {}, sourceBoundQa) {
+  if (Object.keys(unexpected).length) refuse('C5_PURCHASED_SERVER_INPUT_ONLY');
+  const reading = savedRecord?.reading;
+  const method = purchasedMethods[snapshot?.productId];
+  const locale = snapshot?.reportPresentation?.reportLocale;
+  if (snapshot?.version !== 'C5_SYMBOLIC_ORDER_SNAPSHOT_V1' || !method ||
+      !['en','zh-Hans'].includes(locale) || snapshot.reportPresentation.reportLanguageMode !== 'SINGLE' ||
+      ![snapshot.ownerAccountId,snapshot.readingId,snapshot.artifactId].every(supplied) ||
+      !isDigest(snapshot.bindingDigest) || !isDigest(snapshot.evidenceDigest) ||
+      (snapshot.retentionExpiresAt != null && expired(snapshot.retentionExpiresAt)) ||
+      !reading || savedRecord.readingId !== snapshot.readingId || savedRecord.artifactId !== snapshot.artifactId ||
+      savedRecord.methodCode !== method || reading.methodCode !== method) {
+    refuse('C5_PURCHASED_SNAPSHOT_REQUIRED');
+  }
+  const {bindingDigest,...binding} = snapshot;
+  const evidence = {
+    schemaVersion:reading.schemaVersion,methodCode:method,question:reading.question,
+    drawEvidence:reading.drawEvidence,projection:reading.projection,sourceVersions:reading.sourceVersions||{},
+    readingIrProjection:reading.readingIrProjection||null,publicReadingView:reading.publicReadingView||null,
+    contextConsent:reading.contextConsent||null
+  };
+  if (await sha256Hex(canonicalJson(binding)) !== bindingDigest ||
+      await sha256Hex(canonicalJson(evidence)) !== snapshot.evidenceDigest) {
+    refuse('C5_PURCHASED_SNAPSHOT_EVIDENCE_MISMATCH');
+  }
+  if (grant?.schemaVersion !== 'C5_PAID_SYMBOLIC_CONTEXT_V1' ||
+      grant.purpose !== 'SYMBOLIC_PAID_PERSONAL_READING' ||
+      ![grant.purchaseId,grant.orderId,grant.authorityRef,grant.contextReference?.recordId].every(supplied) ||
+      !isDigest(grant.authorityDigest) || !isDigest(grant.contextReference?.digest) ||
+      !Number.isSafeInteger(grant.contextReference.version) || grant.contextReference.version < 1 ||
+      grant.methodCode !== method || grant.snapshotBindingDigest !== bindingDigest ||
+      !['ownerAccountId','productId','readingId','artifactId'].every(field => grant[field] === snapshot[field]) ||
+      grant.reportPresentation?.reportLocale !== locale || grant.reportPresentation?.reportLanguageMode !== 'SINGLE' ||
+      grant.confirmation?.contextConfirmed !== true || grant.confirmation.privacyConsent !== true ||
+      !supplied(grant.confirmation.reportPurposeConsentRef) ||
+      grant.retention?.revocationState !== 'ACTIVE' || expired(grant.retention.expiresAt) ||
+      grant.originalQuestion !== reading.question || !supplied(grant.confirmedQuestion) ||
+      !supplied(grant.topic) || !supplied(grant.concern) ||
+      !grant.facts || typeof grant.facts !== 'object' || Array.isArray(grant.facts) ||
+      Object.entries(grant.facts).some(([field,value]) => !contextFields.includes(field) || typeof value !== 'string')) {
+    refuse('C5_PAID_CONTEXT_GRANT_REQUIRED');
+  }
+  const view = reading.publicReadingView;
+  if (method === 'I_CHING') requirePurchasedDepth(view, reading.projection, trustedDepthSupplement, locale);
+  else if (trustedDepthSupplement !== null) refuse('C5_PURCHASED_DEPTH_MISMATCH');
+  const basePack = await prepareSymbolicNarrativePack({method,publicView:view,depthSupplement:trustedDepthSupplement},{locale});
+  if (basePack.question !== reading.question ||
+      canonicalJson(basePack.confirmedEvidence) !== canonicalJson(reading.drawEvidence) ||
+      canonicalJson(basePack.confirmedProjection) !== canonicalJson(reading.projection)) {
+    refuse('C5_PURCHASED_SAVED_VIEW_MISMATCH');
+  }
+  const projection = basePack.confirmedProjection;
+  const expected = method === 'TAROT'
+    ? projection.cards.length : 1 + projection.changingLines.length + Number(projection.changingLines.length > 0);
+  if (!sourceBoundQa && (selectedEntries(basePack,{omitUnchangedRelating:true}).length !== expected || expected < 1)) {
+    refuse('C5_PURCHASED_SOURCEPACK_NOT_ADMITTED');
+  }
+  const intake = {
+    topic:grant.topic,concern:grant.concern,locale,originalQuestion:grant.originalQuestion,
+    confirmedQuestion:grant.confirmedQuestion,confirmed:true,privacyConsent:true,...grant.facts
+  };
+  const qa = sourceBoundQa ? await prepareBaselineQaPack(basePack) : null;
+  const pack = await upgradeSymbolicNarrativePack({...qa?.pack ?? basePack,question:grant.confirmedQuestion.normalize('NFC').trim()});
+  const review = sourceBoundQa ? await prepareSymbolicReportReview(intake,pack) : await prepareCommercialSymbolicReportReview(intake,pack,{prioritizeApprovedKnowledge:true});
+  const originalSchema = symbolicReportDraftSchema(review);
+  const schema = method === 'TAROT' ? tarotKeyedResponseSchema(review,originalSchema,{cardSlots:true}) : originalSchema;
+  return {review,schema,...(qa?{sourceUse:qa.sourceUse,providerExecutionAuthorized:false}:{}),instructions:commercialSymbolicReportOutputInstructions(review),
+    binding:{orderId:grant.orderId,purchaseId:grant.purchaseId,snapshotBindingDigest:bindingDigest,
+      contextReference:structuredClone(grant.contextReference),authorityDigest:grant.authorityDigest},
+    publicationAllowed:false};
+}
+
+function requirePurchasedDepth(view, projection, supplement, locale) {
+  const saved = view?.hierarchy?.find(layer => layer.id === 'SYMBOLIC_INTERPRETATION')?.data?.depthInterpretation;
+  const primary = projection?.primary?.hexagramId;
+  const positions = projection?.changingLines;
+  const depth = supplement?.depth;
+  if (!primary || !Array.isArray(positions) || saved?.status !== 'AVAILABLE' ||
+      supplement?.status !== 'AVAILABLE' || supplement.locale !== locale ||
+      supplement.readingProjectionCode !== projection.projectionCode ||
+      depth?.hexagram?.coordinate !== primary || !Array.isArray(depth.lines) ||
+      depth.lines.length !== positions.length || !Array.isArray(saved.lines) || saved.lines.length !== positions.length) {
+    refuse('C5_PURCHASED_DEPTH_MISMATCH');
+  }
+  const matches = (fresh,prior,coordinate) => fresh?.coordinate === coordinate && prior?.coordinate === coordinate &&
+    supplied(fresh.interpretationId) && fresh.interpretationId === prior.interpretationId &&
+    fresh.content && prior.humanApproved === true &&
+    Array.isArray(fresh.provenance?.sourceClaimRefs) && fresh.provenance.sourceClaimRefs.length > 0 &&
+    canonicalJson(fresh.provenance) === canonicalJson(prior.provenance);
+  if (!matches(depth.hexagram,saved.hexagram,primary) ||
+      !positions.every((position,index) => depth.lines[index]?.linePosition === position &&
+        matches(depth.lines[index],saved.lines.find(line => line.linePosition === position),primary+':L'+position))) {
+    refuse('C5_PURCHASED_DEPTH_MISMATCH');
+  }
+}

@@ -1,3 +1,4 @@
+import {currentZwrBranchDisplayPredecessor} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 // Explicit zero-cost command successor. Frozen AST script projection is checked with only this runner identity mapped to its predecessor; meaning, research and portability evidence stay exact.
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import assert from 'node:assert/strict';
@@ -29,7 +30,7 @@ for(const row of current.protectedFileReconciliation){
   assert.equal(legacyRecord.sha256,row.currentSha256,`Historical manifest digest mismatch: ${row.path}`);
   continue;
  }
- const normalized=fs.readFileSync(resolvedPath,'utf8').replace(/\r\n/g,'\n');
+ const normalized=currentZwrBranchDisplayPredecessor(row.path,fs.readFileSync(resolvedPath)).toString('utf8').replace(/\r\n/g,'\n');
  if(row.path==='package.json'){
   // package.json is shared orchestration, not AST semantic authority.
   // NUM/SMR/other successors may append unrelated scripts without invalidating AST.

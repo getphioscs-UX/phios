@@ -1,3 +1,6 @@
+import os from 'node:os';
+import path from 'node:path';
+import {isolatedAuthDatabase} from '../functions/_lib/isolated-customer-scope-r1.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -11,10 +14,11 @@ sqlite.exec(fs.readFileSync('db/migrations/0007_account_oidc_sessions.sql','utf8
 const db={prepare(sql){return {values:[],bind(...v){this.values=v;return this;},async first(){return sqlite.prepare(sql).get(...this.values)||null;},async run(){return sqlite.prepare(sql).run(...this.values);}};},async batch(statements){sqlite.exec('BEGIN');try{const results=[];for(const statement of statements)results.push(await statement.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
 const {publicKey,privateKey}=await generateKeyPair('RS256'),jwk={...await exportJWK(publicKey),kid:'test-key',alg:'RS256',use:'sig'};
 const counts={callbacks:0};
-for(const issuer of ['https://custom-auth.example/','https://tenant.example/']){
+for(const issuer of ['https://custom-auth.example/','https://tenant.example/','https://isolated-auth.example/']){
  const env={AUTH_PROVIDER:'auth0',AUTH_ISSUER:issuer,AUTH_CLIENT_ID:'fixture-client',AUTH_CLIENT_SECRET:'fixture-only-client-secret',AUTH_SESSION_SECRET:'fixture-only-session-secret-of-at-least-32-characters',RUNTIME_DB:db};
+ const isolated=issuer==='https://isolated-auth.example/';if(isolated){env.RUNTIME_DB=isolatedAuthDatabase(db);env.PHIOS_ISOLATED_AUTH_WRITES='true';}
  let nonce,claimedSub='subject-1',emailVerified=true;
- const token=async overrides=>new SignJWT({nonce,email_verified:emailVerified,...overrides}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer(issuer).setAudience(env.AUTH_CLIENT_ID).setSubject(claimedSub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
+ const token=async overrides=>new SignJWT({nonce,email:'adult@example.invalid',email_verified:emailVerified,...overrides}).setProtectedHeader({alg:'RS256',kid:'test-key'}).setIssuer(issuer).setAudience(env.AUTH_CLIENT_ID).setSubject(claimedSub).setIssuedAt().setExpirationTime('5m').sign(privateKey);
  const fetcher=async (url,options={})=>{
   assert.equal(options.redirect,'manual');
   assert.equal(new URL(url).origin,new URL(issuer).origin);
@@ -23,7 +27,7 @@ for(const issuer of ['https://custom-auth.example/','https://tenant.example/']){
   if(url.endsWith('/oauth/token')){assert.equal(options.body.get('client_secret'),env.AUTH_CLIENT_SECRET);assert.equal(options.body.get('code_verifier').length,64);return Response.json({id_token:await token()});}
   throw new Error('Unexpected request');
  };
- const context=(path,options={})=>({request:new Request(`https://app.example${path}`,options),env,fetch:fetcher,data:{}});
+ const context=(path,options={})=>({request:new Request(`https://app.example${path}`,options),env,fetch:fetcher,data:isolated?{isolatedTestAccess:Object.freeze({verified:true,email:'adult@example.invalid',expiresAt:Date.now()/1000+300})}:{}});
  await assert.rejects(()=>discover({...context('/'),env:{...env,AUTH_ISSUER:'https://redirect-'+new URL(issuer).host+'/'},fetch:async()=>new Response(null,{status:302,headers:{Location:'https://untrusted.example/'}})}),e=>e.code==='AUTH_PROVIDER_UNAVAILABLE');
  assert.equal(await authenticate(context('/api/test',{headers:{'X-User-Id':'forged'}})),null);
  const login=await authApi(context('/api/auth/login'),'login');assert.equal(login.status,302);
@@ -40,6 +44,7 @@ for(const issuer of ['https://custom-auth.example/','https://tenant.example/']){
  await assert.rejects(()=>verifyIdToken(context('/'),wrongIssuer,nonce));
  emailVerified=false;assert.equal((await authApi(context(`/api/auth/callback?code=test&state=${state}`,{headers:{cookie:tx}}),'callback')).status,403);emailVerified=true;
  emailVerified=false;const pending=await authApi(context(`/api/auth/callback?code=test&state=${state}`,{headers:{cookie:tx,accept:'text/html'}}),'callback');assert.match(await pending.text(),/Verify your email/);emailVerified=true;
+ if(isolated){const denied=context(`/api/auth/callback?code=test&state=${state}`,{headers:{cookie:tx}});denied.data.isolatedTestAccess=Object.freeze({verified:true,email:'different@example.invalid'});const n=sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n;assert.equal((await authApi(denied,'callback')).status,403);assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n,n,'Access/OIDC mismatch writes no identity');}
  const callback=await authApi(context(`/api/auth/callback?code=test&state=${state}`,{headers:{cookie:tx}}),'callback');assert.equal(callback.status,302);counts.callbacks++;
  const session=callback.headers.getSetCookie().find(c=>c.startsWith(SESSION_COOKIE+'=')).split(';')[0];
  const who=await authenticate(context('/api/private',{headers:{cookie:session}}));assert(who?.verified);assert.equal(who.providerId,issuer);
@@ -60,7 +65,7 @@ for(const issuer of ['https://custom-auth.example/','https://tenant.example/']){
  assert.equal(await authenticate(context('/api/private',{headers:{cookie:session}})),null);
  assert.equal(await authenticate(context('/api/private',{headers:{cookie:session+'tampered'}})),null);
 }
-assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n,2,'same subject under different issuers cannot merge');
-fs.mkdirSync('docs/financial-will-successor-r1/fw-production',{recursive:true});
-fs.writeFileSync('docs/financial-will-successor-r1/fw-production/auth-evidence.json',JSON.stringify({passed:true,providerMode:'SYNTHETIC_OIDC_WITH_REAL_RSA_SIGNATURES',realProviderLogin:'NOT_RUN',migration:'0007_account_oidc_sessions.sql',sqliteMigrations:'PASS',...counts},null,2)+'\n');
+assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM users').get().n,3,'same subject under different issuers cannot merge');
+const currentEvidence=process.env.PHIOS_DECISION_TEST_OUTPUT||path.join(os.tmpdir(),'phios-native-account-current');fs.mkdirSync(currentEvidence,{recursive:true});
+fs.writeFileSync(path.join(currentEvidence,'auth-evidence-current.json'),JSON.stringify({passed:true,providerMode:'SYNTHETIC_OIDC_WITH_REAL_RSA_SIGNATURES',realProviderLogin:'NOT_RUN',migration:'0007_account_oidc_sessions.sql',sqliteMigrations:'PASS',...counts},null,2)+'\n');
 console.log('PASS OIDC custom/default issuer, signed token, PKCE, nonce/state, verified email, subject mapping, session revocation, CSRF and migration idempotence. Live Auth0 login not claimed.');

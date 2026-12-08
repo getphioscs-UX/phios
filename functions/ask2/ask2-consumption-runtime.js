@@ -1,3 +1,5 @@
+import {classifyCurrentFactNeed} from '../current-facts-gateway/current-facts-gateway.js';
+import {isServerDecisionBundle} from '../reality-orchestration/reality-orchestrator.js';
 import { buildAsk2OrchestrationPlan, composeAsk2BoundedState } from './ask2-orchestrator.js';
 import { executeAsk2RuntimeRequests } from './ask2-execution-adapters.js';
 import { buildAsk2ClientProjection } from './ask2-public-composer.js';
@@ -66,21 +68,22 @@ function deriveEphemeralCurrentContextSnapshot(body = {}) {
   });
 }
 
-export async function runAsk2Consumption({ body, env = {}, requestUrl, fetcher = fetch,allowRuntimeExecution=false } = {}) {
+export async function runAsk2Consumption({ body, env = {}, requestUrl, fetcher = fetch,allowRuntimeExecution=false,decisionBundle=null,serverFactsRequest=false,sourceLimitations=[] } = {}) {
   const question = String(body?.q || body?.question || '').trim();
   const requestContract = body?.ptrcRequestContract || null;
-  const classification = classifyAsk2Consumption({ question, body, env });
+  const classification = isServerDecisionBundle(decisionBundle)||serverFactsRequest?Object.freeze({mode:'ASK2',reasonCode:'SERVER_ADMITTED_REALITY_EVIDENCE'}):classifyAsk2Consumption({ question, body, env });
   if (classification.mode !== 'ASK2') return Object.freeze({ classification, requestContract });
   const plan = buildAsk2OrchestrationPlan({
     question,
-    taxonomyHint: body?.taxonomyHint || null,
+    taxonomyHint: isServerDecisionBundle(decisionBundle)||serverFactsRequest?'REALITY_FACT':body?.taxonomyHint || null,
     domain: body?.domain || 'GENERAL_CURRENT',
     publicRequest: body?.publicRequest !== false,
     internalAccessClass: body?.internalAccessClass || null,
     currentContextSnapshot: deriveEphemeralCurrentContextSnapshot(body),
     currentExternalEvidence: body?.currentExternalEvidence || [],
-    externalCurrentRequired: body?.externalCurrentRequired ?? null
+    externalCurrentRequired: decisionBundle?false:body?.externalCurrentRequired ?? null,decisionBundle,serverFactsRequest,requestedTopics:classifyCurrentFactNeed(question).topics,requestedFactContext:classifyCurrentFactNeed(question),sourceLimitations
   });
+  if(plan.orchestrationState==='REALITY_EVIDENCE_ONLY'&&(decisionBundle||serverFactsRequest)){const composition=composeAsk2BoundedState({plan});return Object.freeze({classification,requestContract,plan,execution:{executionState:'EXISTING_DETERMINISTIC_EVIDENCE_ONLY',providerCalls:0},composition,client:buildAsk2ClientProjection({plan,composition,locale:body?.locale})});}
   if (plan.orchestrationState !== 'READY_FOR_RUNTIME_EXECUTION') {
     return Object.freeze({ classification, requestContract, plan, execution: null, composition: null, client: buildAsk2ClientProjection({ plan, locale: body?.locale }) });
   }

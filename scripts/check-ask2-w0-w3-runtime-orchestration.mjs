@@ -1,3 +1,4 @@
+import {makeDecisionFixtures} from './lib/post-pr23-decision-fixtures.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,7 @@ assert.deepEqual(realityFirst.currentRealityPair,{internal:'CCR',external:'CWA'}
 assert.equal(realityFirst.rules.factMayNotBeDerivedFromLens,true);
 
 const ccr=Object.freeze({schemaVersion:'PHI-OS-CURRENT-CONTEXT-SNAPSHOT-v1.0.0',snapshotId:'TEST-CCR'});
-const cwa=Object.freeze({schemaVersion:'PHI-OS-CURRENT-EVIDENCE-IR-v1.0.0',claimId:'OPR',claimText:'TEST ONLY',boundaries:Object.freeze({searchRankUsedAsAuthority:false,sourceVotingUsed:false,lensMutationAllowed:false})});
+const admissionFixture=await makeDecisionFixtures(root);const resolved=await admissionFixture.currentResolver().resolve({topics:['INTEREST_RATE'],jurisdiction:'MY'});const cwa=resolved.evidence[0];assert.ok(cwa,'registered fixture must pass real server admission');
 
 let p=mod.buildAsk2OrchestrationPlan({question:'今年事业环境如何？'});
 assert.equal(p.taxonomy,'TIME');

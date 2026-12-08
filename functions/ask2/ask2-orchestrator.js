@@ -1,3 +1,5 @@
+import {isServerCurrentEvidence} from '../current-web-authority/current-web-authority-runtime.js';
+import {isServerDecisionBundle} from '../reality-orchestration/reality-orchestrator.js';
 import { routeLensQuestion } from '../lens-router/lens-router-runtime.js';
 import { routeRelationalQuestion } from '../relational/relational-route-runtime.js';
 import { classifyCurrentnessRequirement } from '../current-web-authority/current-web-authority-runtime.js';
@@ -43,7 +45,7 @@ function normalizeAsk2TaxonomyHint(question,taxonomyHint){
  if(/怎样做决定|如何做决定/.test(q))return 'DECISION';
  return null;
 }
-function currentEvidenceValid(item){return item?.schemaVersion==='PHI-OS-CURRENT-EVIDENCE-IR-v1.0.0'&&item?.boundaries?.searchRankUsedAsAuthority===false&&item?.boundaries?.sourceVotingUsed===false&&item?.boundaries?.lensMutationAllowed===false;}
+function currentEvidenceValid(item){return isServerCurrentEvidence(item)&&item?.schemaVersion==='PHI-OS-CURRENT-EVIDENCE-IR-v1.0.0'&&item?.boundaries?.searchRankUsedAsAuthority===false&&item?.boundaries?.sourceVotingUsed===false&&item?.boundaries?.lensMutationAllowed===false;}
 function ccrValid(snapshot){return snapshot?.schemaVersion==='PHI-OS-CURRENT-CONTEXT-SNAPSHOT-v1.0.0';}
 export function createLensDisclosure(routePlan){
   const primary=routePlan?.primary?.candidate?disclosureFor(routePlan.primary.candidate,'PRIMARY'):null;
@@ -62,9 +64,13 @@ export function buildAsk2OrchestrationPlan({
  internalAccessClass=null,
  currentContextSnapshot=null,
  currentExternalEvidence=[],
- externalCurrentRequired=null
+ externalCurrentRequired=null,
+ decisionBundle=null,
+ serverFactsRequest=false,
+ requestedTopics=[],sourceLimitations=[],requestedFactContext=null
 }={}){
  if(!String(question||'').trim())fail('ASK2_QUESTION_REQUIRED',400);
+ if(decisionBundle&&!isServerDecisionBundle(decisionBundle))fail('ASK2_SERVER_DECISION_BUNDLE_REQUIRED',403);
  const currentnessRequirement=classifyCurrentnessRequirement({question,domain});
  const effectiveTaxonomyHint=normalizeAsk2TaxonomyHint(question,taxonomyHint);
  let routePlan=routeLensQuestion({question,taxonomyHint:effectiveTaxonomyHint,publicRequest,internalAccessClass});
@@ -73,23 +79,24 @@ export function buildAsk2OrchestrationPlan({
    relationalPlan=routeRelationalQuestion({question,taxonomyHint:'RELATIONSHIP',publicRequest,internalAccessClass});
  }
  const taxonomy=routePlan.classification?.taxonomy;
+ const decision=decisionBundle?{decisionBundle,serverFactsRequest:true}:serverFactsRequest?{serverFactsRequest:true,requestedTopics,sourceLimitations,requestedFactContext}:{};
  const external=Array.isArray(currentExternalEvidence)?currentExternalEvidence:[];
  if(external.some(x=>!currentEvidenceValid(x)))fail('ASK2_CURRENT_EXTERNAL_EVIDENCE_NOT_ADMITTED',409);
  const externalSignals=/(external|market|economy|economic|interest rate|opr|policy|regulation|news|weather|outbreak|cases|外部|市场|经济|利率|政策|新闻|天气|病例|疫情)/i.test(String(question));
  const mustUseExternal=externalCurrentRequired===true||(externalCurrentRequired!==false&&taxonomy==='REALITY_FACT'&&currentnessRequirement!=='CURRENTNESS_NONE')||(externalCurrentRequired!==false&&externalSignals&&currentnessRequirement!=='CURRENTNESS_NONE');
  if(mustUseExternal&&external.length===0){
-   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'CURRENT_EXTERNAL_EVIDENCE_REQUIRED',currentReality:{internal:currentContextSnapshot||null,external:[]},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
+   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,...decision,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'CURRENT_EXTERNAL_EVIDENCE_REQUIRED',currentReality:{internal:currentContextSnapshot||null,external:[]},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
  }
  if(currentContextSnapshot!=null&&!ccrValid(currentContextSnapshot))fail('ASK2_CCR_SNAPSHOT_INVALID',409);
  const evidenceRequired=EVIDENCE_FIRST.has(taxonomy);
  if(evidenceRequired&&taxonomy!=='REALITY_FACT'&&!currentContextSnapshot){
-   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'CURRENT_CONTEXT_REQUIRED',currentReality:{internal:null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
+   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,...decision,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'CURRENT_CONTEXT_REQUIRED',currentReality:{internal:null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
  }
  if(routePlan.routeState==='PROFESSIONAL_HANDOFF_REQUIRED'){
-   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'PROFESSIONAL_HANDOFF_REQUIRED',currentReality:{internal:currentContextSnapshot||null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
+   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,...decision,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'PROFESSIONAL_HANDOFF_REQUIRED',currentReality:{internal:currentContextSnapshot||null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
  }
  if(routePlan.routeState==='REALITY_EVIDENCE_ONLY'){
-   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'REALITY_EVIDENCE_ONLY',currentReality:{internal:currentContextSnapshot||null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
+   return freeze({schemaVersion:ASK2_PLAN_SCHEMA,...decision,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:'REALITY_EVIDENCE_ONLY',currentReality:{internal:currentContextSnapshot||null,external},executionRequests:[],lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false})});
  }
  const executionRequests=[];
  if(relationalPlan){
@@ -103,7 +110,7 @@ export function buildAsk2OrchestrationPlan({
    }
  }
  const state=executionRequests.length?'READY_FOR_RUNTIME_EXECUTION':routePlan.routeState;
- return freeze({schemaVersion:ASK2_PLAN_SCHEMA,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:state,currentReality:{internal:currentContextSnapshot||null,external},executionRequests,lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false,realityEvidenceFinalAuthority:true})});
+ return freeze({schemaVersion:ASK2_PLAN_SCHEMA,...decision,question,domain,taxonomy,currentnessRequirement,routePlan,relationalPlan,orchestrationState:state,currentReality:{internal:currentContextSnapshot||null,external},executionRequests,lensDisclosure:createLensDisclosure(routePlan),whyThisLens:explainLensSelection(routePlan),boundaries:freeze({runtimeFirst:true,modelCalculationAllowed:false,rawWebResultAllowed:false,lensMayMutateEvidence:false,methodVotingAllowed:false,realityEvidenceFinalAuthority:true})});
 }
 export function validateRuntimeExecutionResult(result,request){
  if(!request)fail('ASK2_EXECUTION_REQUEST_REQUIRED',400);
@@ -125,5 +132,5 @@ export function composeAsk2BoundedState({plan,runtimeResults=[]}={}){
      const r=results.find(x=>x.requestId===req.requestId);validated.push(validateRuntimeExecutionResult(r,req));
    }
  }
- return freeze({schemaVersion:ASK2_COMPOSITION_SCHEMA,question:plan.question,currentContext:plan.currentReality.internal,currentExternalEvidence:plan.currentReality.external,runtimeResults:validated,primaryLens:plan.lensDisclosure.primary,supportingLenses:plan.lensDisclosure.supporting,whyThisLens:plan.whyThisLens,known:[],unknown:[],answer:null,nextStep:null,boundaries:freeze({boundedCompositionOnly:true,modelMayCompose:true,modelMayCalculate:false,modelMayMutateEvidence:false,modelMayCreateMedicalDiagnosis:false,modelMayCreateFinancialCalculation:false,methodVotingAllowed:false})});
+ return freeze({schemaVersion:ASK2_COMPOSITION_SCHEMA,question:plan.question,currentContext:plan.currentReality.internal,currentExternalEvidence:plan.currentReality.external,runtimeResults:validated,decisionReading:isServerDecisionBundle(plan.decisionBundle)?plan.decisionBundle.lanes.decisionReading:null,sourceProvenance:isServerDecisionBundle(plan.decisionBundle)?plan.decisionBundle.lanes.sourceProvenance:[],sourceRejections:isServerDecisionBundle(plan.decisionBundle)?plan.decisionBundle.lanes.sourceRejections:[],primaryLens:plan.lensDisclosure.primary,supportingLenses:plan.lensDisclosure.supporting,whyThisLens:plan.whyThisLens,known:isServerDecisionBundle(plan.decisionBundle)?(plan.decisionBundle.lanes.decisionReading?.assertions||[]).filter(x=>x.status==='SUPPORTED'):(plan.currentReality.external||[]).filter(isServerCurrentEvidence),unknown:isServerDecisionBundle(plan.decisionBundle)?(plan.decisionBundle.lanes.decisionReading?.assertions||[]).filter(x=>x.status==='UNKNOWN'):[],answer:isServerDecisionBundle(plan.decisionBundle)?plan.decisionBundle.lanes.decisionReading?.directAnswer||'Unknown':plan.serverFactsRequest?(plan.currentReality.external||[]).filter(isServerCurrentEvidence).map(x=>x.claimText).join('\n')||null:null,nextStep:null,boundaries:freeze({boundedCompositionOnly:true,modelMayCompose:true,modelMayCalculate:false,modelMayMutateEvidence:false,modelMayCreateMedicalDiagnosis:false,modelMayCreateFinancialCalculation:false,methodVotingAllowed:false})});
 }

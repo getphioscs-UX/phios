@@ -25,6 +25,25 @@ for(const record of successors.files){
  assert(record.commands.length);
  for(const key of record.commands)assert(commands[key]?.includes(record.currentPath),'CHECK_SUCCESSOR_ROUTE_DRIFT:'+key);
 }
+// Exact accepted checker lineage: reconstruct the complete pre-change checker.
+function reconstructAstZwrChecker(current){
+ const digest=s=>createHash('sha256').update(s).digest('hex');
+ assert.equal(digest(current),'2248cdd2fd72a921627d69bb9ee807933b58841390b8a7069e7dfcd75f67724b','AST_ZWR_CHECK_UNKNOWN_DELTA');
+ const inserted="import {currentZwrBranchDisplayPredecessor} from './lib/pr22-release-r5-exact-successor-r1.mjs';\n";
+ const old="const normalized=fs.readFileSync(resolvedPath,'utf8').replace(/\\r\\n/g,'\\n');";
+ const next="const normalized=currentZwrBranchDisplayPredecessor(row.path,fs.readFileSync(resolvedPath)).toString('utf8').replace(/\\r\\n/g,'\\n');";
+ assert.equal(current.split(inserted).length,2,'AST_ZWR_CHECK_EXACT_IMPORT');assert.equal(current.split(next).length,2,'AST_ZWR_CHECK_EXACT_CALL');
+ const predecessor=current.replace(inserted,'').replace(next,old);
+ assert.equal(digest(predecessor),'3d2b5b0d16f6458eb9d0500dcd20664d633ffe217311cdfeff3b058ac827a3ad','AST_ZWR_CHECK_COMPLETE_PREDECESSOR');return predecessor;
+}
+const astCheck=successors.files.find(r=>r.currentPath==='scripts/check-ast-fp-zero-cost-current.mjs'),astLineage=astCheck.successorHistory.at(-1);
+assert.equal(astLineage.reconciliationRef,'content/professional/ast-full-production/acceptance/ast-zwr-branch-check-successor-v10.json');
+const lineageBytes=fs.readFileSync(astLineage.reconciliationRef);assert.equal(createHash('sha256').update(lineageBytes).digest('hex'),'1b2f4ee503a1f0ce549a6057083bbe4cdc416ac9d46c6e1ba310b6a62a5863f9','AST_ZWR_LINEAGE_RECORD_DRIFT');
+assert.equal(astLineage.reconciliationSha256,'1b2f4ee503a1f0ce549a6057083bbe4cdc416ac9d46c6e1ba310b6a62a5863f9');
+const lineage=JSON.parse(lineageBytes);assert.equal(astCheck.historicalTextSha256,lineage.historicalTextSha256);assert.equal(astLineage.previousTextSha256,lineage.previousTextSha256);assert.equal(astCheck.currentTextSha256,lineage.currentTextSha256);
+for(const key of ['historicalFreezesRewritten','semanticAuthorityChanged','productionAdmissionGranted'])assert.equal(lineage[key],false);
+const astCurrent=fs.readFileSync(astCheck.currentPath,'utf8').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');reconstructAstZwrChecker(astCurrent);
+for(const changed of [astCurrent+'\n',astCurrent.replace('assert.equal(current.baselineCommit','assert.equal(current.baselineCommit+"UNREVIEWED"'),astCurrent.replace('currentZwrBranchDisplayPredecessor(row.path,','currentZwrBranchDisplayPredecessor(row.badPath,')])assert.throws(()=>reconstructAstZwrChecker(changed),/AST_ZWR_CHECK_UNKNOWN_DELTA/);
 const code=`import assert from 'node:assert/strict';import https from 'node:https';assert.equal(process.env.REPORT_PROVIDER_LIVE_ALLOWED,'false');assert.equal(process.env.REPORT_ZERO_COST_REPLAY,'true');await assert.rejects(()=>fetch('https://api.openai.com/v1/responses',{method:'POST'}),/ZERO_COST_REPLAY_NETWORK_BLOCKED/);await assert.rejects(()=>fetch('https://arbitrary-provider.invalid/compose',{method:'POST'}),/ZERO_COST_REPLAY_NETWORK_BLOCKED/);assert.throws(()=>https.request('https://api.openai.com/v1/responses',{method:'POST'}),/ZERO_COST_REPLAY_NETWORK_BLOCKED/);console.log('ZERO_COST_CHILD_PASS');`;
 const child=spawnSync(process.execPath,['--input-type=module','-e',code],{encoding:'utf8',env:{...process.env,REPORT_PROVIDER_LIVE_ALLOWED:'true',OPENAI_API_KEY:'FAKE_NOT_A_CREDENTIAL'}});
 assert.equal(child.status,0,child.stderr);assert(child.stdout.includes('ZERO_COST_CHILD_PASS'));

@@ -1,3 +1,4 @@
+import {assertCrossNativeOwnerReviewInputIR} from './cross-perspective-input-ir.js';
 import {SHARED_SEMANTIC_DIMENSIONS,METHOD_SEMANTIC_DIMENSION_MAPPING,METHOD_SEMANTIC_DIMENSION_FAMILY_MAPPING,XPF_CONTEXT_DIMENSION_MAPPING} from './cross-semantic-registry-v2.js';
 import {CROSS_SUCCESSOR_MAPPING} from './cross-successor-semantic-mapping.js';
 export const SEMANTIC_EVIDENCE_MATRIX_SCHEMA='PHI-OS-SEMANTIC-EVIDENCE-MATRIX-v1.0.0';
@@ -20,16 +21,34 @@ export function mapCustomerPublishableClaim(claim){
  const dimensions=exact.length?exact:(family?.dimensions||[]);
  return freeze({claimRef:claim.claimId,methodId:claim.methodId,subject,dimensions:uniq(dimensions),mappingBasis:exact.length?'EXACT_CLAIM_SUBJECT':family?'CLAIM_FAMILY_PATTERN':'UNMAPPED'});
 }
+const nativeReviewMatrices=new WeakMap();
+export function assertCrossNativeOwnerReviewMatrix(matrix,input){
+ assertCrossNativeOwnerReviewInputIR(input);
+ if(nativeReviewMatrices.get(matrix)!==input)fail('CROSS_NATIVE_REVIEW_MATRIX_IDENTITY_REQUIRED');
+ return matrix;
+}
 export async function buildSemanticEvidenceMatrix(crossInput){
+ const nativeReview=Boolean(crossInput?.ownerReview);
+ if(nativeReview)assertCrossNativeOwnerReviewInputIR(crossInput);
  if(crossInput?.schemaVersion!==INPUT_SCHEMA)fail('CROSS_MATRIX_INPUT_IR_REQUIRED');
- if(crossInput.boundaries?.smrProseConsumed!==false||crossInput.boundaries?.allPublicMethodClaimsCustomerPublishable!==true)fail('CROSS_MATRIX_INPUT_BOUNDARY_REQUIRED');
+ if(crossInput.boundaries?.smrProseConsumed!==false||(!nativeReview&&crossInput.boundaries?.allPublicMethodClaimsCustomerPublishable!==true))fail('CROSS_MATRIX_INPUT_BOUNDARY_REQUIRED');
  const rows=new Map(SHARED_SEMANTIC_DIMENSIONS.map(d=>[d.code,{dimension:d.code,methodClaimRefs:[],supports:[],tensions:[],open:[],xpfContextRefs:[],currentRealityRefs:[]}]))
  const unmappedClaimRefs=[];
  for(const method of crossInput.methodInputs||[]){
   if(['HD','PROFILE'].includes(method.methodId)&&crossInput.successorReview?.state!=='REVIEW_ONLY')fail('CROSS_SUCCESSOR_REVIEW_GATE_REQUIRED');
-  if(method.publicationState!=='CUSTOMER_PUBLISHABLE')fail('CROSS_MATRIX_METHOD_PUBLICATION_STATE_REQUIRED',{methodId:method.methodId});
+  if(method.publicationState!==(nativeReview?'OWNER_REVIEW_ONLY':'CUSTOMER_PUBLISHABLE'))fail('CROSS_MATRIX_METHOD_PUBLICATION_STATE_REQUIRED',{methodId:method.methodId});
   for(const claim of method.claims||[]){
-   const mapped=mapCustomerPublishableClaim(claim);
+   let mapped;
+   if(nativeReview){
+    if(claim.publicationState!=='OWNER_REVIEW_ONLY')fail('CROSS_NATIVE_REVIEW_CLAIM_STATE_REQUIRED');
+    if(claim.nativeOwnerReviewSource){
+     if(!Array.isArray(claim.semanticDimensions)||!claim.semanticDimensions.length)fail('CROSS_NATIVE_REVIEW_EXPLICIT_DIMENSIONS_REQUIRED');
+     mapped={dimensions:claim.semanticDimensions};
+    }else{
+     if(claim.sourcePublicationState!=='CUSTOMER_PUBLISHABLE')fail('CROSS_NATIVE_REVIEW_LEGACY_SOURCE_STATE_REQUIRED');
+     mapped=mapCustomerPublishableClaim({...claim,publicationState:claim.sourcePublicationState});
+    }
+   }else mapped=mapCustomerPublishableClaim(claim);
    if(!mapped.dimensions.length){unmappedClaimRefs.push(claim.claimId);continue}
    for(const dimension of mapped.dimensions){
     const row=rows.get(dimension);if(!row)fail('CROSS_MATRIX_UNKNOWN_SHARED_DIMENSION',{dimension,claimId:claim.claimId});
@@ -47,7 +66,8 @@ export async function buildSemanticEvidenceMatrix(crossInput){
  }
  const dimensions=[...rows.values()].map(row=>freeze({dimension:row.dimension,methodClaimRefs:uniq(row.methodClaimRefs),supports:uniq(row.supports),tensions:uniq(row.tensions),open:uniq(row.open),xpfContextRefs:uniq(row.xpfContextRefs),currentRealityRefs:[]}));
  const seed={schemaVersion:SEMANTIC_EVIDENCE_MATRIX_SCHEMA,sourceInputDigest:crossInput.inputDigest,dimensions,unmappedClaimRefs:uniq(unmappedClaimRefs),boundaries:{rawSymbolsMapped:false,smrProseConsumed:false,methodVotingPerformed:false,xpfCountsTowardMethodAgreement:false,hdrCountsTowardMethodAgreement:false,hdrPublicContentProjected:false,currentRealityIntegrationActivated:false,currentRealityRefsRequiredEmpty:true}};
+ if(nativeReview){seed.ownerReview=crossInput.ownerReview;seed.evidenceGrouping=crossInput.evidenceGrouping;seed.boundaries.qualifiedOwnerReviewSourcesOnly=true;seed.boundaries.customerPublishable=false;}
  const matrixDigest=await sha256(seed);
- return freeze({...seed,matrixDigest});
+ const output=freeze({...seed,matrixDigest});if(nativeReview)nativeReviewMatrices.set(output,crossInput);return output;
 }
 export default Object.freeze({mapCustomerPublishableClaim,buildSemanticEvidenceMatrix});

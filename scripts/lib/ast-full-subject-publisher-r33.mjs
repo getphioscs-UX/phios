@@ -23,7 +23,23 @@ export function astSubjectCaptionsR33(data){
 }
 // A configured successor over the ORIGINAL R1R5 DOM paginator and R21 fixed
 // artwork binding. Never executes the TL build script or rewrites its registry.
-export async function buildAstSubjectFullPublicationR33({referenceHtml,manifest,figureManifest,profile,data,manuscript,subject,qa=false}){
+// Server-only existing Owner record reader; JSON/client/model booleans cannot
+// turn a QA geometry into a formally admitted layout. No record is issued here.
+export async function resolveAstSubjectD12LayoutR6({data,subject,figureManifest,profile,layoutSignoff=null,qa=false,layoutGeometry=null}){
+ if(!qa&&typeof layoutSignoff!=='function')fail('AST_D12_NEW_SUBJECT_LAYOUT_SIGNOFF_REQUIRED');
+ if(!subject?.personId||!['inputDigest','calculationDigest'].every(k=>/^[a-f0-9]{64}$/.test(subject[k]||''))||data?.sourceDigests?.canonicalProjectionDigest!==subject.calculationDigest)fail('AST_D12_SIGNOFF_SUBJECT_REQUIRED');
+ resolveAstFigures(data,figureManifest,profile);
+ const entry=figureManifest.entries.find(e=>e.diagramId==='AST-D12');
+ const result=reflowAstSubjectD12R33(data,{rendererFile:entry.rendererModule,expectedBaseSHA256:entry.rendererDigest,geometry:layoutGeometry});
+ const expected={version:'AST_R33_D12_LAYOUT_SIGNOFF_V1',publisherVersion:AST_SUBJECT_PUBLISHER_VERSION,layoutVersion:layoutGeometry?'R6_D12_EXPLICIT_GEOMETRY_V1':'R33_NATIVE_D12_REFLOW',...(layoutGeometry?{geometryOptions:Object.freeze({...layoutGeometry})}:{}),methodCode:'AST',diagramId:'AST-D12',subject:Object.freeze(Object.fromEntries(['personId','inputDigest','calculationDigest'].map(k=>[k,subject[k]]))),sourceDataSHA256:hash(JSON.stringify(data)),baseRendererSHA256:entry.rendererDigest,configuredRendererSHA256:result.proof.configuredRendererSHA256,finalSvgSHA256:hash(result.svg),geometryProofSHA256:hash(JSON.stringify(result.proof))};
+ if(qa)return {...result,layoutApproval:null,expectedSignoff:expected};
+ const record=await layoutSignoff(Object.freeze(expected));
+ if(!record||typeof record!=='object'||record.decision!=='ACCEPT_LAYOUT'||record.authority!=='ORIGINAL_AST_LAYOUT_OWNER'||typeof record.approvalRef!=='string'||!record.approvalRef.trim()||record.approvalRef.length>400)fail('AST_D12_REAL_OWNER_SIGNOFF_REQUIRED');
+ for(const [key,value]of Object.entries(expected))if(JSON.stringify(record[key])!==JSON.stringify(value))fail('AST_D12_OWNER_SIGNOFF_BINDING_MISMATCH');
+ return {...result,expectedSignoff:expected,layoutApproval:{approvalRef:record.approvalRef,recordSHA256:hash(JSON.stringify(record)),...expected}};
+}
+
+export async function buildAstSubjectFullPublicationR33({referenceHtml,manifest,figureManifest,profile,data,manuscript,subject,qa=false,layoutSignoff=null,layoutGeometry=null}){
  if(!subject?.personId||!subject.inputDigest||!subject.calculationDigest||!manuscript||manuscript.personId!==subject.personId||manuscript.inputDigest!==subject.inputDigest||manuscript.calculationDigest!==subject.calculationDigest)fail('AST_SUBJECT_MANUSCRIPT_BINDING_REQUIRED');
  if(qa?manuscript.scope!=='ISOLATED_QA_FULL_PUBLISHER':manuscript.scope!=='OWNER_ADMITTED_CUSTOMER_MANUSCRIPT')fail('AST_FULL_MANUSCRIPT_SCOPE_REQUIRED');
  if(manuscript.timingAuthority!==null)fail('AST_R33_TIMING_AUTHORITY_NOT_IMPLEMENTED');
@@ -33,11 +49,10 @@ export async function buildAstSubjectFullPublicationR33({referenceHtml,manifest,
  const old=JSON.parse(match[1]),model=structuredClone(old),ids=old.sections.map(s=>s.sectionId);
  if(JSON.stringify(manuscript.sections.map(s=>s.sectionId))!==JSON.stringify(ids))fail('AST_FULL_TEN_CHAPTERS_REQUIRED');
  const figures=resolveAstFigures(data,figureManifest,profile),captions=astSubjectCaptionsR33(data);
- let geometryProof=null;
+ let geometryProof=null,layoutApproval=null;
  if(new Set(data.tension.flatMap(e=>[data.bodies[e.fromCode].houseNumber,data.bodies[e.toCode].houseNumber])).size>2){
-  if(!qa)fail('AST_D12_NEW_SUBJECT_LAYOUT_SIGNOFF_REQUIRED');
-  const entry=figureManifest.entries.find(e=>e.diagramId==='AST-D12'),result=reflowAstSubjectD12R33(data,{rendererFile:entry.rendererModule,expectedBaseSHA256:entry.rendererDigest}),f=figures.find(f=>f.diagramId==='AST-D12');
-  f.svg=result.svg;f.renderDigest=hash(result.svg);f.rendererVersion+=':R33-NATIVE-D12-REFLOW-QA';geometryProof=result.proof;
+  const result=await resolveAstSubjectD12LayoutR6({data,subject,figureManifest,profile,layoutSignoff,qa,layoutGeometry}),f=figures.find(f=>f.diagramId==='AST-D12');
+  f.svg=result.svg;f.renderDigest=hash(result.svg);f.rendererVersion+=qa?':R33-NATIVE-D12-REFLOW-QA':':R6-OWNER-BOUND-D12-REFLOW';geometryProof=result.proof;layoutApproval=result.layoutApproval;
  }
  if(figures.length!==AST_FULL_FIGURES.length||JSON.stringify(figures.map(f=>f.diagramId).sort())!==JSON.stringify([...AST_FULL_FIGURES].sort()))fail('AST_FROZEN_FIGURE_SET_MISMATCH');
  const ledger=[];
@@ -58,5 +73,5 @@ export async function buildAstSubjectFullPublicationR33({referenceHtml,manifest,
  // All personal locale blocks, figures, insertions and display values above are
  // replaced, not merged with reference values. Old TL figure captions cannot leak.
  const content=JSON.stringify(model.sections.map(s=>({localeBlocks:s.localeBlocks,diagrams:s.diagrams})));if(/Cancer rising|Aries Midheaven|Moon is the chart|Mars in Scorpio in house 4/.test(content))fail('AST_REFERENCE_PERSONAL_CONTENT_LEAK');
- return {html,model,ledger,receipt:{version:AST_SUBJECT_PUBLISHER_VERSION,scope:qa?'ISOLATED_QA_FULL_PUBLISHER':'PENDING_OWNER_PUBLICATION',referenceTemplateSHA256:hash(referenceHtml),referenceR21SHA256:hash(r21.html),newHtmlSHA256:hash(html),manuscriptDigest:hash(JSON.stringify(manuscript)),subject,chapterIds:ids,figureLedger:ledger,geometryProof,originalPaginatorRetained:true,fixedAssetsRetained:true,referencePersonalBlocksReplaced:true,customerManuscriptReady:false,publicationAccepted:false,providerCalls:0}};
+ return {html,model,ledger,receipt:{version:AST_SUBJECT_PUBLISHER_VERSION,scope:qa?'ISOLATED_QA_FULL_PUBLISHER':'PENDING_OWNER_PUBLICATION',referenceTemplateSHA256:hash(referenceHtml),referenceR21SHA256:hash(r21.html),newHtmlSHA256:hash(html),manuscriptDigest:hash(JSON.stringify(manuscript)),subject,chapterIds:ids,figureLedger:ledger,geometryProof,...(layoutApproval?{layoutApproval}:{}),originalPaginatorRetained:true,fixedAssetsRetained:true,referencePersonalBlocksReplaced:true,customerManuscriptReady:false,publicationAccepted:false,providerCalls:0}};
 }

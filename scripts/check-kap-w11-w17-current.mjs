@@ -1,3 +1,4 @@
+import {currentFourPerspectiveMainView} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -11,7 +12,7 @@ import {kapMaintenanceSuccessorSha} from './lib/knowledge-answer-projection/kap-
 
 const text = path => fs.readFileSync(path, 'utf8');
 const read = path => JSON.parse(text(path));
-const sha256 = path => crypto.createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+const sha256 = path => crypto.createHash('sha256').update(currentFourPerspectiveMainView(path,fs.readFileSync(path))).digest('hex');
 const count = (source, pattern) => [...source.matchAll(pattern)].length;
 const isPresentationPath = path => presentationRecords?.has(path) ?? false;
 

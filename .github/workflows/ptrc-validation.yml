@@ -18,6 +18,7 @@ jobs:
           df -i "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           filter: blob:none
       - name: Runner disk after checkout
@@ -50,3 +51,12 @@ jobs:
       - run: npm run build:pages
       - run: npm run check
       - run: git diff --exit-code
+
+      - name: Seal same-source Pages artifact for isolated acceptance
+        if: github.head_ref == 'codex/post-pr23-critical-runtime-r1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-pages-${{ github.event.pull_request.head.sha }}
+          path: .pages-output/
+          include-hidden-files: true
+          retention-days: 7

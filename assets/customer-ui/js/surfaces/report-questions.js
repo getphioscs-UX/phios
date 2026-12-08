@@ -22,10 +22,11 @@ export function installReportQuestions(host){
     if(item.answer){paragraph(entry,item.answer.zhHans||item.answer.answer||'');if(item.answer.en)paragraph(entry,item.answer.en);}
     else paragraph(entry,tr('An answer has not been saved for this question.','这条问题尚未保存回答。'));
    }
-   if(data.includedRemaining<1&&!data.governance?.membershipActive){paragraph(panel,tr('Your report and saved answers remain available. Membership lets you continue asking about this report.','报告及已保存问答会继续保留。启用会员后可继续针对这份报告提问。'));const membership=document.createElement('a');membership.href='/account/?product=COM-SUBSCRIPTION-MONTHLY';membership.textContent=tr('Continue with membership','启用会员继续');panel.append(membership);}
-   function refill(){const link=document.createElement('a');link.className='cx-button';link.textContent=tr('Unlock another quota · RM19','解锁另一份额度 · RM19');link.href='/account/?product=COM-SUBSCRIPTION-MONTHLY&purchaseKind=CONTINUITY_QUOTA_REFILL';panel.append(link);return link;}
-   if(data.continuityQuota?.refillRequired)refill();
-   if(data.governance?.answerGenerationAdmitted!==true||data.governance?.canAsk===false||(data.includedRemaining<1&&!data.governance?.membershipActive))return;
+   if(data.includedRemaining<1){
+    paragraph(panel,tr('You have used all questions included with this report. You can still reopen your report and saved answers.','这份报告附带的追问已用完。你仍可重开报告及已保存的回答。'));
+    return;
+   }
+   if(data.governance?.answerGenerationAdmitted!==true||data.governance?.canAsk===false)return;
    const form=document.createElement('form');form.className='cx-stack';panel.append(form);
    const label=document.createElement('label');label.className='cx-field';label.textContent=tr('What would you like to understand about this report?','关于这份报告，你希望进一步了解什么？');form.append(label);
    const input=document.createElement('textarea');input.className='cx-input';input.required=true;input.maxLength=2000;label.append(input);
@@ -36,7 +37,13 @@ export function installReportQuestions(host){
     const existing=pending.get(reportId);const request=existing?.question===question?existing:{question,requestId:crypto.randomUUID()};pending.set(reportId,request);
     submit.disabled=true;input.disabled=true;status.textContent=tr('Preparing your answer…','正在准备回答…');
     try{await accountRequest('/api/account-report-questions',{reportId,...request,consentVersion:'REPORT_FOLLOWUP_CONSENT_V1'});pending.delete(reportId);await load();}
-    catch(error){if(['CONTINUITY_QUOTA_REFILL_REQUIRED'].includes(error.code)){pending.delete(reportId);status.textContent=tr('The next answer cannot fit in the available quota. Your saved material and subscription remain available.','现有额度不足以生成下一条回答；已保存资料和订阅状态继续保留。');if(!panel.querySelector('a[href*="CONTINUITY_QUOTA_REFILL"]'))refill();}else status.textContent=tr('The answer could not be confirmed. Your question is kept here; no automatic retry will be made.','暂时无法确认回答是否完成。问题已保留在这里，系统不会自动重试。');submit.disabled=false;input.disabled=false;}
+    catch(error){
+     if(['REPORT_QUESTIONS_EXHAUSTED','REPORT_QUESTIONS_EXHAUSTED_MEMBERSHIP_REQUIRED'].includes(error.code)){
+      pending.delete(reportId);
+      try{await load();return;}catch{status.textContent=tr('Your included report questions have run out. Reload to see saved answers.','报告附带的追问已用完，请重新打开以查看已保存的回答。');return;}
+     }
+     status.textContent=tr('The answer could not be confirmed. Your question is kept here; no automatic retry will be made.','暂时无法确认回答是否完成。问题已保留在这里，系统不会自动重试。');submit.disabled=false;input.disabled=false;
+    }
    });
   }
  }

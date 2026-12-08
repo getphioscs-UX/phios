@@ -1,3 +1,4 @@
+import {resolveBaziPaidOperationOwner} from '../report-delivery/bazi-account-candidate.js';
 import {openAccountBaziMaterial} from './bazi-account-delivery.js';
 import {createCustomerArtifactStore} from '../report-delivery/customer-artifact-store.js';
 import {personIdentity,loadCanonicalPersonSubject} from './canonical-person-store.js';
@@ -8,7 +9,7 @@ export const BAZI_PDF_DERIVATIVE_VERSION='BZR-PRIVATE-PDF-DERIVATIVE-1';
 const fail=(code,status=409)=>{throw Object.assign(Error(code),{code,status});};
 const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),v=>v.toString(16).padStart(2,'0')).join('');
 async function authorizeSource(context,binding,artifact){
- const owner=personIdentity(context).userId;
+ const owner=await resolveBaziPaidOperationOwner(context,{personId:artifact.personId,reportId:binding?.reportId,purchaseId:binding?.purchaseId});
  if(!binding||binding.ownerAccountId!==owner||binding.reportId!==artifact.reportArtifactId||binding.productId!=='COM-REPORT-BAZI-FULL'||artifact.customerId!==owner||artifact.methodCode!=='BZR'||artifact.productCode!==binding.productId)fail('REPORT_UNAVAILABLE',404);
  await loadCanonicalPersonSubject(context.env,owner,artifact.personId);
  const right=await context.env.RUNTIME_DB.prepare("SELECT e.entitlement_id FROM commerce_purchases p JOIN digital_entitlements e ON e.purchase_id=p.purchase_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.purchase_id=? AND p.customer_id=? AND p.product_id=? AND p.purchase_state='purchased' AND e.entitlement_id=? AND e.customer_id=p.customer_id AND e.product_id=p.product_id AND e.entitlement_status='active' AND (e.expires_at IS NULL OR e.expires_at>?) AND o.customer_id=p.customer_id AND o.order_state='FULFILLED' AND o.review_required=0 AND o.environment=?").bind(binding.purchaseId,owner,binding.productId,artifact.entitlementId,new Date().toISOString(),commerceEnvironment(context.env)).first();

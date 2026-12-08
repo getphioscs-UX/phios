@@ -47,7 +47,10 @@ export function safeSources(input){
   if(!identity||/[a-z]:[\\/]|\/home\/|^(?:tmp|functions|scripts|content)\//i.test(identity))continue;
   if(source.sourceType==='COMPLETED_MANUSCRIPT'&&!manuscriptSourceAllowed(source))continue;
   if(/EXTERNAL|CURRENT_AUTHORITY/.test(source.sourceType)&&source.eligible!==true)continue;
-  const key=source.sectionCode?source.sourceType+'|'+source.bookCode+'|'+source.sectionCode:source.sourceType+'|'+(clean(source.href||source.sourceUrl)||identity);
+  // Distinct server-selected article sentences may share a paragraph anchor.
+  // Keep their exact fragment identity; href-level dedupe otherwise drops facts.
+  const selectedFragment=source.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&source.selected===true&&Number.isInteger(source.selectedRelevanceRank)&&clean(source.fragmentCode);
+  const key=source.sectionCode?source.sourceType+'|'+source.bookCode+'|'+source.sectionCode:source.sourceType+'|'+(selectedFragment?identity:(clean(source.href||source.sourceUrl)||identity));
   valid.push({...source,sourceId:source.sourceId||identity,text:body,_sourceKey:key});
  }
  valid.sort((a,b)=>a._sourceKey.localeCompare(b._sourceKey)||a.text.localeCompare(b.text));

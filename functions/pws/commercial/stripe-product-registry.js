@@ -1,6 +1,7 @@
 import {commerceStripeProduct} from '../../commerce/commerce-environment.js';
 import {continuityRefillProduct} from '../../personal-reading/continuity/continuity-commercial-authority.js';
 // Additive COM-STRIPE-R1 registry under the existing PWS commercial authority.
+import {CROSS_FULL_ECONOMICS_VERSION} from './commerce-economics-policy.js';
 import { resolveReportProduct, eligibleReportIds } from './report-successor-contract.js';
 export const STRIPE_QA_ACCOUNT = 'acct_1UFr0TBEKXJyHMkK';
 export const COMMERCE_STRIPE_VERSION = 'COM-STRIPE-R1';
@@ -485,6 +486,10 @@ const ownerConfirmedQaPrices=new Set(['price_1UOUHhBEKXJyHMkKSC3iujbJ','price_1U
 for(const row of rows.filter(p=>p.qaPriceRebindRequired&&ownerConfirmedQaPrices.has(p.qaPriceId)))Object.assign(row,{qaPriceRebindRequired:false,qaPriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_2026_10_27'});
 // Financial also needs its independent publication/delivery gate; retain it.
 Object.assign(rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL'),{qaPriceId:'price_1UGr3gBEKXJyHMkKAmHkIrmz',qaPriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_2026_10_27_DELIVERY_GATE_RETAINED'});
+// Owner amount revision; retain both old environment prices for persisted orders.
+const previousCrossProduct=Object.freeze({...rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL')});
+Object.assign(rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL'),{amountMinor:39900,pricingVersion:CROSS_FULL_ECONOMICS_VERSION,qaPriceId:'price_1UGr3WBEKXJyHMkKMzKNaaEm',livePriceId:'price_1UOUSGB2F823WiPtatkNT3Xh',qaPriceVerificationRequired:true,livePriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_AND_PRICE_READ_VERIFIED_2026_12_03',checkoutBlockedReason:null});
+Object.assign(rows.find(p=>p.productId==='COM-WILL-WRITING'),{catalogVisible:false,checkoutBlockedReason:'COMMERCE_PRODUCT_RETIRED'});
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze(row)));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);
@@ -887,6 +892,10 @@ const historicalRows=[
   }
 ];
 export function commerceOrderProduct(order){
+ if(order?.product_id==='COM-REPORT-CROSS-FULL'){
+  const previous=order.environment==='LIVE'?commerceStripeProduct(previousCrossProduct,'LIVE'):previousCrossProduct;
+  if(order.qa_price_id===previous.qaPriceId&&order.amount_minor===previous.amountMinor)return previous;
+ }
  if(order?.product_id==='COM-REPORT-FINANCIAL-FULL'){
   const previous=order.environment==='LIVE'?commerceStripeProduct(previousFinancialProduct,'LIVE'):previousFinancialProduct;
   if(order.qa_price_id===previous.qaPriceId)return previous;

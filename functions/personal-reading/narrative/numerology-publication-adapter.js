@@ -51,6 +51,20 @@ export async function numR20PublicationContentDigest(s){
 
 // Every interpretive unit is an intact existing admitted runtime payload. New
 // publication prose only describes scope, missing inputs and observation tasks.
+// Bind printed birth-role facts to the original calculation; no new arithmetic.
+export function bindNumPublicationRoleFacts(projection, rows){
+ const seen=new Set();
+ for(const row of rows){
+  if(seen.has(row.role))fail('NUM_PUBLICATION_DUPLICATE_ROLE');seen.add(row.role);
+  const native=(projection.calculation?.values||[]).filter(v=>v.code===row.role);
+  if(native.length!==1||['value','rawValue'].some(k=>JSON.stringify(native[0][k])!==JSON.stringify(row[k]))||JSON.stringify(native[0].reductionSteps||[])!==JSON.stringify(row.reductionSteps||[]))fail('NUM_PUBLICATION_ROLE_VALUE_MISMATCH');
+ }
+ return rows;
+}
+export function formatNumPublicationReduction(row){
+ const steps=row.reductionSteps||[];
+ return (steps.length?steps:[row.rawValue,row.value]).filter((v,i,a)=>i===0||v!==a[i-1]).join(' → ');
+}
 export function composeNumR20Pages(snapshot){
  const pages=[];const reference=REPORT_REFERENCE_BLUEPRINTS.find(b=>b.methodId==='NUM');
  for(let number=6;number<=24;number++){
@@ -65,14 +79,14 @@ export function composeNumR20Pages(snapshot){
    const value=(x)=>typeof x==='object'?JSON.stringify(x):String(x??select('未知','Unknown'));
    const fact=(label,v,ref)=>facts.push({label,value:value(v),sourceRef:ref,kind:'CALCULATED_FACT'});
    const scope=(key,z,en,ref=owner+'#boundaries')=>unit(key,select(z,en),ref,{kind:'CONTEXT_AND_CONDITIONS'});
-   const snap=arr(s.snapshot);const core=snap.filter(x=>['LIFE_PATH','BIRTHDAY_NUMBER','ATTITUDE_NUMBER'].includes(x.role));
+   const snap=bindNumPublicationRoleFacts(snapshot.projection,arr(s.snapshot));const core=snap.filter(x=>['LIFE_PATH','BIRTHDAY_NUMBER','ATTITUDE_NUMBER'].includes(x.role));
    const name=roles=>arr(d.nameRoleMeanings).filter(x=>roles.includes(x.role));const secondary=roles=>arr(d.secondaryRoleMeanings).filter(x=>roles.includes(x.role));
    switch(number){
     case 6:
      core.forEach(x=>fact(x.label,x.value,'projection.calculation.values#'+x.role));s.integratedNarrative.forEach((t,i)=>unit('overview:'+i,t,owner+'#sections.integratedNarrative['+i+']'));
      scope('identity','这些结果来自本次输入的出生日期；姓名层与目标日期周期使用各自的输入。报告以不同位置及其关系组织解释，不把计算值当作已经证实的人格事实。','These results come from the supplied birth date. Name layers and target-date cycles use their own inputs. The report organizes roles and their relationships; a calculated value is not a verified personality fact.');break;
     case 7:
-     snap.forEach(x=>fact(x.label,`${x.rawValue} → ${x.value}`, 'projection.calculation.values#'+x.role));
+     snap.forEach(x=>fact(x.label,formatNumPublicationReduction(x), 'projection.calculation.values#'+x.role));
      for(const source of roleSources.claims.filter(c=>c.claimType==='ROLE_DEFINITION')){if(source.reviewState!=='HUMAN_ADMITTED'||source.runtimeUseAllowed!==true)continue;unit('role-source:'+source.claimId,source.sourceBoundParaphrase[zh?'zhHans':'en'],'content/professional/num-production/full-production/rich-meaning/claims/num-r2-source-claims-v1.json#'+source.claimId,{sourceClaimId:source.claimId,kind:'ROLE_DEFINITION',school:'MODERN_WESTERN_PYTHAGOREAN_PRACTITIONER_LAYER'});}
      scope('masters','11、22、33是否保留，取决于具体字段与既有归约规则。出生日数与生日数的别名不算两条独立证据；姓名角色也不能从出生日期补造。','Preservation of 11, 22 or 33 depends on the field and its existing reduction rule. Birth Day and Birthday aliases are not independent evidence. Name roles cannot be fabricated from the birth date.','functions/num-full-production/num-full-production-rules.js');break;
     case 8:

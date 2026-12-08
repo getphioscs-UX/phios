@@ -1,3 +1,4 @@
+import {qaReportPurchaseAdapter,qaReportPurchaseDescriptor} from './qa-report-purchase-scope-r1.js';
 import profiles from '../../content/reports/method-publication-profiles-v1.json';
 import {PAID_REPORT_METHODS} from './paid-report-method-registry.js';
 import {reportEconomics} from '../pws/commercial/commerce-economics-policy.js';
@@ -15,12 +16,12 @@ export function fiveMethodReportCapability(productId,env={},registry=PAID_REPORT
  let economics;try{economics=reportEconomics(productId);}catch{return null;}
  const methodId=economics.methodId,native=nativeOwners[methodId];
  if(!native||economics.productId!==productId)return null;
- const adapter=registry[methodId],profile=profiles.profiles.find(p=>p.methodId===methodId);
- const blockedReason=!adapter?'SHARED_ADAPTER_ABSENT':adapter.p8Admitted!==true?'METHOD_ADMISSION_CLOSED':lifecycle.some(k=>typeof adapter[k]!=='function')?'METHOD_LIFECYCLE_INCOMPLETE':env.PHIOS_SHARED_PAID_REPORT_ENABLED!=='true'?'SHARED_REPORT_SETUP_DISABLED':null;
+ const qaScope=qaReportPurchaseDescriptor(env,productId),adapter=qaReportPurchaseAdapter(env,productId,registry[methodId]),profile=profiles.profiles.find(p=>p.methodId===methodId);
+ const blockedReason=!adapter?'SHARED_ADAPTER_ABSENT':adapter.p8Admitted!==true&&!qaScope?'METHOD_ADMISSION_CLOSED':lifecycle.some(k=>typeof adapter[k]!=='function')?'METHOD_LIFECYCLE_INCOMPLETE':env.PHIOS_SHARED_PAID_REPORT_ENABLED!=='true'?'SHARED_REPORT_SETUP_DISABLED':null;
  return {schemaVersion:'FIVE_METHOD_REPORT_CAPABILITY_V1',methodId,productId,
   publication:{version:profile?.version||null,profileVersion:profile?.profileVersion||null,status:profile?.status||'UNRESOLVED',unresolvedFieldCount:profile?.unresolvedFields?.length??null,owner:'content/reports/method-publication-profiles-v1.json'},
   nativeOwners:{calculation:native.calculation,publication:native.publication},eligibleInputRequirements:[...native.input],
-  sharedAdapterPresent:!!adapter,admitted:adapter?.p8Admitted===true,setupAvailable:blockedReason===null,blockedReason,
+  privateQaPurchase:!!qaScope,sharedAdapterPresent:!!adapter,admitted:adapter?.p8Admitted===true,setupAvailable:blockedReason===null,blockedReason,
   supportedPresentations:[...(adapter?.supportedPresentations||[])],
   checkoutDestination:blockedReason===null?'/account/?product='+encodeURIComponent(productId):null,accountDestination:'/account/',
   serverReadinessRequired:true,grantsEntitlement:false};

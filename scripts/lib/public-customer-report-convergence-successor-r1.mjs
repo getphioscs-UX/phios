@@ -1,9 +1,10 @@
+import {post38dCurrentInputPredecessor,post38dSourcePredecessor,validatePost38dSourceCurrent} from './pr24-post38d-exact-source-reception-r1.mjs';
 import {prepareOpenAIStructuredRequest} from '../../functions/personal-reading/narrative/narrative-provider.js';
 import {releaseR5Predecessor,registeredR5AssertionDocument} from './pr22-release-r5-exact-successor-r1.mjs';
 import {auditPublicPredecessor} from './audit-r2-public-receiver-r2.mjs';
 import {hdPrivateDecorationPredecessor,validateHdPrivateDecorationCurrent} from './hd-private-decorative-reception-r1.mjs';
 import {bzrPublicFidelityPredecessor,validateBzrPublicFidelityCurrent} from './bzr-public-fidelity-reception-r1.mjs';
-const convergenceChildBytes=(path,bytes)=>zwrChildBytes(path,bzrPublicFidelityPredecessor(path,hdPrivateDecorationPredecessor(path,auditPublicPredecessor(path,currentNarrativePreparationPredecessor(path,bytes)))));
+const convergenceChildBytes=(path,bytes)=>zwrChildBytes(path,bzrPublicFidelityPredecessor(path,hdPrivateDecorationPredecessor(path,auditPublicPredecessor(path,currentNarrativePreparationPredecessor(path,post38dCurrentInputPredecessor(path,bytes))))));
 import {worldReadabilityPredecessor} from './world-readability-compatibility-r1.mjs';
 import {convergenceChildBytes as zwrChildBytes,validateZwrReceptionCurrent} from './report-zwr-revision-reception-r1.mjs';
 import fs from 'node:fs';
@@ -80,7 +81,7 @@ export function convergenceRedirectTarget(file,previousTarget){
  assert.equal(previousTarget,row.previousTarget,'UNREGISTERED_REDIRECT_PREDECESSOR');
  assert(isConvergenceCurrent(file));return row.target;
 }
-export function validateConvergenceCurrent({recordBytes,readCurrent=p=>fs.readFileSync(p)}={}){const releaseRead=readCurrent;readCurrent=p=>releaseR5Predecessor(p,releaseRead(p));
+export function validateConvergenceCurrent({recordBytes,readCurrent=p=>fs.readFileSync(p)}={}){validatePost38dSourceCurrent({readCurrent});const releaseRead=readCurrent;readCurrent=p=>releaseR5Predecessor(p,post38dSourcePredecessor(p,releaseRead(p)));
  const r=readConvergenceRecord(recordBytes);validateZwrReceptionCurrent(readCurrent);validateBzrPublicFidelityCurrent(readCurrent);validateHdPrivateDecorationCurrent(readCurrent);
  for(const row of r.paths){
   assert.equal(convergenceHash(convergenceChildBytes(row.path,readCurrent(row.path))),row.sha256,'CONVERGENCE_CURRENT_DRIFT:'+row.path);

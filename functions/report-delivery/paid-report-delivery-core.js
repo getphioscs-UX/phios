@@ -1,3 +1,5 @@
+import {qaReportPurchaseAdapter,qaReportPurchaseDescriptor,completeQaReportPaidJobAdmission,qaReportExecutionDescriptor,completeQaReportExecutionAdmission} from './qa-report-purchase-scope-r1.js';
+import {isAstR6AuthoringAdapter} from './ast-r6-authoring-phase-adapter.js';
 import {withPaidReportLeaseHeartbeat} from './paid-report-lease-heartbeat.js';
 import {personIdentity} from '../account/canonical-person-store.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
@@ -16,11 +18,12 @@ export async function ensureVerifiedPaidReportJob(env,order,{registry=PAID_REPOR
  if(!intentId)return null;const saved=await store.readiness(intentId,order.customer_id),context=JSON.parse(order.context_json),frozen=context.reportSubject?paidReportSubjectSnapshot(context.reportSubject):null;
  // New checkouts bind payment to the verified subject at checkout, never to a
  // subsequently edited/pruned readiness row. Legacy purchases keep their path.
- const r=frozen?{...frozen,ownerAccountId:order.customer_id,productId:order.product_id,readinessId:intentId,presentation:context.reportPresentation}:saved,adapter=registry[r?.methodCode];
- if(!r||!adapter?.p8Admitted||adapter.productId!==order.product_id||r.productId!==order.product_id||!frozen&&r.state!=='READY_TO_PAY')throw paidReportError('PAYMENT_READINESS_BINDING_REQUIRED');
+ const r=frozen?{...frozen,ownerAccountId:order.customer_id,productId:order.product_id,readinessId:intentId,presentation:context.reportPresentation}:saved,adapter=qaReportPurchaseAdapter(env,order.product_id,registry[r?.methodCode]),privateQa=qaReportPurchaseDescriptor(env,order.product_id);
+ if(!r||(!privateQa&&!adapter?.p8Admitted&&!isAstR6AuthoringAdapter(adapter))||adapter.productId!==order.product_id||r.productId!==order.product_id||!frozen&&r.state!=='READY_TO_PAY'&&!(isAstR6AuthoringAdapter(adapter)&&r.state==='READY_FOR_AUTHORIZED_AUTHORING'))throw paidReportError('PAYMENT_READINESS_BINDING_REQUIRED');
  if(frozen&&(!adapter.supportedPresentations?.includes(r.presentation?.reportLocale)||r.presentation.reportLanguageMode!==(r.presentation.reportLocale==='bilingual'?'BILINGUAL':'SINGLE')))throw paidReportError('PURCHASE_PRESENTATION_MISMATCH');
  const p=await db.prepare("SELECT p.* FROM commerce_purchases p JOIN digital_entitlements e ON e.purchase_id=p.purchase_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.checkout_attempt_id=? AND p.customer_id=? AND p.product_id=? AND p.purchase_state='purchased' AND e.entitlement_status='active' AND e.product_id=p.product_id AND e.customer_id=p.customer_id AND o.order_state='FULFILLED' AND o.review_required=0 AND o.environment=?").bind(order.checkout_attempt_id,order.customer_id,order.product_id,commerceEnvironment(env)).first();
  if(!p)throw paidReportError('VERIFIED_PURCHASE_REQUIRED');
+ if(isAstR6AuthoringAdapter(adapter)){if(!saved||saved.state!=='READY_FOR_AUTHORIZED_AUTHORING')throw paidReportError('AST_R6_SERVER_READINESS_REQUIRED');if(!privateQa)await adapter.admitAuthoringPaidJob(env,order,{...r,authoringPhase:saved.authoringPhase});}
  if(frozen&&!saved){
   // Rehydrate the existing FK owner only after the purchase is verified. The
   // captured-payment state cannot be reused as READY_TO_PAY for another sale.
@@ -30,19 +33,21 @@ export async function ensureVerifiedPaidReportJob(env,order,{registry=PAID_REPOR
  const presentation=JSON.parse(order.context_json).reportPresentation;
  if(presentation?.reportLocale!==r.presentation.reportLocale||presentation?.reportLanguageMode!==r.presentation.reportLanguageMode)throw paidReportError('PURCHASE_PRESENTATION_MISMATCH');
  const id=await digest([commerceEnvironment(env),p.purchase_id,r.methodCode,r.personId].join('\0'));
- const j={jobId:id,environment:commerceEnvironment(env),ownerAccountId:r.ownerAccountId,purchaseId:p.purchase_id,orderId:order.checkout_attempt_id,productId:r.productId,methodCode:r.methodCode,personId:r.personId,personVersion:r.personVersion,inputDigest:r.inputDigest,...(r.methodInputs?{methodInputs:r.methodInputs}:{}),readinessId:r.readinessId,presentation:r.presentation,authorityDigest:r.authorityDigest,reportId:id,state:'DELIVERY_JOB_CREATED',stageIndex:0,attempts:0,rescueUsed:false,createdAt:clock(),updatedAt:clock(),dueAt:clock()+PAID_REPORT_POLICY.jobStartGrace};
- return store.insertJob(j);
+ const j={jobId:id,environment:commerceEnvironment(env),ownerAccountId:r.ownerAccountId,purchaseId:p.purchase_id,orderId:order.checkout_attempt_id,productId:r.productId,methodCode:r.methodCode,personId:r.personId,personVersion:r.personVersion,inputDigest:r.inputDigest,...(r.methodInputs?{methodInputs:r.methodInputs}:{}),...(isAstR6AuthoringAdapter(adapter)?{authoringPhase:saved.authoringPhase}:{}),readinessId:r.readinessId,presentation:r.presentation,authorityDigest:r.authorityDigest,reportId:privateQa&&r.methodCode==='BZR'?await digest(`${r.ownerAccountId}\0${order.checkout_attempt_id}\0${p.purchase_id}\0BAZI`):id,state:'DELIVERY_JOB_CREATED',...(privateQa?{privateQaReportExecutionRequired:true}:{}),stageIndex:0,attempts:0,rescueUsed:false,createdAt:clock(),updatedAt:clock(),dueAt:clock()+PAID_REPORT_POLICY.jobStartGrace};
+ const inserted=await store.insertJob(j);if(privateQa){await completeQaReportPaidJobAdmission(env,inserted);if(isAstR6AuthoringAdapter(adapter))await adapter.admitAuthoringPaidJob(env,order,{...r,authoringPhase:saved.authoringPhase});}return inserted;
 }
 export function sharedPaidReportCore(context,{registry=PAID_REPORT_METHODS,clock=Date.now,refundTransport,crashAfter,observe=()=>{}}={}){
- requireSharedPaidReportLocal(context.env);const owner=personIdentity(context).userId,store=paidReportStateStore(context.env,clock);
+ requireSharedPaidReportLocal(context.env);const privateExecution=qaReportExecutionDescriptor(context),owner=privateExecution?privateExecution.ownerAccountId:personIdentity(context).userId,store=paidReportStateStore(context.env,clock);
  if(commerceEnvironment(context.env)==='LIVE')requireP9Owner(context.env,owner,{clock,allowExpired:true});
  const methods=['prepare','generate','validate','compile','render','release'],states=['DELIVERY_JOB_CREATED','GENERATING','VALIDATING_OUTPUT','COMPILING_PUBLICATION','RENDERING','RENDERING'];
  const event=(name,j)=>observe({event:name,jobId:j.jobId,methodCode:j.methodCode,productId:j.productId});
- async function owned(id){const j=await store.job(id,owner);if(!j)throw paidReportError('REPORT_JOB_UNAVAILABLE',404);if(commerceEnvironment(context.env)==='LIVE')requireP9Job(context.env,j);return j;}
- async function execute(id){let j=await owned(id),adapter=registry[j.methodCode];if(!adapter?.p8Admitted)throw paidReportError('METHOD_DELIVERY_ADAPTER_NOT_ADMITTED');if(TERMINAL_PAID_STATES.includes(j.state)){if(j.state==='DELIVERED')await adapter.verifyDelivered(context,j,j.output);else await verifyPaidReportRefundTerminal(store,j);return j;}j=await store.claim(j);
+ async function owned(id){if(privateExecution&&id!==privateExecution.jobId)throw paidReportError('QA_REPORT_EXECUTION_JOB_SCOPE_REQUIRED');const j=await store.job(id,owner);if(!j)throw paidReportError('REPORT_JOB_UNAVAILABLE',404);if(commerceEnvironment(context.env)==='LIVE')requireP9Job(context.env,j);return j;}
+ async function execute(id){let j=await owned(id),adapter=privateExecution?qaReportPurchaseAdapter(context.env,j.productId,null):registry[j.methodCode];if(privateExecution&&(!adapter||j.r6ExecutionStarted||j.r6ExecutionStopped||j.inFlightStage||j.stageIndex>0||TERMINAL_PAID_STATES.includes(j.state)))throw paidReportError('QA_REPORT_EXECUTION_ONCE_ONLY');if(!privateExecution&&!adapter?.p8Admitted&&!isAstR6AuthoringAdapter(adapter))throw paidReportError('METHOD_DELIVERY_ADAPTER_NOT_ADMITTED');if(isAstR6AuthoringAdapter(adapter)&&(j.r6ExecutionStopped||j.inFlightStage||j.stageIndex>0||/^REFUND/.test(j.state))&&!TERMINAL_PAID_STATES.includes(j.state))return j;if(TERMINAL_PAID_STATES.includes(j.state)){if(j.state==='DELIVERED')await adapter.verifyDelivered(context,j,j.output);else await verifyPaidReportRefundTerminal(store,j);return j;}j=await store.claim(j);
   const workerContext=paidReportWorkerContext(context,j,clock);
   try{
+   if(privateExecution)j=(await completeQaReportExecutionAdmission(context,workerContext,j)).job;
    const reconciliation=await reconcilePaidReportDurableTruth(workerContext,j,adapter);
+   if(privateExecution&&['RESUME_FROM_PERSISTED_PROVIDER_OUTPUT','RESUME_RENDER_ONLY','RESUME_RELEASE_ONLY'].includes(reconciliation.decision))throw paidReportError('QA_REPORT_EXECUTION_RESUME_NOT_ALLOWED');
    if(reconciliation.decision==='DO_NOT_RECLAIM')throw paidReportError('REPORT_GENERATION_LOCK_BUSY');
    if(reconciliation.decision==='STORAGE_INTEGRITY_FAILURE'){await store.incident(j,'STORAGE_INTEGRITY_FAILURE','STORAGE_INTEGRITY_FAILURE');return await store.update(j,{reconciliationHold:'STORAGE_INTEGRITY_FAILURE',dueAt:clock()+PAID_REPORT_POLICY.recoveryLease});}
    if(reconciliation.decision==='PROVIDER_RECONCILIATION_REQUIRED'&&!/^REFUND/.test(j.state)){await store.incident(j,'PROVIDER_UNKNOWN','PROVIDER_OUTCOME_UNCERTAIN');if(clock()-j.createdAt>=PAID_REPORT_POLICY.maxLifecycleAge)j=await store.update(j,{state:'REFUND_REQUIRED',dueAt:clock()});else j=await store.update(j,{state:'PROVIDER_RECONCILIATION_REQUIRED',dueAt:clock()+PAID_REPORT_POLICY.recoveryLease});return j;}
@@ -74,6 +79,7 @@ export function sharedPaidReportCore(context,{registry=PAID_REPORT_METHODS,clock
    }
    await adapter.verifyDelivered(workerContext,j,j.output);j=await store.update(j,{state:'DELIVERED',reportId:j.output.reportId,dueAt:clock()});await store.resolveIncidents(j);event('DELIVERED',j);return j;
   }catch(error){if(error.qaCrash)throw error;const f=classifyReportFailure(error);await store.incident(j,f.class,f.code);event('DELIVERY_FAILURE',j);
+   if(privateExecution||isAstR6AuthoringAdapter(adapter)){j=await store.update(j,{...(f.class==='PROVIDER_UNKNOWN'&&j.state==='GENERATING'?{state:'PROVIDER_RECONCILIATION_REQUIRED'}:{}),r6ExecutionStopped:true,lastFailure:f,dueAt:clock()+PAID_REPORT_POLICY.maxLifecycleAge});return j;}
    if(/^REFUND/.test(j.state)){j=await store.update(j,{lastFailure:f,dueAt:clock()+PAID_REPORT_POLICY.refundLease});return j;}
    if(f.class==='PROVIDER_UNKNOWN')j=await store.update(j,{state:'PROVIDER_RECONCILIATION_REQUIRED',lastFailure:f,dueAt:clock()+PAID_REPORT_POLICY.recoveryLease});
    else if(!f.retry||adapter.recoveryEligible?.(f,j)===false)j=await store.update(j,{state:'REFUND_REQUIRED',lastFailure:f,dueAt:clock()});

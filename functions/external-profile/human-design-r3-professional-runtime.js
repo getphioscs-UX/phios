@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {adaptCanonicalHumanDesignChartToR3Facts,buildHumanDesignR3StructuralMap} from './human-design-r3-facts-adapter.js';
+import {adaptCanonicalHumanDesignChartToR3Facts,adaptNativeHumanDesignToR3Facts,HD_NATIVE_R3_SOURCE_VERSION,buildHumanDesignR3StructuralMap} from './human-design-r3-facts-adapter.js';
 import {prioritizeHumanDesignR3WholeChart} from './human-design-r3-whole-chart-priority.js';
 import {buildHumanDesignR3ProfessionalReadingIr} from './human-design-r3-reading-ir-v2.js';
 import {editorializeHumanDesignR3Reading,assertNoHumanDesignR3EditorialLeaks} from './human-design-r3-customer-editorial.js';
@@ -58,4 +58,21 @@ export function buildHumanDesignR3ProfessionalProduct(chart,{locale='en',intent=
     boundaries:Object.freeze({customerSuppliedExternalContext:true,phiosCalculated:false,hdrPublicExecutionUsed:false,automaticVariableCalculationUsed:false,advancedVariableIsModifierOnly:true,dualChartRelationshipUsed:false,compatibilityScoreCreated:false,sensitiveDomainInspectionPassed:true,r2FallbackAvailable:true})
   };
   return Object.freeze({...seed,professionalProductDigest:digest(seed)});
+}
+
+// Native source successor is separate from legacy external-chart publication.
+export const HD_NATIVE_R3_AUTHORITY=Object.freeze({version:'HD-NATIVE-R3-AUTHORITY-CANDIDATE-R1',authorityClass:'PHIOS_NATIVE_CALCULATION',sourceVersion:HD_NATIVE_R3_SOURCE_VERSION,externalAuthorityInherited:false,machineVerified:false,humanAccepted:false,customerPublicationAllowed:false,productionDispatchAllowed:false,precisionAccepted:false});
+export function buildNativeHumanDesignR3ProfessionalProduct(input,{locale='en',intent=''}={}){
+ if(intent)throw new TypeError('HD_NATIVE_REALITY_READING_AUTHORITY_REQUIRED');
+ const {chart,facts}=adaptNativeHumanDesignToR3Facts(input),priority=prioritizeHumanDesignR3WholeChart(facts,{customerIntent:''});
+ const original=buildHumanDesignR3ProfessionalReadingIr(facts,{priorityResult:priority}),ir=structuredClone(original);delete ir.readingIrDigest;
+ for(const s of ir.sections){if(s.chartSummary){s.chartSummary.confirmedExternalChart=false;s.chartSummary.phiosCalculated=true;}
+  if(s.sectionId==='HD-R3-READING-01-AT_A_GLANCE')s.customerNote=zh('This basic reading uses the current PHI OS calculation and existing interpretation sources.','这份基础读取使用当前PHI OS计算结果与既有解释依据。');
+  if(s.sectionId==='HD-R3-READING-13-SOURCES_BOUNDARIES')s.boundarySummary=[zh('The values are results of the stated calculation version; known reference differences remain recorded.','数值属于所列计算版本的结果；已知参考差异仍予保留。'),zh('Unverified advanced fields remain unknown. Symbolic explanations do not establish lived facts or guaranteed outcomes.','未核实的高级字段保持未知；象征解释不证明现实经历或保证结果。')];
+ }
+ const readingIr=Object.freeze({...ir,sourceAuthority:HD_NATIVE_R3_AUTHORITY,readingIrDigest:digest(ir)}),editorial=editorializeHumanDesignR3Reading(facts,{readingIr});assertNoHumanDesignR3EditorialLeaks(editorial);
+ if(!inspectHumanDesignR3SensitiveOutput({editorial:editorial.customerSections,reality:[],relationship:[]}).passed)throw new TypeError('HD_NATIVE_SENSITIVE_BOUNDARY_FAILED');
+ const findings=[...priority.primaryFindings,...priority.secondaryFindings,...priority.contextualFindings,...priority.advancedDetails];
+ const seed={schemaVersion:'HD-NATIVE-R3-PROFESSIONAL-CANDIDATE-R1',chartDigest:chart.chartDigest,locale:locale==='zh-Hans'?'zh-Hans':'en',facts,priority,readingIr,customerReading:editorial,structuralMap:buildHumanDesignR3StructuralMap(chart,facts),evidenceChain:findings.map(f=>({findingId:f.findingId,claimIds:f.technicalRefs?.claimIds||[],sourceRefs:f.technicalRefs?.sourceRefs||[],calculationOutputDigest:chart.chartDigest,sourceVersion:HD_NATIVE_R3_SOURCE_VERSION,authorityVersion:HD_NATIVE_R3_AUTHORITY.version})),publicationDecision:{machineVerified:false,humanAccepted:false,productionAdmitted:false,customerPublishable:false},boundaries:{authorityClass:'PHIOS_NATIVE_CALCULATION',customerSuppliedExternalContext:false,phiosCalculated:true,advancedPersonalValues:'UNKNOWN',externalAuthorityInherited:false,referenceFailuresClosed:0,paidOrRealityAuthorityGranted:false},providerCalls:0};
+ return Object.freeze({...seed,professionalProductDigest:digest(seed)});
 }

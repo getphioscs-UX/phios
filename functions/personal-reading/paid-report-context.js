@@ -1,8 +1,12 @@
+import {NUM5_PRODUCT,NUM5_VERSION,loadNum5Authority,assertNum5PolicyInstalled,assertNum5RequestProof} from '../provider-cost/num-approved-request-preflight-r1.js';
+import {reportEconomics,reportEconomicsVersion} from '../pws/commercial/commerce-economics-policy.js';
+import {inspectReportBudget} from './report-generation-budget.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
 import {createReportGenerationStore} from './report-generation-store.js';
 import {createPaidProductCostAuthority} from './paid-product-cost-authority.js';
 import {createPaidReportTransport} from './paid-report-transport.js';
 import {assertPaidReportWorkerFence} from '../report-delivery/paid-report-worker-fence.js';
+import {loadNumNoDispatchAudit} from '../provider-cost/num-no-dispatch-audit-r1.js';
 // Server caller supplies identity from authentication and canonical report
 // ownership. SQL verifies purchase, environment and order before any transport.
 export async function createServerPaidReportContext({env,binding,request,model,validateProviderOutput}){
@@ -20,10 +24,29 @@ export async function createServerPaidReportContext({env,binding,request,model,v
   if(!job||['REFUND_REQUIRED','REFUND_PENDING','REFUND_RECONCILIATION_REQUIRED','REFUNDED'].includes(job.state)||job.state==='DELIVERED'&&request.phase!=='FOLLOWUP')throw Error('PAID_REPORT_ACTIVE_JOB_REQUIRED');
   const state=JSON.parse(job.record_json);request={...request,jobId:job.job_id,methodCode:job.method_code,stage:request.phase,attempt:state.attempts,unitScope:request.repairUnit||request.requestId};
  }
- const verified={...binding,environment,verifiedPayment:true};
+ const initial={...binding,environment,verifiedPayment:true};
+ const store=await createReportGenerationStore(env,initial);
+ const existing=await store.withLock('lifecycle',()=>store.get('lifecycle'));
+ const num5=binding.productId===NUM5_PRODUCT?await loadNum5Authority(env,binding):null;
+ const currentVersion=num5?await assertNum5PolicyInstalled(num5,binding):reportEconomicsVersion(binding.productId);
+ if(existing?.version===NUM5_VERSION&&!num5)throw Error('NUM5_OPAQUE_AUTHORITY_REQUIRED');
+ if(num5){
+  const saved=request.phase==='FOLLOWUP'&&request.projectedMaximumUsd===0?await env.RUNTIME_DB.prepare("SELECT request_id FROM account_report_followup_questions WHERE request_id=? AND owner_account_id=? AND report_id=? AND history_state='COMPLETE' AND answer_object_key IS NOT NULL AND answer_digest IS NOT NULL").bind(request.requestId,binding.ownerAccountId,binding.reportId).first():null;
+  if(!saved){const proof=assertNum5RequestProof(request.numPreflightProof,num5,request);request={...request,numSlotId:proof.slotId};}
+ }
+
+ let economicsVersion=currentVersion;
+ if(existing){
+  inspectReportBudget(existing);
+  for(const k of ['productId','orderId','reportId','ownerAccountId','authorityDigest'])if(existing[k]!==initial[k])throw Error('REPORT_BUDGET_OWNER_MISMATCH');
+  if(request.phase!=='FOLLOWUP'&&existing.version!==currentVersion)throw Error('REPORT_BUDGET_POLICY_RECEPTION_REQUIRED');
+  economicsVersion=existing.version;
+ }
+ reportEconomics(binding.productId,{version:economicsVersion});
+ const verified={...initial,economicsVersion};
  const productCostAuthority=await createPaidProductCostAuthority(env,verified);
- const store=await createReportGenerationStore(env,verified);
  const key='lifecycle';
- const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority});
+ const noDispatchAudit=await loadNumNoDispatchAudit(env,verified);
+ const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});
  return {transport,store,key,binding:verified};
 }

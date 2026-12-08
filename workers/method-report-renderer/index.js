@@ -1,3 +1,4 @@
+import {finalizeQaRetainedSourcePdf,qaRetainedPdfAllowed,QA_RETAINED_PDF_PROTOCOL,QA_RETAINED_PDF_PROFILE,QA_RETAINED_PDF_MAX_BYTES} from '../../functions/report-delivery/report-pdf-qa-retained-source-finalizer-r1.js';
 import {methodPdfMultipart} from '../../functions/report-delivery/method-pdf-transfer.js';
 import {assertMethodGeneration} from '../../functions/report-delivery/method-render-contract.js';
 import puppeteer from '@cloudflare/puppeteer';
@@ -12,7 +13,8 @@ const hash=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA
 
 export default {
  async fetch(request,env){
-  if(env.PHIOS_ENVIRONMENT==='qa'&&request.method==='GET'&&new URL(request.url).pathname==='/health')return Response.json({ok:true,pdfTransferProtocol:'BZR-PDF-MULTIPART-1'},{headers:{'cache-control':'no-store'}});
+  if(env.PHIOS_ENVIRONMENT==='qa'&&request.method==='GET'&&new URL(request.url).pathname==='/health')return Response.json({ok:true,status:'ready',pdfTransferProtocol:'BZR-PDF-MULTIPART-1',historicalReplayScope:env.PHIOS_BZR_HISTORICAL_REPLAY_QA==='true'&&env.REPORT_PROVIDER_LIVE_ALLOWED!=='true'?'BZR_HISTORICAL_REPLAY_QA_1':null,...(qaRetainedPdfAllowed(env)?{protocol:QA_RETAINED_PDF_PROTOCOL,profiles:[QA_RETAINED_PDF_PROFILE],finalizationMode:'QA_IDENTITY_RETENTION_NOT_LEGACY_OPTIMIZER',maxPdfBytes:QA_RETAINED_PDF_MAX_BYTES}:{})},{headers:{'cache-control':'no-store'}});
+  if(new URL(request.url).pathname==='/finalize')return finalizeQaRetainedSourcePdf(request,env);
   // No public endpoint. Only Pages' private service binding may invoke this worker.
   if(env.PHIOS_ENVIRONMENT!=='qa'||request.method!=='POST'||!['/verify','/pdf'].includes(new URL(request.url).pathname))return new Response(null,{status:404});
   let browser,stage='INPUT';const startedAt=Date.now(),timings={};

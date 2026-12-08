@@ -175,6 +175,7 @@ export function projectKapSources(bundle, depth = DEFAULT_DEPTH) {
   return (bundle?.sources || []).slice(0, profile.sourceItems).map(source => Object.freeze({
     sourceId: source.sourceId,
     sourceType: source.sourceType,
+    ...(source.selected===true&&Number.isInteger(source.selectedRelevanceRank)?{selected:true,selectedRelevanceRank:source.selectedRelevanceRank}:{}),
     sourceBinaryDigest: source.sourceBinaryDigest,
     sourceSha256: source.sourceSha256,
     sourceDigest: source.sourceDigest,
@@ -360,7 +361,7 @@ export function composeKapAnswerProjection({ bundle, coverageDecision, depth = D
   };
 }
 
-export async function runAskPhiosPipeline({ input, request, env = {}, depth = DEFAULT_DEPTH, retrievalOptions = {}, scopeDisposition = 'KNOWLEDGE_QUERY', now = new Date() }) {
+export async function runAskPhiosPipeline({ input, request, env = {}, depth = DEFAULT_DEPTH, retrievalOptions = {}, scopeDisposition = 'KNOWLEDGE_QUERY', now = new Date(), freeAskTransportActor = null }) {
   if(isBookViiManuscriptRequest(input?.question)) {
     const bundle={bundleId:'KAP-BOOK-VII-MANUSCRIPT-DENIED',question:{text:input.question,locale:input.locale||'zh-Hans'},sources:[],unknowns:[{code:'PROTECTED_MANUSCRIPT_ACCESS_DENIED'}],retrieval:{}};
     return {...composeKapAnswerProjection({bundle,coverageDecision:{status:'INSUFFICIENT_COVERAGE',answerCompositionEligible:false,reasonCodes:['PROTECTED_MANUSCRIPT_ACCESS_DENIED']},depth,now}),kirR2:{status:'KIR_R2_NOT_APPLIED',applied:false}};
@@ -390,7 +391,7 @@ export async function runAskPhiosPipeline({ input, request, env = {}, depth = DE
   const executionPolicy=publicAskExecutionPolicy({env});
   let publicProvider=null;
   if(executionPolicy.providerAllowed&&relevanceEstablished){try{
-    publicProvider=await createFreeAskPublicProvider({env,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,sourceNativeAnswered:acceptedSourceNativeUnit});
+    publicProvider=await createFreeAskPublicProvider({env,transportActor:freeAskTransportActor,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,sourceNativeAnswered:acceptedSourceNativeUnit});
   }catch{/* Account/policy/ledger failure preserves the original deterministic answer. */}}
   const kir = publicProvider ? await runKirR2ProductionProjection({
     question: input?.question || grounding.groundingBundle?.question?.text || '',

@@ -85,7 +85,10 @@ const fakeTransport=async(_url,options)=>{
 };
 // Explicit fixture transport only; no global fetch and no real API key.
 const fixtureContext={...a,env:{...env,REPORT_ZERO_COST_REPLAY:'true',REPORT_PROVIDER_LIVE_ALLOWED:'true',OPENAI_API_KEY:'SYNTHETIC_OFFLINE_KEY'}};
-const fixtureGenerator=(context,selected)=>generateProductionAccountZiweiCandidate(context,selected,{generateCandidate:(ctx,s,deps)=>generateZiweiVfrR1Candidate(ctx,s,{...deps,fetcher:fakeTransport})});
+// Explicit synthetic pricing/availability exists only behind the original local replay port.
+// It does not modify the real model registry, grant Provider access or reserve money.
+const fixturePaidPlannerModel=Object.freeze({providerId:'OPENAI',modelId:'gpt-5.6-sol',status:'AVAILABLE',accountAvailabilityVerified:true,pricingVerified:true,source:'LOCAL_SYNTHETIC_FIXTURE_NOT_PROJECT_APPROVAL',verifiedAt:new Date(Date.now()-60000).toISOString(),reviewAfter:new Date(Date.now()+86400000).toISOString(),inputPricePerMillion:5,cachedInputPricePerMillion:.5,outputPricePerMillion:30,longContextInputThresholdTokens:272000,longContextPricing:{input:10,cachedInput:1,output:45},contextTokens:1050000,maxOutputTokens:128000});
+const fixtureGenerator=(context,selected)=>generateProductionAccountZiweiCandidate(context,selected,{generateCandidate:(ctx,s,deps)=>generateZiweiVfrR1Candidate(ctx,s,{...deps,fetcher:fakeTransport,paidPlannerModel:fixturePaidPlannerModel})});
 const candidate=await fixtureGenerator(fixtureContext,selection);
 assert.equal(fakeTransportCalls,5);
 const [retry,parallel]=await Promise.all([fixtureGenerator(fixtureContext,selection),fixtureGenerator(fixtureContext,selection)]);
@@ -155,7 +158,7 @@ const releasePayload=sqlite.prepare('SELECT payload FROM runtime_artifacts WHERE
 const inactive=JSON.parse(releasePayload);inactive.releaseStatus='INACTIVE';sqlite.prepare('UPDATE runtime_artifacts SET payload=? WHERE artifact_id=?').run(JSON.stringify(inactive),released.reportId);await assert.rejects(()=>openAccountZiweiMaterial(releaseContext,released.reportId));sqlite.prepare('UPDATE runtime_artifacts SET payload=? WHERE artifact_id=?').run(releasePayload,released.reportId);
 for(const path of ['vfrDeepManuscriptDigest','vfrCompactAuthoringPackDigest']){const changed=structuredClone(candidate);changed.snapshot.semanticContent[path]='TAMPERED';await assert.rejects(()=>assertMethodGeneration(changed));}
 const invalidProfileCalls=fakeTransportCalls;
-await assert.rejects(()=>generateProductionAccountZiweiCandidate(fixtureContext,selection,{generateCandidate:(ctx,selected,deps)=>generateZiweiVfrR1Candidate(ctx,selected,{...deps,fetcher:fakeTransport,methodProfile:{unresolvedFields:['authority']}})}));assert.equal(fakeTransportCalls,invalidProfileCalls);
+await assert.rejects(()=>generateProductionAccountZiweiCandidate(fixtureContext,selection,{generateCandidate:(ctx,selected,deps)=>generateZiweiVfrR1Candidate(ctx,selected,{...deps,fetcher:fakeTransport,paidPlannerModel:fixturePaidPlannerModel,methodProfile:{unresolvedFields:['authority']}})}));assert.equal(fakeTransportCalls,invalidProfileCalls);
 import {EncryptJWT} from 'jose';
 import {onRequest as sharedProofApi} from '../functions/api/shared-report-e2e-proof.js';
 import {onRequest as stabilityApi} from '../functions/api/shared-report-renderer-stability.js';

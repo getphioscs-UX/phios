@@ -1,3 +1,4 @@
+import {issueContinuityPaidInvoiceProof} from './continuity-paid-invoice-proof-r1.js';
 import {ensureVerifiedPaidReportJob} from '../report-delivery/paid-report-delivery-core.js';
 import {reconcilePaidReportRefundEvent} from '../report-delivery/paid-report-refund-events.js';
 import {requireStripeCommerce,commerceEnvironment} from './commerce-environment.js';
@@ -91,15 +92,16 @@ export async function processCommerceStripeEvent({env,event,fetcher,origin,clock
         assert(object.status==='paid'&&object.paid!==false&&object.amount_paid===product.amountMinor&&object.currency==='myr'&&id(object.customer)===id(subscription.customer));
         validateLineItems(object.lines,product);
         assert(Number.isSafeInteger(object.lines.data[0].period?.end));
+        if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')assert(Number.isSafeInteger(object.lines.data[0].period?.start)&&object.lines.data[0].period.start<object.lines.data[0].period.end);
         invoice=object;
       }
       await recordCommerceSubscription({env,order,subscription,invoice,clock});
-      if(invoice&&product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')await grantContinuityQuota(env,{ownerAccountId:order.customer_id,subscriptionId:subscription.id,sourceId:invoice.id,kind:'INVOICE',purchaseId:'pur_'+order.checkout_attempt_id,periodStart:invoice.lines.data[0].period.start,periodEnd:invoice.lines.data[0].period.end},clock);
+      if(invoice&&product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')await grantContinuityQuota(env,{ownerAccountId:order.customer_id,subscriptionId:subscription.id,sourceId:invoice.id,kind:'INVOICE',purchaseId:'pur_'+order.checkout_attempt_id,periodStart:invoice.lines.data[0].period.start,periodEnd:invoice.lines.data[0].period.end,paidInvoiceProof:issueContinuityPaidInvoiceProof(env,{ownerAccountId:order.customer_id,subscriptionId:subscription.id,sourceId:invoice.id,purchaseId:'pur_'+order.checkout_attempt_id,periodStart:invoice.lines.data[0].period.start,periodEnd:invoice.lines.data[0].period.end})},clock);
       commerceLog('SUBSCRIPTION_UPDATED',{order_id:orderId,stripe_event_id:event.id,status:subscription.status});
     }else if(['refund.created','refund.updated','refund.failed'].includes(event.type)&&env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'){
       await reconcilePaidReportRefundEvent(env,event,clock);
     }else if(event.type==='charge.refunded'){
-      const refund=await refundCommerceOrder(env,object);
+      const refund=await refundCommerceOrder(env,object,{fetcher});
       assert(refund);orderId=refund.orderId;
       commerceLog('REFUND_RECORDED',{order_id:orderId,stripe_event_id:event.id});
     }else if(event.type==='payment_intent.succeeded'){

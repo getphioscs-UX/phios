@@ -1,3 +1,4 @@
+import {isEcrSection11ProfileSourceRead,withEcrSection11ReadOnlySource} from '../_lib/isolated-ecr-section11-scope-r1.js';
 import {prepareLocalPrivatePdf,deliverLocalPrivatePdf,LOCAL_PDF_TYPE} from './local-private-pdf-artifact.js';
 import {prepareLocalLargePrivatePdf,deliverLocalLargePrivatePdf,reuseLocalLargePrivatePdf,LARGE_LOCAL_PDF_TYPE} from './local-large-private-pdf-artifact.js';
 import {purgeLocalLargePdfsForRuntime} from './local-private-pdf-lifecycle.js';
@@ -84,7 +85,8 @@ async function purgeExpiredProfileEvidence({db,key,userId,now,context}){
 }
 async function experienceLane(context,{db,key,userId,url,readAssessment}){
  const host=url.hostname;
- if(context.env?.PHIOS_PERSONAL_EVIDENCE_LOCAL!=='true'||!['127.0.0.1','localhost','[::1]'].includes(host))throw evidenceError('EVIDENCE_LOCAL_CANDIDATE_ONLY',403);
+ const section11SourceRead=await isEcrSection11ProfileSourceRead(context);if(!section11SourceRead&&(context.env?.PHIOS_PERSONAL_EVIDENCE_LOCAL!=='true'||!['127.0.0.1','localhost','[::1]'].includes(host)))throw evidenceError('EVIDENCE_LOCAL_CANDIDATE_ONLY',403);
+ if(section11SourceRead){context=withEcrSection11ReadOnlySource(context);db=context.env.RUNTIME_DB;}
  const now=new Date().toISOString();
  const validId=id=>typeof id==='string'&&/^PEX-[a-f0-9]{64}$/.test(id);
  async function revisions(id){

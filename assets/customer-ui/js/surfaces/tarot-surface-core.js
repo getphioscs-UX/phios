@@ -1,3 +1,6 @@
+import {renderSymbolicReportPreview, clearSymbolicReportPreview} from './symbolic-report-preview-r1.js';
+import {tarotCardNameZh} from './tarot-card-names-zh-r1.js';
+import {mountSymbolicIntake} from './symbolic-reading-intake-r1.js';
 import {startRitual} from './ritual-sequence.js';
 import {renderQuestionConnection} from './symbolic-question-connection-r2.js';
 const q = (selector, scope = document) => scope.querySelector(selector);
@@ -353,14 +356,15 @@ function installation(scope = document) {
     updateButton();
   }
 
+  let intake;
+  let drawIntake=null;
+  let readingIntake=null;
   let shuffling=false;
   async function startDraw() {
     if(shuffling)return;
-    const questionNode = q('[data-symbolic-question]', scope);
-    if (!questionNode?.value?.trim()) {
-      questionNode?.focus();
-      return;
-    }
+    const confirmed=intake?.requireConfirmed();
+    if (!confirmed || state.isExecuting) return;
+    drawIntake=confirmed;
     shuffling=true;
 
     const host=q('[data-card-picker]',scope);
@@ -388,7 +392,9 @@ function installation(scope = document) {
 
   function localizedReadingText(text,composition=state.currentView?.spreadComposition){
     let value=String(text??'');
-    return isZh()?value.replaceAll('Reality context','现实上下文').replaceAll('Waite','韦特'):value;
+    if(!isZh())return value;
+    for(const card of composition?.positionReadings||[]) value=value.replaceAll(card.canonicalTitle,tarotCardNameZh(card));
+    return value.replaceAll('Reality context','现实上下文').replaceAll('Waite','韦特');
   }
 
   function render(view) {
@@ -404,8 +410,8 @@ function installation(scope = document) {
     if (drawDisplay) {
       drawDisplay.innerHTML = `<div class="sp-card-grid sp-card-grid--reading">${arr(view.hierarchy?.find(entry => entry.id === 'PROJECTION')?.data?.cards).map((card,index) => `
         <article class="sp-card">
-          <div class="sp-card__art">${card.artwork?.src ? `<img src="${esc(card.artwork.src)}" alt="${esc(card.canonicalTitle)}" loading="lazy">` : ''}</div>
-          <div class="sp-card__body"><p>${esc(card.canonicalTitle)}</p></div>
+          <div class="sp-card__art">${card.artwork?.src ? `<img src="${esc(card.artwork.src)}" alt="${esc(isZh()?tarotCardNameZh(card):card.canonicalTitle)}" loading="lazy">` : ''}</div>
+          <div class="sp-card__body"><p>${esc(isZh()?tarotCardNameZh(card):card.canonicalTitle)}</p></div>
         </article>
       `).join('')}</div>`;
     }
@@ -414,7 +420,7 @@ function installation(scope = document) {
       interpretationDisplay.innerHTML = renderQuestionConnection(view,isZh()?'zh-Hans':'en') + composition.positionReadings.map((item,index) => `
         <article class="sp-reading-card">
           <p class="sp-kicker">${esc(t(item.position.labelEn, item.position.labelZhHans))}</p>
-          <h4>${esc(item.canonicalTitle)}</h4>
+          <h4>${esc(isZh()?tarotCardNameZh(item):item.canonicalTitle)}</h4>
           <p>${esc(localizedReadingText(t(item.composedReading.en, item.composedReading.zhHans),composition))}</p>
           <div class="sp-reading-question"><strong>${esc(t('Reality question', '现实追问'))}</strong><p>${esc(t(item.positionPrompt.en, item.positionPrompt.zhHans))}</p></div>
         </article>
@@ -424,14 +430,20 @@ function installation(scope = document) {
     if (realityDisplay) realityDisplay.innerHTML = `<p>${esc(localizedReadingText(t(composition.realityComparison.summary.en, composition.realityComparison.summary.zhHans),composition))}</p>`;
     const nextDisplay = q('[data-next-display]', scope);
     if (nextDisplay) nextDisplay.innerHTML = `<p>${esc(localizedReadingText(t(composition.wholeSpreadSynthesis.decisionBoundary.en, composition.wholeSpreadSynthesis.decisionBoundary.zhHans),composition))}</p>`;
-    setExecutionStatus(t('Basic reading ready. No LLM interpretation was generated.', '基础读取已生成，未调用 LLM 深入解读。'), 'done');
-    const save=q('[data-symbolic-save]',scope);if(save)save.disabled=!(state.saveTransportAllowed&&state.contextPayload?.account?.saveContractAvailable===true&&!state.savedReadingId);
+    renderSymbolicReportPreview(results,{method:'TAROT',locale:isZh()?'zh-Hans':'en',reading:view,intake:readingIntake,figure:composition.positionReadings.map(card=>t(card.position.labelEn,card.position.labelZhHans)+' · '+(isZh()?tarotCardNameZh(card):card.canonicalTitle)+' · '+(card.orientation==='REVERSED'?t('Reversed','逆位'):t('Upright','正位')))});
+    setExecutionStatus(t('Basic reading ready.','基础阅读已生成。'), 'done');
+    const save=q('[data-symbolic-save]',scope);if(save)save.disabled=!(state.saveTransportAllowed&&(state.contextPayload?.account?.explicitSaveAvailable===true||state.contextPayload?.account?.saveContractAvailable===true)&&!state.savedReadingId);
     results.scrollIntoView({ behavior: 'smooth' });
   }
 
   async function execute() {
     if (state.isExecuting) return;
-    const question = q('[data-symbolic-question]', scope)?.value?.trim() || '';
+    const confirmed=intake?.requireConfirmed();
+    if(!confirmed || confirmed!==drawIntake){
+      setExecutionStatus(t('Confirm your current details and start a new draw.','确认当前资料后，请开始新的选牌。'),'info');
+      return;
+    }
+    const question = confirmed.confirmedQuestion;
     const executeButton = q('[data-symbolic-execute]', scope);
     state.isExecuting = true;
     updateButton();
@@ -448,6 +460,7 @@ function installation(scope = document) {
         body: JSON.stringify({
           method: METHOD,
           question,
+          locale:confirmed.locale,
           spreadId: state.spreadId,
           selectedCardIds: [...state.selectedCardIds],
           useCurrentRealityContext: q('[data-use-reality-context]', scope)?.checked === true
@@ -456,6 +469,7 @@ function installation(scope = document) {
       });
       const payload = await response.json();
       if (!response.ok || !payload.ok){const error=new Error(payload?.error?.code||'EXECUTION_FAILED');error.serviceUnavailable=response.status>=500||response.status===423;error.contentReviewPending=response.status===409&&payload?.error?.code==='TAROT_SELECTED_CARD_CONTENT_REVIEW_PENDING';throw error;}
+      readingIntake=confirmed;
       state.savedReadingId=null;render(payload.publicView);
     } catch (error) {
       const timedOut = error?.name === 'AbortError' || String(error?.message || '').includes('timeout');
@@ -481,13 +495,15 @@ function installation(scope = document) {
     if (!button) return;
     button.addEventListener('click', () => {
       state.currentView = null;
+      readingIntake=null;
+      drawIntake=null;
       state.savedReadingId=null;
       const save=q('[data-symbolic-save]',scope);if(save)save.disabled=true;
       const saveStatus=q('[data-save-status]',scope);if(saveStatus)saveStatus.textContent='';
       state.selectedCardIds = [];
       state.shuffledCardIds = [];
       const results = q('[data-symbolic-results]', scope);
-      if (results) results.hidden = true;
+      if (results) { clearSymbolicReportPreview(results); results.hidden = true; }
       chooseSpread(state.spreadId);
       setExecutionStatus('');
       q('[data-reading-step="draw"]', scope)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -501,6 +517,7 @@ function installation(scope = document) {
       const [spreadPayload, questionPayload] = await Promise.all(requests);
       state.spreadRegistry = spreadPayload;
       state.questionGuide = questionPayload || null;
+      intake=mountSymbolicIntake(q('[data-symbolic-question]',scope));
       renderSpreadSelector();
       if (state.questionGuide) renderQuestionGuide();
       else chooseSpread(state.spreadId);
@@ -510,11 +527,12 @@ function installation(scope = document) {
       q('[data-reshuffle]', scope)?.addEventListener('click', () => startDraw().catch(() => setExecutionStatus(t('Tarot is temporarily unavailable.', '塔罗暂时无法运行。'), 'error')));
       q('[data-symbolic-execute]', scope)?.addEventListener('click', () => execute());
       q('[data-symbolic-save]',scope)?.addEventListener('click',async()=>{
-        if(!state.currentView||state.savedReadingId||!state.saveTransportAllowed)return;
-        if(!confirm(t('Save this exact question and draw to your account?','把本次问题和选牌保存到你的账户吗？')))return;
+        if(!state.currentView||!readingIntake||state.savedReadingId||!state.saveTransportAllowed)return;
+        const reading=state.currentView;
+        if(!confirm(t('Save the confirmed question and draw to your account? The original question and background stay on this page.','把确认题和选牌保存到账户吗？原题和背景只保留在本页。')))return;
         const button=q('[data-symbolic-save]',scope),note=q('[data-save-status]',scope);button.disabled=true;
-        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading:state.currentView})}),payload=await response.json();if(!response.ok)throw Error();state.savedReadingId=payload.recordId;if(note)note.textContent=t('Saved to Account. Reopening uses this same draw.','已保存到账户；重开使用同一次选牌。');}
-        catch{if(note)note.textContent=t('Save was not confirmed. No new draw or purchase was made.','尚未确认保存；没有重新抽牌或购买。');button.disabled=false;}
+        try{const response=await fetch('/api/symbolic-method-save',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({method:'TAROT',reading,retentionConsent:{accepted:true,policyVersion:'SYMBOLIC-ACCOUNT-EXPLICIT-SAVE-v1'}})}),payload=await response.json();if(!response.ok||payload.ok!==true)throw Error();if(state.currentView!==reading)return;state.savedReadingId=payload.recordId;if(note)note.textContent=t('Confirmed question and draw saved. Background and original wording were not saved.','确认题和选牌已保存。背景及原题措辞未保存。');}
+        catch{if(state.currentView!==reading)return;if(note)note.textContent=t('Save was not confirmed. No new draw or purchase was made.','尚未确认保存；没有重新抽牌或购买。');button.disabled=false;}
       });
       q('[data-symbolic-question]', scope)?.addEventListener('input', state.questionGuide ? checkQuestion : updateButton);
       q('[data-use-reality-context]', scope)?.addEventListener('change', () => loadContext());

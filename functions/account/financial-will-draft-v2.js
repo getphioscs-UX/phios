@@ -1,3 +1,4 @@
+import {financialStatementPeriod} from './financial-statement-rows-r1.js';
 import {validateFinancialWillDraft} from './financial-will-draft-schema.js';
 import {assertNoPersistedIdentity} from './person-use-policy.js';
 import {validateToolScenarios} from '../financial/calculation-runtime/customer-finance-tools.js';
@@ -16,6 +17,8 @@ export function validateDraftVersion(kind,payload,version){
  if(version!==FW_V2)invalid('DRAFT_SCHEMA_UNSUPPORTED');
  assertNoPersistedIdentity(payload);
  const copy=structuredClone(payload),legacy=structuredClone(payload);
+ if(kind==='FINANCIAL'&&'monthlyIncomeBasis' in copy){if(!['NET','GROSS','UNSPECIFIED'].includes(copy.monthlyIncomeBasis))invalid('FINANCIAL_INCOME_BASIS_INVALID');delete legacy.monthlyIncomeBasis;}
+ if(kind==='FINANCIAL'&&'statementRows' in copy){financialStatementPeriod(copy);delete legacy.statementRows;}
  if(kind==='FINANCIAL'&&'publicationFacts' in copy){validatePublicationFacts(copy.publicationFacts);delete legacy.publicationFacts;}
  if(kind==='FINANCIAL'&&'toolScenarios' in copy){validateToolScenarios(copy.toolScenarios);delete legacy.toolScenarios;}
  if(kind==='FINANCIAL'&&'jurisdictionProfile' in copy){validateJurisdictionProfile(copy.jurisdictionProfile);delete legacy.jurisdictionProfile;}

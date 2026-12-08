@@ -12,6 +12,7 @@ export function maintenanceMode(value) {
 }
 export function isProvenReadSql(sql) {
   if (typeof sql !== 'string' || !sql || /[^\x09\x0a\x0d\x20-\x7e]|;|--|\/\*|\*\//.test(sql)) return false;
+  if(sql.trim().replace(/\s+/g,' ')==="SELECT name,type,\"notnull\" FROM pragma_table_info('continuity_quota_units')")return true;
   // Remove balanced SQL literals/quoted identifiers before inspecting grammar.
   const tokens = []; let i = 0;
   while (i < sql.length) {

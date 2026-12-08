@@ -1,3 +1,4 @@
+import {isServerAsk2Answer} from '../ask2/ask2-public-composer.js';
 import {deepFreeze,list,localeOf,safeUrl,text} from './projection-common.js';
 import {safeSources,publicSourceUrl,customerText,customerSourceLabel,NO_SUPPORT_COPY} from '../_lib/knowledge-source-eligibility.js';
 
@@ -7,7 +8,9 @@ export const KNOWLEDGE_CUSTOMER_PUBLIC_FIELDS=Object.freeze(['surface','locale',
 const ref=value=>{let n=2166136261;for(const c of String(value))n=Math.imul(n^c.charCodeAt(0),16777619)>>>0;return 'ref-'+n.toString(16).padStart(8,'0');};
 const finite=value=>Number.isFinite(value)?value:null;
 const range=value=>value&&typeof value==='object'?{start:finite(value.start),end:finite(value.end)}:null;
-export function projectKnowledgeAnswerForCustomer(payload={}, {locale='en',currentFacts=null}={}){
+export function projectKnowledgeAnswerForCustomer(payload={}, {locale='en',currentFacts=null,serverAsk2Client=null}={}){
+ if(isServerAsk2Answer(serverAsk2Client))return deepFreeze({surface:'ASK',locale:localeOf(locale),state:serverAsk2Client.answerState,question:serverAsk2Client.question,answer:{text:serverAsk2Client.directAnswer,supporting:[]},basedOn:{sources:serverAsk2Client.sourceGrounding.map(x=>({label:x.title,href:publicSourceUrl(x.href),excerpt:x.excerpt})),statement:locale==='zh-Hans'?'本次来源与可复核计算；缺失项目保持未知。':'Sources and reproducible calculations for this question; missing items remain Unknown.'},limits:{items:serverAsk2Client.unknown.details},relatedKnowledge:[],possibleNextStep:{kind:'REVIEW_SOURCES',label:locale==='zh-Hans'?'核对来源与未决事项':'Review sources and unknowns'},currentFacts:{state:currentFacts?.state||'NOT_USED',evidence:[]},handoff:{available:false}});
+
  payload=payload&&typeof payload==='object'&&!Array.isArray(payload)?payload:{};
  const lang=localeOf(locale),cka=payload.cka||payload,answer=cka.clientAnswer||payload.ask2?.client||{};
  const denied=['NO_SUPPORTED_ANSWER','COMPARATIVE_EXPLANATION_UNIT_REQUIRED'].includes(payload.grounding?.answerAssessment?.state);
@@ -18,7 +21,7 @@ export function projectKnowledgeAnswerForCustomer(payload={}, {locale='en',curre
  if(!evidence.length){
   evidence=safeSources(list(answer.sourcesGrounding).map(s=>({...s,sourceType:s.sourceType,sourceId:s.sourceId,text:s.excerpt})));
  }
- if(denied||prediction)evidence=[];
+ if(denied||prediction||payload.coverage?.answerCompositionEligible===false&&payload.coverage?.shortSupportedAnswerEligible!==true)evidence=[];
  let candidate=customerText(answer.directAnswer||payload.answer?.content?.directAnswer);
  if(lang==='en'&&/[\u3400-\u9fff]/u.test(candidate))candidate='';
  if(lang==='zh-Hans'&&!/[\u3400-\u9fff]/u.test(candidate)&&/[a-z]{3}/i.test(candidate))candidate='';

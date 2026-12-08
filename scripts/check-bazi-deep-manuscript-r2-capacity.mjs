@@ -1,9 +1,10 @@
+import {BAZI_DEEP_MANUSCRIPT_PROMPT} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-prompt.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {assertBaziGenerationAdmission} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-runtime.js';
 import {invokeBaziDeepManuscript} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-provider.js';
 import {BATCHES,LOCALES,POLICY} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-contract.js';
-import {planBaziDeepManuscriptOutputBudget,baziTokenCost,estimateBaziTokens} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-budget.js';
+import {planBaziDeepManuscriptOutputBudget,baziTokenCost,estimateBaziTokens,buildBaziProviderWire} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-budget.js';
 import {buildBaziManuscriptSchema} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-schema.js';
 import {projectBaziBatchAuthority,buildPriorSectionSummary} from '../functions/personal-reading/deep-manuscript/bazi-deep-manuscript-batch-authority.js';
 import {ROOT,read,write,loadBaziPlanningConfig,loadBaziReviewAuthority} from './lib/bazi-deep-manuscript-review.mjs';
@@ -22,7 +23,14 @@ check('08 pricing',()=>assert.deepEqual(model.pricing.short,{input:4,cachedInput
 check('09 long tier and threshold',()=>{assert.equal(model.pricing.longContextInputThresholdTokens,272000);assert.deepEqual(model.pricing.long,{input:8,cachedInput:.8,output:30});});
 check('10 unverified capacity removed',()=>assert(!policy.planningModelConstraints));
 check('11 legacy 8K cannot replace admitted model',()=>{const legacy={maxOutputTokens:8000,contextTokens:64000};const config=loadBaziPlanningConfig(legacy);assert.deepEqual(config.model,read(config.policy.modelManifestPath));assert(plans.every(p=>p.plannedMaxOutputTokens>legacy.maxOutputTokens));});
-for(let i=0;i<3;i++)check(`${12+i} CALL ${i+1} independent calculated plan`,()=>assert.deepEqual(plans[i],Object.fromEntries(Object.keys(plans[i]).map(k=>[k,r.batches[i][k]]))));
+// Frozen historical capacity receipts stay unchanged. Assert every current plan field
+// against those same content/output values plus independently computed full-wire costs.
+for(let i=0;i<3;i++)check(`${12+i} CALL ${i+1} independent calculated plan`,()=>{
+ const a=args(i),old=r.batches[i],wire={model:model.modelId,store:false,reasoning:{effort:old.reasoningEffort||'medium'},input:[{role:'system',content:BAZI_DEEP_MANUSCRIPT_PROMPT},{role:'user',content:JSON.stringify({authority:a.authority,priorSummary:a.priorSummary,requestedUnits:a.units})}],text:{format:{type:'json_schema',name:'bazi_deep_manuscript',strict:true,schema:buildBaziManuscriptSchema(a.units)}},max_output_tokens:old.plannedMaxOutputTokens};
+ const input=Buffer.byteLength(JSON.stringify(wire),'utf8')+4096,rates=input>model.pricing.longContextInputThresholdTokens?model.pricing.long:model.pricing.short,expected=(input*rates.input+old.expectedGeneratedTokens*rates.output)/1e6;
+ const successor={...old,estimatedInputTokens:input,plannedInputTokens:input,projectedContextUse:input+old.plannedMaxOutputTokens,expectedCost:expected,estimatedCost:expected,configuredWorstCaseCost:Math.ceil(input*rates.input*1.25+old.plannedMaxOutputTokens*rates.output)/1e6,estimationMethod:'FULL_PROVIDER_WIRE_UTF8_PLUS_4096_ALL_30M_WRITE',estimator:'Conservative UTF-8 byte upper bound including actual prompt, schema and payload; 4096 boundary tokens; all input at 30m write tariff'};
+ assert.deepEqual(plans[i],Object.fromEntries(Object.keys(plans[i]).map(k=>[k,successor[k]])));
+});
 check('15 reasoning reserve',()=>assert(plans.every(p=>p.reasoningReserveTokens>=25000)));
 check('16 structured reserve',()=>assert(plans.every(p=>p.structuredOutputReserveTokens>0)));
 check('17 explicit safety factor',()=>assert(plans.every(p=>p.safetyFactor>=1.15&&p.safetyFactor<=1.3)));
@@ -72,7 +80,7 @@ check('Long-context boundary prices entire request',()=>{const at=model.pricing.
 check('Unsafe and near-limit distinct calculated states',()=>{const base=args(0);const unsafe=planBaziDeepManuscriptOutputBudget({...base,model:{...model,maxOutputTokens:plans[0].plannedMaxOutputTokens-1}});assert.equal(unsafe.reason,'BATCH_TOO_LARGE_FOR_3_CALL_PLAN');const near=planBaziDeepManuscriptOutputBudget({...base,model:{...model,maxOutputTokens:Math.ceil(plans[0].plannedMaxOutputTokens/.9)}});assert.equal(near.capacityAdmission,'NEAR_LIMIT');assert.equal(near.reason,'THREE_CALL_CAPACITY_REVIEW_REQUIRED');assert.equal(near.allowed,false);});
 check('Context capacity independently enforced',()=>{const p=planBaziDeepManuscriptOutputBudget({...args(0),model:{...model,contextTokens:plans[0].projectedContextUse-1}});assert.equal(p.capacityAdmission,'UNSAFE');});
 check('Transport envelope without semantics or maxLength',()=>assert(!/maxLength|coreMeaning|structuralMechanism/.test(JSON.stringify(buildBaziManuscriptSchema(args(0).units)))));
-check('No capacity probe; first effort medium',()=>{assert.equal(policy.reasoningEffort,'medium');const code=fs.readFileSync('functions/personal-reading/deep-manuscript/bazi-deep-manuscript-provider.js','utf8');assert(code.includes('reasoning:{effort:request.plan.reasoningEffort'));assert(code.includes('incompleteReason:data.incomplete_details'));});
+check('No capacity probe; first effort medium',()=>{assert.equal(policy.reasoningEffort,'medium');const code=fs.readFileSync('functions/personal-reading/deep-manuscript/bazi-deep-manuscript-provider.js','utf8');assert(code.includes('JSON.stringify(buildBaziProviderWire(request))'));const wire=buildBaziProviderWire({model:model.modelId,plan:{plannedMaxOutputTokens:1},systemPrompt:'synthetic',payload:{},schema:{}});assert.equal(wire.reasoning.effort,'medium');assert(code.includes('incompleteReason:data.incomplete_details'));});
 check('Generated telemetry captures reasoning and technical truncation',()=>{const code=fs.readFileSync('functions/personal-reading/deep-manuscript/bazi-deep-manuscript-runtime.js','utf8');assert(code.includes('output_tokens_details?.reasoning_tokens'));assert(code.includes('TECHNICAL_TRUNCATION'));assert(code.includes('visibleManuscriptTokenEstimate'));});
 write('.tmp/bazi-deep-manuscript-r2-capacity/CAPACITY-CHECK-EVIDENCE.json',{status:'PASS',groups:tests.length,tests,providerCalls:0,providerCostUsd:0,REPORT_PROVIDER_LIVE_ALLOWED:false});
 console.log(`PASS capacity ${tests.length} groups; providerCalls=0, cost=$0.`);

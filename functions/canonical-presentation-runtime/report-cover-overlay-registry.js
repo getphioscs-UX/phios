@@ -8,7 +8,7 @@ export const REPORT_COVER_OVERLAY_REGISTRY=Object.freeze({
   {left:36.0,top:84.0,width:27.0,height:2.5,align:'center',mask:true},
   {left:67.0,top:84.0,width:25.0,height:2.5,align:'center',mask:true})),
  ZWR:base('ZWR','RPT-ZIWEI-P01-COVER-v1',slots(
-  {left:8.5,top:86.0,width:25.5,height:1.8,align:'center'},
+  {left:8.25,top:86.0,width:26.0,height:1.8,align:'center'},
   {left:36.0,top:86.0,width:27.0,height:1.8,align:'center'},
   {left:67.0,top:86.0,width:25.0,height:1.8,align:'center'})),
  AST:base('AST','RPT-ASTROLOGY-P01-COVER-v1',slots(

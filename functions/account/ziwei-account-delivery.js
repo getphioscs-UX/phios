@@ -1,6 +1,7 @@
+import {bindZiweiR13Publication} from '../report-delivery/ziwei-r2-publication-binding.js';
 import {deliverCurrentAccountZiweiR2} from './ziwei-current-native-delivery-r2.js';
 import {readMethodPdfMultipart} from '../report-delivery/method-pdf-transfer.js';
-import {assertZiweiPdfScope,persistAccountZiweiPdf,assertAccountZiweiFinalArtifact,accountZiweiPdfLink} from './ziwei-pdf-delivery.js';
+import {hasZiweiR6QaPublicationRegistration,requireZiweiR6QaPublication,assertZiweiPdfScope,persistAccountZiweiPdf,assertAccountZiweiFinalArtifact,accountZiweiPdfLink} from './ziwei-pdf-delivery.js';
 import {cachedMethodDelivery,methodCacheIdentity} from '../report-delivery/method-delivery-cache.js';
 import {sha256Stable} from '../interpretation-runtime/mir7-utils.js';
 import {assertMethodRenderReceipt,methodMaterialIdentity,assertMethodGeneration} from '../report-delivery/method-render-contract.js';
@@ -48,7 +49,9 @@ export async function handoffFinalAccountZiwei(context,{candidate,html,verificat
 export async function generateAndReleaseAccountZiwei(context,selection,{generateCandidate=generateAccountZiweiCandidate,loadFinalPublication=null}={}){
  controlledZiweiIdentity(context);
  if(!context.env.METHOD_REPORT_RENDERER?.fetch)throw fail('REPORT_BROWSER_VERIFIER_NOT_CONFIGURED',503);
- const candidate=selection?.reportMode!=null||selection?.realityBriefId!=null?await generateContextualAccountZiweiCandidate(context,selection):await generateCandidate(context,selection);
+ const qualified=hasZiweiR6QaPublicationRegistration(context)?await requireZiweiR6QaPublication(context,{stage:'AUTHORING',selection}):null;
+ let candidate=selection?.reportMode!=null||selection?.realityBriefId!=null?await generateContextualAccountZiweiCandidate(context,selection):await generateCandidate(context,selection);
+ if(qualified){candidate=await bindZiweiR13Publication(candidate);candidate.qaPublicationRef=qualified.reference;await requireZiweiR6QaPublication(context,{candidate,stage:'ISSUE_CURRENT_SOURCE',reportId:candidate.paidReportBinding?.reportId});return deliverCurrentAccountZiweiR2(context,candidate,{loadSubject:loader(context.env)});}
  // An actual private server browser verifier must be configured. Customer claims
  // and local test receipts cannot cross this boundary.
  await assertMethodGeneration(candidate);
