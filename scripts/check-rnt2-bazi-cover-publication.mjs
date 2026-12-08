@@ -1,21 +1,43 @@
 import fs from 'node:fs';
+import assert from 'node:assert/strict';
 import {buildBaziCustomerPublication,readingPublicationTime} from '../functions/personal-reading/bazi-customer-publication.js';
-import {createReportSubjectPresentation} from '../functions/canonical-presentation-runtime/report-cover-subject.js';
+import {createReportSubjectPresentation,assertReportSubjectBinding,reportBirthInputFingerprint} from '../functions/canonical-presentation-runtime/report-cover-subject.js';
+import {sha256Stable} from '../functions/interpretation-runtime/mir7-utils.js';
 import {renderPublicationReport} from '../assets/customer-ui/js/personal-products/publication-report-pages.js';
-
-const source=JSON.parse(fs.readFileSync('docs/guided-report-successor-r2/bazi-source.json','utf8'));
-const canonicalBirthInput={
- birthDate:'1989-11-15',birthTime:'22:50:00',
- birthPlace:{displayName:'Kajang',countryCode:'MY',latitude:3.0,longitude:101.8},
- timezone:{iana:'Asia/Kuala_Lumpur',utcOffsetAtBirth:'+08:00',source:'HUMAN_DECLARATION',confidence:'HIGH'},
- timeAccuracy:'EXACT',locale:'zh-Hans',consent:{granted:true},inputVersion:'MCD-3-CANONICAL-BIRTH-INPUT-v1.0.0'
-};
-const subject=await createReportSubjectPresentation({subjectReference:'QA-SELF',displayName:'RNT2 QA 客户',canonicalBirthInput,identitySourceRef:'QA_EXPLICIT_SELF_REPORT',birthSourceRef:'QA_MCD3'});
-const report=await buildBaziCustomerPublication({reading:source.reading,locale:'zh-Hans',temporalSnapshot:source.temporalSnapshot||readingPublicationTime(source.reading),full:true,reportSubjectPresentation:subject,requireSubjectOverlay:true});
-if(report.totalPages!==44)throw Error('RNT2_BZR_PUBLICATION_PAGE_COUNT:'+report.totalPages);
-if(report.intro?.[0]?.kind!=='STATIC_COVER')throw Error('RNT2_BZR_P01_NOT_STATIC_COVER');
-if(report.intro?.[0]?.subject?.subjectFingerprint!==subject.subjectFingerprint)throw Error('RNT2_BZR_P01_SUBJECT_BINDING_MISMATCH');
-const html=renderPublicationReport(report);
-for(const expected of ['RNT2 QA 客户','1989 / 11 / 15','22 : 50'])if(!html.includes(expected))throw Error('RNT2_BZR_COVER_VALUE_MISSING:'+expected);
-if(html.includes('00 : 00'))throw Error('RNT2_BZR_SYNTHETIC_TIME_LEAK');
-console.log(JSON.stringify({status:'PASS',totalPages:report.totalPages,coverKind:report.intro[0].kind,subjectFingerprint:subject.subjectFingerprint,values:['name','birthDate','birthTime']},null,2));
+const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+const source=read('docs/guided-report-successor-r2/bazi-source.json');
+const canonicalBirthInput={birthDate:'1989-11-15',birthTime:'22:50:00',birthPlace:{displayName:'Kajang',countryCode:'MY',latitude:3.0,longitude:101.8},timezone:{iana:'Asia/Kuala_Lumpur',utcOffsetAtBirth:'+08:00',source:'HUMAN_DECLARATION',confidence:'HIGH'},timeAccuracy:'EXACT',locale:'zh-Hans',consent:{granted:true},inputVersion:'MCD-3-CANONICAL-BIRTH-INPUT-v1.0.0'};
+const suppliedOverlay=await createReportSubjectPresentation({subjectReference:'QA-SELF',displayName:'RNT2 QA 客户',canonicalBirthInput,identitySourceRef:'QA_EXPLICIT_SELF_REPORT',birthSourceRef:'QA_MCD3'});
+// The historical reading has no trusted subject binding. Preserve that refusal;
+// do not manufacture semantic identity from an arbitrary rendered overlay.
+await assert.rejects(()=>buildBaziCustomerPublication({reading:source.reading,locale:'zh-Hans',temporalSnapshot:source.temporalSnapshot||readingPublicationTime(source.reading),full:true,reportSubjectPresentation:suppliedOverlay,requireSubjectOverlay:true}),/REPORT_SUBJECT_MATCH_REQUIRED/);
+// Positive identity proof reuses the original committed, synthetic controlled
+// input/calculation/reading/snapshot owner. No recalculation or new release.
+const dir='docs/acceptance/bazi-paid-report/controlled-subject-r1';
+const input=read(dir+'/governed-input.json'),calc=read(dir+'/calculation.json'),controlled=read(dir+'/zh-Hans.json'),proof=read(dir+'/proof.json');
+assert.equal(controlled.scope,'SUBJECT_BINDING_PROOF_ONLY_NOT_NEW_EDITORIAL_ACCEPTANCE');
+assert.equal(proof.productionAdmissionGranted,false);
+assert.equal(proof.release.customerProductionRelease,false);
+assert.deepEqual(calc.request.canonicalInput,input.birthInput);
+assert.equal(await sha256Stable(calc.execution.canonicalProjection),calc.receipt.calculationDigest);
+assert.equal(await reportBirthInputFingerprint(input.birthInput),calc.receipt.canonicalBirthInputFingerprint);
+assert.equal(await sha256Stable(controlled.reading),controlled.readingReceipt.readingDigest);
+assert.equal(controlled.reading.evidence.sourceNatalProjectionId,calc.execution.canonicalProjection.projectionId);
+const seed={subjectReference:input.accountPerson.personId,displayName:input.accountPerson.displayName,birthDate:input.birthInput.birthDate,birthTime:input.birthInput.birthTime,timeAccuracy:input.birthInput.timeAccuracy,identitySourceRef:'RDG_ACCOUNT_PERSON_REFERENCE:'+input.accountPerson.personId,birthSourceRef:dir+'/governed-input.json#birthInput'};
+const identity=await sha256Stable(seed);
+assert.equal(identity,calc.receipt.inputSubjectFingerprint);
+assert.equal(identity,controlled.readingReceipt.semanticSubjectFingerprint);
+assert.equal(controlled.expectedBinding.inputSubjectFingerprint,identity);
+assert.equal(controlled.expectedBinding.semanticSubjectFingerprint,identity);
+assert.equal(controlled.expectedBinding.canonicalBirthInputFingerprint,calc.receipt.canonicalBirthInputFingerprint);
+await assertReportSubjectBinding({presentation:controlled.presentation,expectedBinding:controlled.expectedBinding});
+assert.equal(await sha256Stable(controlled.snapshot),controlled.snapshotReceipt.snapshotDigest);
+assert.deepEqual(controlled.snapshot.intro[0].subject,controlled.presentation);
+assert.equal(controlled.snapshot.intro[0].kind,'STATIC_COVER');
+assert.equal(controlled.snapshot.totalPages,26);
+const html=renderPublicationReport(controlled.snapshot);
+for(const value of [input.accountPerson.displayName,'1991 / 08 / 17','09 : 20'])assert(html.includes(value),'CONTROLLED_COVER_VALUE_MISSING:'+value);
+assert(!html.includes('00 : 00'));
+await assert.rejects(()=>assertReportSubjectBinding({presentation:{...controlled.presentation,subjectReference:'WRONG'},expectedBinding:controlled.expectedBinding}),/MISMATCH/);
+await assert.rejects(()=>assertReportSubjectBinding({presentation:controlled.presentation,expectedBinding:{...controlled.expectedBinding,semanticSubjectFingerprint:'0'.repeat(64)}}),/MISMATCH/);
+console.log(JSON.stringify({status:'PASS',scope:'HISTORICAL_REFERENCE_AND_EXISTING_CONTROLLED_BINDING_ONLY',historicalUnboundOverlayRejected:true,historicalFixedPageCountNotReadmitted:true,controlledPages:26,controlledInputAndCalculationAndReadingBound:true,customerProductionRelease:false,providerCalls:0},null,2));
