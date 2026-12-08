@@ -103,13 +103,15 @@ function commercialNarrativeInstructions(method) {
     'Answer the customer-confirmed concern as stated, in the order locale. Do not turn it into a generic observation or decision exercise. Preserve the original question exactly, even if it uses another language.',
     'For enriched coordinates, use ownerCommercialKnowledge first for distinctive symbolism, personal meaning and interpretation. Use other admitted commentary where relevant, while keeping source facts, historical interpretation and modern application distinct.',
     'Keep safety, privacy, source, uncertainty and factual limits. Avoid repeatedly listing observations, dates, practical checks or disclaimers. Place concrete choices and action in their own existing chapters.',
+    'Give the shared symbolic/factual boundary once. Preserve a necessary uncertainty where it changes the interpretation, but do not restart every chapter with source validation, missing-fact inventories or a bounded-experiment checklist. Do not infer biography, intentions or future events.',
+    'Develop the actual admitted image and meaning before personal application. A generic role, stage label, capacity check or open question cannot replace the supplied card or line interpretation. Do not invent imagery or commentary absent from the supplied sources.',
     'Write naturally for a customer. Save source provenance and engineering terms for the evidence display. Do not say admitted judgment, canonical witness, or supplied editorial layer in the customer prose.'
   ];
   if (method === 'TAROT') return [...shared,
-    'T05 gives each actual card its own imagery, meaning and actual position. T06 synthesizes the spread, T07 addresses the central concern, T08 finds resources, T09 considers choice and acceptance, and T10 offers direction and a personal closing.'
+    'T03 answers the confirmed question directly. T05 gives each actual card its own admitted imagery, meaning and actual position. T06 explains how these specific cards work together instead of repeating T05. T07 develops the central symbolic tension; T08 develops a distinct blind spot or resource supported by the cards. T09 compares the stated choices and trade-offs. T10 gives a personal closing and a proportionate next step without repeating the chapter summaries.'
   ];
   return [...shared,
-    'I05 explains the primary figure, I07 interprets each actual moving line with its image, I08 explains the relating figure, and I09 synthesizes the transformation. Use I10 for readiness, I11 for trade-offs, and I12 for growth, inner balance and a personal closing.'
+    'I03 answers the confirmed question directly. I05 develops the primary figure and its supplied judgment/image; I06 explains the actual inner/outer trigram relation. I07 interprets every actual moving line through its concrete admitted line image and commentary before applying its position to this question: a generic six-stage label is not a line reading. I08 explains the actual relating figure without treating it as a predicted outcome. I09 synthesizes the specific change without repeating I05-I08. I10 addresses timing/readiness only as supported, without inventing dates. I11 compares the stated choices and trade-offs. I12 develops growth, inner balance and a personal closing, rather than another observation checklist.'
   ];
 }
 export function commercialSymbolicReportOutputInstructions(review) {

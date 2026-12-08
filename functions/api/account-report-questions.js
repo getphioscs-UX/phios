@@ -1,6 +1,6 @@
 import {personIdentity} from '../account/canonical-person-store.js';
 import {openOwnedMethodReport} from '../account/method-report-delivery.js';
-import {readReportQuestionHistory} from '../account/report-followup-store.js';
+import {readReportQuestionHistory,readSymbolicOnlineFixtureQuestionHistory} from '../account/report-followup-store.js';
 import {digest} from '../account/oidc-auth.js';
 import {requireSameOrigin} from '../account/oidc-auth.js';
 import {generateAccountReportQuestion,accountReportQuestionGenerationAvailable} from '../account/paid-report-question-generation.js';
@@ -13,6 +13,7 @@ export async function onRequestGet(context){
   const ownerAccountId=personIdentity(context).userId;
   if(context.env.PHIOS_REPORT_FOLLOWUP_QA_ENABLED!=='true'||!['local','qa','preview'].includes(context.env.PHIOS_ENVIRONMENT))throw Object.assign(Error('FOLLOWUP_NOT_ADMITTED'),{status:403});
   const reportId=new URL(context.request.url).searchParams.get('reportId');
+  const fixture=await readSymbolicOnlineFixtureQuestionHistory(context,reportId);if(fixture)return Response.json({ok:true,...fixture},{headers});
   // Reuse source owner for current person consent, entitlement and release checks.
   const {candidate}=await openOwnedMethodReport(context,reportId);
   const history=await readReportQuestionHistory(context.env,{ownerAccountId,reportId});

@@ -1,4 +1,5 @@
 import {NUM5_PRODUCT,NUM5_VERSION,loadNum5Authority,assertNum5PolicyInstalled,assertNum5RequestProof} from '../provider-cost/num-approved-request-preflight-r1.js';
+import {assertPurchasedSymbolicReportOwner} from '../account/symbolic-paid-report-owner-r1.js';
 import {reportEconomics,reportEconomicsVersion} from '../pws/commercial/commerce-economics-policy.js';
 import {inspectReportBudget} from './report-generation-budget.js';
 import {commerceEnvironment} from '../commerce/commerce-environment.js';
@@ -19,7 +20,8 @@ export async function createServerPaidReportContext({env,binding,request,model,v
   AND o.checkout_attempt_id=? AND o.environment=? AND p.purchase_state='purchased'
   AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(binding.purchaseId,binding.ownerAccountId,binding.ownerAccountId,binding.orderId,environment).first();
  if(!row)throw Error('PAID_REPORT_ORDER_ENVIRONMENT_MISMATCH');
- if(env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'){
+ const readingOwner=await assertPurchasedSymbolicReportOwner(env,binding,request);
+ if(env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&!readingOwner){
   const job=await env.RUNTIME_DB.prepare("SELECT job_id,method_code,record_json,state FROM paid_report_jobs WHERE environment=? AND owner_account_id=? AND purchase_id=? AND product_id=?").bind(environment,binding.ownerAccountId,binding.purchaseId,binding.productId).first();
   if(!job||['REFUND_REQUIRED','REFUND_PENDING','REFUND_RECONCILIATION_REQUIRED','REFUNDED'].includes(job.state)||job.state==='DELIVERED'&&request.phase!=='FOLLOWUP')throw Error('PAID_REPORT_ACTIVE_JOB_REQUIRED');
   const state=JSON.parse(job.record_json);request={...request,jobId:job.job_id,methodCode:job.method_code,stage:request.phase,attempt:state.attempts,unitScope:request.repairUnit||request.requestId};
@@ -47,6 +49,11 @@ export async function createServerPaidReportContext({env,binding,request,model,v
  const productCostAuthority=await createPaidProductCostAuthority(env,verified);
  const key='lifecycle';
  const noDispatchAudit=await loadNumNoDispatchAudit(env,verified);
- const transport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});
+ const originalTransport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});
+ const transport=readingOwner?Object.freeze({...originalTransport,async invokeBudgeted(invoke){
+  // Recheck the original paid reading and Context at the actual dispatch edge.
+  // A close/revoke after preflight cannot send a model request.
+  return originalTransport.invokeBudgeted(async()=>{await assertPurchasedSymbolicReportOwner(env,binding,request);return invoke();});
+ }}):originalTransport;
  return {transport,store,key,binding:verified};
 }
