@@ -250,7 +250,7 @@ export function composeDeterministicKapAnswer({ bundle, coverageDecision, depth 
   const copy = localeCopy(locale);
   const manuscriptDenied = isBookViiManuscriptRequest(bundle.question?.text);
   const all = manuscriptDenied ? [] : groundedSentences(bundle);
-  const publicExtract=all[0]?.source?.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&!all[0].source.scopeMatch;
+  const publicExtract=all[0]?.source?.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&!all[0].source.scopeMatch&&!bundle.normalization?.hints?.containsPersonalContextHint;
   const direct = all.slice(0, publicExtract&&normalizedDepth!=='QUICK'?Math.max(2,profile.directSentences):profile.directSentences);
   const directTexts = new Set(direct.map(item => item.text));
   const mechanismPool = unique([

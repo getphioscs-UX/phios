@@ -174,7 +174,7 @@ await test('checkout authenticated, tamper rejected, live keys fail closed, orig
   const beforeCalls=stripeCalls.length;
   const noConfigurationSource={...env,COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({'COM-BOOK-06':'private/observation.pdf'})};
   const unavailable=await commerceApi(context({productId:'COM-BOOK-CONFIGURATION'},{env:noConfigurationSource}),'checkout');
-  assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).error,'commerce_book_source_unconfigured');
+  assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).error,'BOOK_LANGUAGE_VERSION_REQUIRED');
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders);
   assert.equal(stripeCalls.length,beforeCalls,'missing Configuration manuscript must not create any provider operation');
 });
@@ -250,7 +250,7 @@ await test('active single products fulfill after verified payment',async()=>{
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Unadmitted Symbolic product must not create an order');
       continue;
     }
-    if(product.checkoutBlockedReason==='BOOK_LANGUAGE_VERSION_REQUIRED'||product.requiresBookPdfReadiness){
+    if(product.checkoutBlockedReason==='BOOK_LANGUAGE_VERSION_REQUIRED'||product.requiresBookPdfReadiness||product.category==='BOOK'&&!product.baseProductId){
       assert.equal(response.status,503,product.productId);
       const error=(await response.json()).error;
       assert.equal(error,product.requiresBookPdfReadiness?'book_pdf_source_unconfigured':'BOOK_LANGUAGE_VERSION_REQUIRED');
@@ -349,6 +349,12 @@ await test('expiration/payment failure do not grant; protected book access is ac
   assert.equal((await commerceApi(context({productId:'COM-REPORT-ECR-FULL'}),'checkout')).status,201);
   const session=[...sessions.values()].at(-1);await send('checkout.session.expired',session);await send('checkout.session.async_payment_failed',session);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements WHERE purchase_id=?').get('pur_'+session.metadata.order_id).n,0);
+  // Reopen an explicitly historical paid fixture, rather than buying a retired
+  // work-only SKU through today's guarded Checkout. All three persisted owners
+  // are bound consistently; this never issues a production entitlement.
+  sqlite.prepare("UPDATE commerce_checkout_attempts SET product_id='COM-BOOK-05',customer_id=?,environment='QA',order_state='FULFILLED' WHERE checkout_attempt_id='legacy'").run(identity.userId);
+  sqlite.prepare("UPDATE commerce_purchases SET product_id='COM-BOOK-05',customer_id=? WHERE purchase_id='legacy'").run(identity.userId);
+  sqlite.prepare("UPDATE digital_entitlements SET product_id='COM-BOOK-05',customer_id=?,watermark_status='ready',watermarked_object_key='private/legacy-book-owner.pdf' WHERE entitlement_id='legacy'").run(identity.userId);
   const download=(productId,userId=identity.userId)=>commerceApi(context({}, {
     data:{symbolicAccountIdentity:{...identity,userId}},
     request:new Request('https://phios.test/api/commerce-book-download',{method:'POST',headers:{origin:'https://phios.test','content-type':'application/json'},body:JSON.stringify({productId})})

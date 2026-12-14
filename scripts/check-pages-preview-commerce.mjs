@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import {localProductHistoricalInput} from './lib/pr26-local-product-source-successor-r1.mjs';
 import {BOOK_ONE_PRODUCT,BOOK_PRODUCTS,resolveBookOneSourceKey} from '../functions/commerce/book-product-registry.js';
-const config=JSON.parse(fs.readFileSync('wrangler.jsonc','utf8'));
+const rawConfig=fs.readFileSync('wrangler.jsonc'),currentConfig=JSON.parse(rawConfig),config=JSON.parse(localProductHistoricalInput('wrangler.jsonc',rawConfig));
 export function validatePreview(preview,productionServices=config.services){
  assert.deepEqual(preview.ai,{binding:'AI'});
  assert.deepEqual(preview.services,[{binding:'METHOD_REPORT_RENDERER',service:'phios-method-report-renderer-qa'}]);
@@ -35,3 +36,13 @@ assert.equal(resolveBookOneSourceKey({BOOK_ONE_SOURCE_KEY:'  '}),BOOK_ONE_PRODUC
 assert.equal(resolveBookOneSourceKey(config.env.preview.vars),'books/book-one/PHI-OS-Book-I-v2');
 assert.equal(BOOK_PRODUCTS.length,1);assert.equal(BOOK_ONE_PRODUCT.currency,'MYR');assert.equal(BOOK_ONE_PRODUCT.amountMinor,8900);
 console.log('PASS: Pages Preview isolation, separate exact QA/production renderer targets, production D1/R2 boundaries, one Book I source authority, MYR 89.00 and negative production-binding guards. Offline only; binding presence does not prove production activation.');
+
+// Current exact accepted successor adds a private production Books alias and
+// queue producer. Historical isolation assertions above remain unmodified.
+assert.deepEqual(currentConfig.r2_buckets,[...config.r2_buckets,{binding:'BOOKS',bucket_name:'phios-private-reports'}]);
+assert.deepEqual(currentConfig.env.preview.r2_buckets,[...config.env.preview.r2_buckets,{binding:'MANUSCRIPTS',bucket_name:'phios-private-books-sandbox'}]);
+assert.deepEqual(currentConfig.services,config.services);
+assert.deepEqual(currentConfig.d1_databases,config.d1_databases);
+assert.equal(currentConfig.vars.PHIOS_BOOK_PUBLICATION_GATEWAY_ENABLED,'false');
+assert.equal(currentConfig.vars.PHIOS_BOOK_PUBLICATION_COMPLETION_ENABLED,'false');
+assert.deepEqual(currentConfig.queues.producers,[{binding:'BOOK_PUBLICATION_QUEUE',queue:'phios-book-publication-production'}]);

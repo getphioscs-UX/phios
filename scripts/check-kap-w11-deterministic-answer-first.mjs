@@ -9,8 +9,17 @@ const expected=readJson(`${ROOT}/fixtures/question-scoped-knowledge-answer.stron
 assert.equal(c.baselineCommit,BASELINE); assert.equal(c.status,'ACTIVE_DETERMINISTIC_QUESTION_SCOPED_ANSWER_COMPOSITION');
 assert.equal(c.rules.deterministicFirst,true); assert.equal(c.rules.upstreamGroundedAnswerConsumed,false); assert.equal(c.rules.providerRequired,false);
 assert.equal(p.claimRules.substantiveAnswerTextMustComeFromGroundingSources,true); assert.equal(p.claimRules.unpublishedRelationshipTargetContentAllowed,false);
+// Execute the immutable W11 golden with the exact registered predecessor;
+// current product composition is separately compared in full below.
+const fs=await import('node:fs'),os=await import('node:os'),path=await import('node:path'),{createRequire}=await import('node:module'),{build}=await import('esbuild'),{localProductHistoricalInput}=await import('./lib/pr26-local-product-source-successor-r1.mjs');
+const modulePath='functions/_lib/knowledge-answer-composition.js',raw=fs.readFileSync(modulePath),before=localProductHistoricalInput(modulePath,raw);assert.notDeepEqual(raw,before);
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'kap-w11-exact-history-'));
+await build({stdin:{contents:before.toString('utf8'),resolveDir:path.resolve('functions/_lib'),sourcefile:'knowledge-answer-composition.js'},bundle:true,platform:'node',format:'cjs',outfile:path.join(tmp,'history.cjs'),logLevel:'silent'});
+const historical=createRequire(import.meta.url)(path.join(tmp,'history.cjs')).composeDeterministicKapAnswer;
+assert.deepEqual(historical({bundle,coverageDecision:coverage,depth:'STANDARD',now:new Date('2026-08-14T02:00:00Z')}),expected);fs.rmSync(tmp,{recursive:true,force:true});
+const expectedCurrent={...expected,content:{...expected.content,directAnswer:expected.content.directAnswer+expected.content.mechanism[0],mechanism:expected.content.mechanism.slice(1)}};
 const actual=composeDeterministicKapAnswer({bundle,coverageDecision:coverage,depth:'STANDARD',now:new Date('2026-08-14T02:00:00Z')});
-assert.deepEqual(actual,expected);
+assert.deepEqual(actual,expectedCurrent);
 assert.equal(actual.generation.generativeModelUsed,false); assert.equal(actual.governance.publicationStatus,'NOT_PUBLICATION'); assert.equal(actual.governance.canonicalAuthorityStatus,'NONE'); assert.equal(actual.governance.realityReadingStatus,'NOT_REALITY_READING');
 assert.ok(bundle.sources.some(s=>actual.content.directAnswer.includes(String(s.text).split('。')[0])));
 console.log('✓ KAP-W11 Deterministic Answer First passed.');

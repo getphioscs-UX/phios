@@ -58,6 +58,7 @@ jobs:
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-book-checkout-readiness-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-free-ask-current-pricing-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-commerce-live-selection-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-public-composition-guided-compatibility-r2.mjs
       - name: Global fraud R5 current rules, real handlers, DOM and version boundaries
         env:
           REPORT_PROVIDER_LIVE_ALLOWED: 'false'
