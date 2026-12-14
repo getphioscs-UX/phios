@@ -54,6 +54,7 @@ jobs:
           REPORT_PROVIDER_LIVE_ALLOWED: 'false'
           REPORT_ZERO_COST_REPLAY: 'true'
         run: |
+          node scripts/check-pr26-final-ci-audit-successor-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-membership-checkout-readiness-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-book-checkout-readiness-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-free-ask-current-pricing-r1.mjs

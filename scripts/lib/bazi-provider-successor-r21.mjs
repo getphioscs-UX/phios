@@ -1,3 +1,4 @@
+import {localProductHistoricalInput} from './pr26-local-product-source-successor-r1.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -34,6 +35,12 @@ function exactCurrentEndpoint(current){
 
 // A separate exact QA renderer lineage is admitted without changing the original
 // provider append, historical audit, or any unknown-drift rejection.
+export function assertExactQaRendererCurrentEndpoint({read=p=>fs.readFileSync(p)}={}){
+ const file='workers/method-report-renderer/index.js',actual=read(file);
+ const prior=localProductHistoricalInput(file,actual,{readPhysical:read,diagnostic:'CURRENT_QA_RENDERER_PHYSICAL_DRIFT'});
+ assert.equal(sha(prior),'c96d67c567ad8d11bd6b380debcaa6af4febaa00d18eab609fbf6b203678d403','QA_RENDERER_EXACT_REGISTERED_PREDECESSOR');
+ return sha(actual);
+}
 function appendExactQaRendererLineage(record,expected){
  const file='workers/method-report-renderer/index.js';
  const actual=record.owners.find(x=>x.path===file),prior=expected.owners.find(x=>x.path===file);
@@ -41,7 +48,8 @@ function appendExactQaRendererLineage(record,expected){
  if(actual?.successorChain?.length!==count+2)return;
  const tail=actual.successorChain.slice(count);
  assert.equal(sha(Buffer.from(JSON.stringify(tail))),'1cc69b6480117d6b527af1cee063c9fb44c08015adc19bd9445dd6d428598493','EXACT_QA_RENDERER_LINEAGE_ONLY');
- const current=fs.readFileSync(file);
+ assertExactQaRendererCurrentEndpoint();
+ const current=localProductHistoricalInput(file,fs.readFileSync(file));
  assert.equal(sha(current),'c96d67c567ad8d11bd6b380debcaa6af4febaa00d18eab609fbf6b203678d403','CURRENT_QA_RENDERER_PHYSICAL_DRIFT');
  const text=current.toString('utf8'),token="ok:true,status:'ready',pdfTransferProtocol:";
  assert.equal(text.split(token).length,2,'QA_RENDERER_HEALTH_ONLY_EXACT_DELTA');

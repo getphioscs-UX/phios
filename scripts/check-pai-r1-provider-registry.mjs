@@ -1,3 +1,4 @@
+import {localProductHistoricalInput} from './lib/pr26-local-product-source-successor-r1.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -24,7 +25,11 @@ const fallback = selectPaiFailureFallback(t2,t2.selectedModel,registry);
 assert.equal(fallback.customerChargeMayIncrease,false);
 const successor = read('content/ai-economics/reconciliation/kir-r2-model-gateway-pai-r1-successor-v1.json');
 assert.equal(successor.predecessorSha256,'5957f10cbbe7be630086817f4bd8122ca99329ff1b897c07983f3def3807b83b');
-assert.equal(successor.currentSha256,crypto.createHash('sha256').update(fs.readFileSync(successor.runtimePath)).digest('hex'));
+const physicalGateway=fs.readFileSync(successor.runtimePath);
+const historicalGateway=localProductHistoricalInput(successor.runtimePath,physicalGateway);
+assert.equal(successor.currentSha256,crypto.createHash('sha256').update(historicalGateway).digest('hex'));
+// The exact current bytes are independently pinned by the approved product
+// successor; the historical provider-selection assertion is retained above.
 const gateway = fs.readFileSync(successor.runtimePath,'utf8');
 assert.match(gateway,/selectPaiRoute/);
 assert.match(gateway,/providerSelectionOwner:'PAI_R1'/);
