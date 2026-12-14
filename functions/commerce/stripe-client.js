@@ -1,4 +1,4 @@
-import {requireStripeCommerce,commerceEnvironment,commerceStripeProduct,STRIPE_LIVE_ACCOUNT} from './commerce-environment.js';
+import {requireStripeCommerce,commerceEnvironment,commerceStripeProduct,STRIPE_LIVE_ACCOUNT,commerceCheckoutAvailable,liveCommerceProductAvailable} from './commerce-environment.js';
 import {validateOrderReportPresentation} from './report-presentation.js';
 import {
   rawHmacHex,
@@ -60,6 +60,15 @@ async function stripeRequest(env, path, options = {}) {
 export async function verifyCommerceQaPrice(env,product,fetcher){
  if(commerceEnvironment(env)!=='QA')throw Object.assign(Error('QA price verification only.'),{status:503,code:'stripe_qa_required'});
  requireStripeCommerce(env);
+ // Existing language PDFs use canonical inline RM89 price_data in checkout,
+ // not a fabricated fixed Price ID. Verify the real registered Test Product;
+ // book/language/edition are bound separately in the immutable order metadata.
+ if(product?.category==='BOOK'&&product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&/^COM-BOOK-0[1-4]-(ZH|EN)$/.test(product.productId||'')){
+  if(product.amountMinor!==8900||product.currency!=='MYR'||!/^prod_[A-Za-z0-9]+$/.test(product.qaProductId||''))throw Object.assign(Error('Sandbox book product binding is required.'),{status:503,code:'stripe_qa_book_product_binding_required'});
+  const p=await stripeRequest(env,'/products/'+encodeURIComponent(product.qaProductId),{fetcher});
+  if(p.id!==product.qaProductId||p.livemode!==false||p.active!==true)throw Object.assign(Error('Sandbox book product does not match its binding.'),{status:503,code:'stripe_qa_book_product_binding_mismatch'});
+  return{productId:p.id,amountMinor:8900,currency:'myr',priceMode:'INLINE_PRICE_DATA',verified:true};
+ }
  if(!/^price_[A-Za-z0-9]+$/.test(product?.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product?.qaProductId||''))throw Object.assign(Error('Sandbox price binding is required.'),{status:503,code:'stripe_qa_price_binding_required'});
  const p=await stripeRequest(env,`/prices/${encodeURIComponent(product.qaPriceId)}`,{fetcher});
  if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
@@ -137,7 +146,8 @@ export async function verifyStripeQaAccount(env, fetcher) {
 export function createCanonicalStripeCustomer(env, customerId, idempotencyKey, fetcher) {
   return stripeQaRequest(env,'/customers',{method:'POST',body:new URLSearchParams({'metadata[customer_id]':customerId,'metadata[environment]':commerceEnvironment(env)}),idempotencyKey,fetcher});
 }
-export function createCommerceCheckoutSession({env,product,order,customerId,origin,locale,idempotencyKey,fetcher}) {
+export async function createCommerceCheckoutSession({env,product,order,customerId,origin,locale,idempotencyKey,fetcher}) {
+  if(commerceEnvironment(env)==='LIVE'&&(!commerceCheckoutAvailable(env)||!liveCommerceProductAvailable(env,product.productId)))throw Object.assign(Error('This offering is not open for purchase.'),{status:503,code:'COMMERCE_PRODUCT_NOT_OPEN'});
   product=commerceStripeProduct(product,commerceEnvironment(env));
   const mode=product.billingType==='RECURRING'?'subscription':'payment';
   const metadata={order_id:order.checkout_attempt_id,commerce_product_id:product.productId,customer_id:order.customer_id,environment:commerceEnvironment(env),schema_version:'COM-STRIPE-R1',selected_reports:order.selected_products_json};

@@ -80,6 +80,8 @@ export async function createFreeAskPublicProvider({env={},question,locale='en',b
   if(Object.keys(original).some(k=>!['model','store','reasoning','input','max_output_tokens','tools','service_tier','stream'].includes(k)))stop('FREE_ASK_EXTRA_PROVIDER_OPTION_DENIED');
   if(!Array.isArray(original.input)||original.input.length!==2||original.input[0]?.role!=='system'||original.input[1]?.role!=='user'||original.input.some(m=>typeof m.content!=='string'))stop('FREE_ASK_INPUT_NOT_ADMITTED');
   const body={...original,model:FREE_ASK_MODEL,store:false,reasoning:{effort:'none'},max_output_tokens:1024,tools:[],service_tier:'default',stream:false};
+  const currentAdmission=freeAskModelAdmission(env,clock());
+  if(!currentAdmission||currentAdmission.deploymentSha!==admission.deploymentSha||currentAdmission.keySha256!==admission.keySha256||await sha(env.OPENAI_API_KEY)!==admission.keySha256)stop('FREE_ASK_CURRENT_ADMISSION_REQUIRED');
   // UTF-8 bytes upper-bound ordinary text tokens; reserve additional framing.
   if(new TextEncoder().encode(JSON.stringify(body.input)).length+1024>8192)stop('FREE_ASK_INPUT_BOUND_EXCEEDED');
   const contextDigest=await sha(JSON.stringify({version:FREE_ASK_MONTHLY_POLICY.version,release:admission.deploymentSha,body}));
@@ -102,6 +104,8 @@ export async function createFreeAskPublicProvider({env={},question,locale='en',b
   usageState='CLAIMED';
   try{
    if(monthLabel(clock())!==month)stop('FREE_ASK_MONTH_CHANGED_BEFORE_CALL');
+   const dispatchAdmission=freeAskModelAdmission(env,clock());
+   if(!dispatchAdmission||dispatchAdmission.deploymentSha!==admission.deploymentSha||dispatchAdmission.keySha256!==admission.keySha256||await sha(env.OPENAI_API_KEY)!==admission.keySha256)stop('FREE_ASK_CURRENT_ADMISSION_REQUIRED');
    invoked=true;
    const response=await fetcher(url,{method:'POST',headers:init.headers,body:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(45000)});
    let data;try{data=await response.clone().json();}catch{stop('FREE_ASK_PROVIDER_RESPONSE_UNREADABLE');}

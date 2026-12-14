@@ -4,7 +4,7 @@ import {requireSymbolicCheckoutBinding} from './symbolic-reading-checkout-bindin
 import {requirePaidReportCheckout,paidReportSubjectSnapshot} from '../report-delivery/paid-report-readiness.js';
 import {paidReportMethodForProduct} from '../report-delivery/paid-report-method-registry.js';
 import {requireP9Payment} from '../report-delivery/p9-canary-admission.js';
-import {commerceEnvironment,commerceCheckoutAvailable,requireStripeCommerce} from './commerce-environment.js';
+import {commerceEnvironment,commerceCheckoutAvailable,requireStripeCommerce,liveCommerceProductAvailable} from './commerce-environment.js';
 import {isLanguageReport,isSymbolicReadingProduct,requiresPersonReportSetup,commerceReportQuote,orderReportPresentation,requirePublicReleaseReportAdmission} from './report-presentation.js';
 import { normalizeVerifiedSymbolicAccountIdentity } from '../symbolic-method-persistence/symbolic-account-identity-v1.js';
 import { commerceProduct, commerceSelection, STRIPE_PRODUCT_REGISTRY, standardBundleProducts } from '../pws/commercial/stripe-product-registry.js';
@@ -13,10 +13,11 @@ import { verifyStripeQaAccount, createCanonicalStripeCustomer, createCommerceChe
 import { sha256Hex } from './commerce-crypto.js';
 import { json,commerceError,readJsonBody,localeFrom } from './commerce-http.js';
 import {commerceLog} from './commerce-observability.js';
-import {resolveCommerceBookSourceKey,bookLanguageIdentity,requireBookPdfReadiness} from './book-product-registry.js';
+import {resolveCommerceBookSourceKey,bookLanguageIdentity,requireBookPdfReadiness,requireCommerceBookDeliveryReadiness} from './book-product-registry.js';
 import {controlledPurchaseOffer} from './controlled-purchase-candidate.js';
 import {readContinuityQuota} from '../personal-reading/continuity/continuity-quota-d1.js';
 import {continuityRefillProduct,CONTINUITY_COMMERCIAL_AUTHORITY as continuityAuthority} from '../personal-reading/continuity/continuity-commercial-authority.js';
+import {membershipCheckoutReady,requireMembershipCheckoutReadiness} from '../personal-reading/continuity/membership-storage-contract.js';
 
 function requireIdentity(context){
   const identity=normalizeVerifiedSymbolicAccountIdentity(context.data?.symbolicAccountIdentity);
@@ -32,6 +33,9 @@ export async function commerceApi(context,action){
   const {request,env={},fetch:fetcher}=context;
   try{
     const symbolicCatalog=new Map();
+    const memberReady=action==='catalog'?await membershipCheckoutReady(env):null;
+    const bookReady=new Map();
+    if(action==='catalog')await Promise.all(STRIPE_PRODUCT_REGISTRY.filter(p=>p.active&&p.catalogVisible!==false&&p.category==='BOOK'&&!p.checkoutBlockedReason).map(async p=>{try{await requireCommerceBookDeliveryReadiness(env,p.productId);bookReady.set(p.productId,true);}catch{bookReady.set(p.productId,false);}}));
     if(action==='catalog'&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'){
       const {loadSymbolicPaidReleaseAdmission}=await import('../account/symbolic-paid-report-owner-r1.js');
       for(const p of STRIPE_PRODUCT_REGISTRY.filter(isSymbolicReadingProduct)){
@@ -41,7 +45,9 @@ export async function commerceApi(context,action){
     }
     if(action==='catalog') return json({success:true,environment:commerceEnvironment(env),liveEnabled:commerceEnvironment(env)==='LIVE'&&commerceCheckoutAvailable(env),checkoutAvailable:commerceCheckoutAvailable(env),products:STRIPE_PRODUCT_REGISTRY.filter(p=>p.active&&p.catalogVisible!==false).map(({qaPriceId,qaProductId,livePriceId,liveProductId,...p})=>{
       let reportPresentationOptions=null,reportPurchaseState=null;
-      const symbolicLocales=symbolicCatalog.get(p.productId),effectiveBlock=p.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED'&&symbolicLocales?null:p.checkoutBlockedReason;
+      const symbolicLocales=symbolicCatalog.get(p.productId),originalBlock=p.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED'&&symbolicLocales?null:p.checkoutBlockedReason;
+      let publicReportBlock=null;try{requirePublicReleaseReportAdmission(p,env);}catch(error){publicReportBlock=error.code;}
+      const effectiveBlock=originalBlock||publicReportBlock||(!liveCommerceProductAvailable(env,p.productId)?'COMMERCE_PRODUCT_NOT_OPEN':p.productId==='COM-SUBSCRIPTION-MONTHLY'&&!memberReady?'MEMBERSHIP_SERVICE_NOT_READY':p.category==='BOOK'&&!bookReady.get(p.productId)?'BOOK_DELIVERY_NOT_READY':null);
       if(isLanguageReport(p)){
         try{
           reportPresentationOptions=(isSymbolicReadingProduct(p)?symbolicLocales||['zh-Hans','en']:p.bilingualOnly?['bilingual']:['zh-Hans','en','bilingual']).map(reportLocale=>commerceReportQuote(p,{reportLocale,reportLanguageMode:reportLocale==='bilingual'?'BILINGUAL':'SINGLE'},p.productId.includes('BUNDLE')?standardBundleProducts().slice(0,p.productId.endsWith('-2')?2:p.productId.endsWith('-3')?3:5):[]));
@@ -91,8 +97,10 @@ export async function commerceApi(context,action){
     const allowed=new Set(['productId','selectedProducts','locale','context','acceptDigitalPolicy','reportLanguageMode','reportLocale','amount','surcharge','total','purchaseKind','subscriptionId']);
     if(Object.keys(body).some(k=>!allowed.has(k))) throw Object.assign(new Error('Only canonical product input is accepted.'),{status:422,code:'checkout_input_invalid'});
     let product=commerceProduct(body.productId);const symbolicDeferred=isSymbolicReadingProduct(product)&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'&&product.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED';if(product.checkoutBlockedReason&&!symbolicDeferred)throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
+    if(!liveCommerceProductAvailable(env,product.productId))throw Object.assign(Error('This offering is not open for purchase.'),{status:503,code:'COMMERCE_PRODUCT_NOT_OPEN'});
+    if(product.productId==='COM-SUBSCRIPTION-MONTHLY')await requireMembershipCheckoutReadiness(env);
     // A registered price does not establish that the private book can be delivered.
-    let bookPdf=null;if(product.category==='BOOK'){if(bookLanguageIdentity(product.productId))bookPdf=await requireBookPdfReadiness(env,product.productId);else resolveCommerceBookSourceKey(env,product.productId);}
+    let bookPdf=null;if(product.category==='BOOK')bookPdf=await requireCommerceBookDeliveryReadiness(env,product.productId);
     if(body.acceptDigitalPolicy!==true) throw Object.assign(new Error('Accept purchase terms.'),{status:422,code:'digital_policy_acceptance_required'});
     const supplied=request.headers.get('idempotency-key')||'';
     if(!/^[A-Za-z0-9._:-]{16,120}$/.test(supplied)) throw Object.assign(new Error('Idempotency key required.'),{status:422,code:'idempotency_key_required'});

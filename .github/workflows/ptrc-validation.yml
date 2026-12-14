@@ -49,6 +49,15 @@ jobs:
         run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-symbolic-paid-owner-routing-r1.mjs
       - name: Approved Qian Kun special-use source and output contracts
         run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-iching-special-use-r1.mjs
+      - name: Customer commerce and model readiness
+        env:
+          REPORT_PROVIDER_LIVE_ALLOWED: 'false'
+          REPORT_ZERO_COST_REPLAY: 'true'
+        run: |
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-membership-checkout-readiness-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-book-checkout-readiness-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-free-ask-current-pricing-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-commerce-live-selection-r1.mjs
       - name: Global fraud R5 current rules, real handlers, DOM and version boundaries
         env:
           REPORT_PROVIDER_LIVE_ALLOWED: 'false'

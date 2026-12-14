@@ -82,6 +82,17 @@ export async function requireBookPdfReadiness(env,productId){
   if(env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED!=='true'||!head||Number(head.size)!==source.byteSize||(Object.hasOwn(verifiedLanguageSources,productId)?!ownerVerified:!metadataVerified)||!env.BOOKS?.get||!env.BOOKS?.head||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||!env.BOOK_WATERMARK_SERVICE_URL||!env.BOOK_WATERMARK_SERVICE_TOKEN)throw Object.assign(Error('Private PDF delivery is not ready.'),{status:503,code:'book_pdf_delivery_not_ready'});
  return ownerVerified?{...source,sourceETag:verifiedLanguageSources[productId].sourceETag,sourceAdmissionReceipt:VERIFIED_BOOK_SOURCE_RECEIPT}:source;
 }
+// The existing post-payment preparation uses these same private bindings.
+// Check them before payment as well; do not create an order for a missing file
+// or watermark/download service. Historical entitlements/readers are unchanged.
+export async function requireCommerceBookDeliveryReadiness(env,productId){
+ if(bookLanguageIdentity(productId))return requireBookPdfReadiness(env,productId);
+ const key=resolveCommerceBookSourceKey(env,productId),bucket=env.BOOKS;
+ if(!bucket?.head||!bucket?.get||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||!env.BOOK_WATERMARK_SERVICE_URL||!env.BOOK_WATERMARK_SERVICE_TOKEN)throw Object.assign(Error('Private book delivery is not ready.'),{status:503,code:'commerce_book_delivery_unconfigured'});
+ const head=await bucket.head(key);
+ if(!head||!Number.isSafeInteger(Number(head.size))||Number(head.size)<100||head.httpMetadata?.contentType!=='application/pdf')throw Object.assign(Error('Private book delivery is not ready.'),{status:503,code:'commerce_book_delivery_unconfigured'});
+ return null;
+}
 export function orderBookPdfSource(order){
  const identity=bookLanguageIdentity(order?.product_id);if(!identity)return null;
  let source;try{source=JSON.parse(order.context_json||'{}').bookPdf;}catch{}

@@ -22,7 +22,7 @@ if(isolatedCheckoutFixture&&!STRIPE_PRODUCT_REGISTRY.some(p=>p.offlineCheckoutFi
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
 const db=createSqliteD1Adapter(sqlite), migrations=loadRuntimeMigrations(process.cwd()).migrations;
 const env={RUNTIME_DB:db,STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_fixture_only',STRIPE_WEBHOOK_SECRET:'whsec_fixture_only',PHIOS_COMMERCE_QA_ENABLED:'true'};
-Object.assign(env,{BOOKS:{head:async()=>({size:1})},BOOK_ACCESS_TOKEN_SECRET:'fixture-only-book-secret-at-least-32-characters',BOOK_WATERMARK_SERVICE_URL:'https://watermark.test',BOOK_WATERMARK_SERVICE_TOKEN:'fixture-only',COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({...Object.fromEntries([2,3,4,5,6,7].map(n=>[`COM-BOOK-0${n}`,`private/fixture-book-${n}.pdf`])), 'COM-BOOK-CONFIGURATION':'private/fixture-configuration.pdf'})});
+Object.assign(env,{BOOKS:{head:async()=>({size:2048,httpMetadata:{contentType:'application/pdf'}}),get:async()=>null},BOOK_ACCESS_TOKEN_SECRET:'fixture-only-book-secret-at-least-32-characters',BOOK_WATERMARK_SERVICE_URL:'https://watermark.test',BOOK_WATERMARK_SERVICE_TOKEN:'fixture-only',COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({...Object.fromEntries([2,3,4,5,6,7].map(n=>[`COM-BOOK-0${n}`,`private/fixture-book-${n}.pdf`])), 'COM-BOOK-CONFIGURATION':'private/fixture-configuration.pdf'})});
 await test('migration preserves existing book purchases, rights and download tokens',async()=>{
   await applyRuntimeMigrations({db,migrations:migrations.slice(0,5)});await ensureBookProduct(env);
   const product=sqlite.prepare('SELECT product_id FROM commerce_products').get().product_id;
@@ -31,6 +31,12 @@ await test('migration preserves existing book purchases, rights and download tok
   sqlite.prepare("INSERT INTO digital_entitlements(entitlement_id,purchase_id,product_id,subject_hash,granted_at,created_at,updated_at) VALUES('legacy','legacy',?,'hash','2026','2026','2026')").run(product);
   sqlite.exec("INSERT INTO commerce_download_tokens(token_id,entitlement_id,token_hash,expires_at,max_uses,created_at) VALUES('legacy','legacy','hash','2030',3,'2026')");
   await applyRuntimeMigrations({db,migrations});
+  // Explicit in-memory successor schema for the current Membership prepay
+  // contract. The active production registry remains1-18; no real activation.
+  const proposed=loadRuntimeMigrations(process.cwd()).registry.candidates.map(x=>({...x,schema_id:'phi-os.proposed.'+x.name+'.v1',sql:fs.readFileSync(x.file,'utf8')}));
+  await applyRuntimeMigrations({db,migrations:[...migrations,...proposed]});
+  const checked=Date.now(),head='f'.repeat(40),modelKey='synthetic-offline-model-key';
+  Object.assign(env,{PHIOS_CONTINUITY_QUOTA_ENABLED:'true',PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION:'CONTINUITY_SOURCE_REVOCATION_V22',PHIOS_MEMBERSHIP_ASK_CREDIT_ENABLED:'true',PHIOS_MEMBERSHIP_KNOWLEDGE_EXECUTION_ENABLED:'true',PHIOS_CONTINUITY_DISPATCHER:'CREDIT_V1',PHIOS_MEMBERSHIP_MODEL_CALIBRATION:'COMPACT_REVIEW_V3_ACCEPTED',PHIOS_MEMBERSHIP_COST_PROFILE:'LUNA_METER_V1_ACCEPTED',OPENAI_API_KEY:modelKey,CF_PAGES_COMMIT_SHA:head,PHIOS_MEMBERSHIP_MODEL_ADMISSION:JSON.stringify({state:'ACCOUNT_MODEL_VERIFIED',modelId:'gpt-5.6-luna',keySha256:await sha256Hex(modelKey),deploymentSha:head,verifiedAt:new Date(checked-1000).toISOString(),expiresAt:new Date(checked+3600000).toISOString(),evidenceRef:'SYNTHETIC_EXISTING_COMMERCE_REGRESSION_ONLY',pricing:{inputNanoUsdPerToken:200,cachedInputNanoUsdPerToken:20,cacheWriteNanoUsdPerToken:50,outputNanoUsdPerToken:1200,serviceTier:'default',source:'https://example.invalid/synthetic',verifiedAt:new Date(checked-1000).toISOString(),reviewAfter:new Date(checked+3600000).toISOString()}})});
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_download_tokens').get().n,1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements').get().n,1);
   assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
@@ -191,7 +197,7 @@ await test('bundle checkout idempotency, collision protection, customer reuse',a
     fs.writeFileSync('docs/qa/commerce-stripe-r1/configuration-boundary.json',JSON.stringify({status:'PASS_REJECTS_MISMATCHED_PRICE',realQaReadiness:'OWNER_CONFIRMED_SANDBOX_READBACK_NOT_RUN',pending:pending.map(p=>p.productId),verified:'Deliberately stale historical Price fixtures produce503 after read-only GET, before orders or customer/checkout mutations',cases,realStripeCalls:0},null,2));
     sqlite.close();
     const preload=pathToFileURL(path.resolve('scripts/lib/commerce-stripe-local-fixture-preload.mjs')).href;
-    const child=spawnSync(process.execPath,['--import',preload,fileURLToPath(import.meta.url),'--isolated-checkout-fixture'],{stdio:'inherit',env:{...process.env,REPORT_ZERO_COST_REPLAY:'true'}});
+    const child=spawnSync(process.execPath,[...process.execArgv,'--import',preload,fileURLToPath(import.meta.url),'--isolated-checkout-fixture'],{stdio:'inherit',env:{...process.env,REPORT_ZERO_COST_REPLAY:'true'}});
     if(child.error)throw child.error;
     process.exit(child.status??1);
   }
@@ -307,7 +313,7 @@ await test('active single products fulfill after verified payment',async()=>{
 });
 await test('subscription created is not entitlement; invoice activates; cancellation retains only paid interval; terminal status denies',async()=>{
   const sub=[...subscriptions.values()][0],price=sub.items.data[0].price;
-  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price,quantity:1,period:{end:sub.items.data[0].current_period_end}}]}};
+  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price,quantity:1,period:{start:sub.items.data[0].current_period_end-2592000,end:sub.items.data[0].current_period_end}}]}};
   assert.equal((await send('invoice.paid',invoice)).status,200);
   assert.equal((await commerceAccountProjection(env,identity.userId)).subscriptions[0].accessGranted,true);
   sub.cancel_at_period_end=true;await send('customer.subscription.updated',sub);
