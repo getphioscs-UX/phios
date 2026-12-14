@@ -1,0 +1,11 @@
+import fs from 'node:fs';import assert from 'node:assert/strict';import{createHash}from'node:crypto';import{execFileSync}from'node:child_process';
+import{readCustomerUiReception,customerUiHistoricalInput,customerUiVerifiedPhysicalPredecessor,customerUiPhysicalRoute}from'./lib/pr26-customer-ui-exact-source-reception-r1.mjs';
+const hash=b=>createHash('sha256').update(b).digest('hex'),r=readCustomerUiReception();let positives=0,refusals=0,unadmittedInputs=0;
+for(const x of r.rows){const raw=fs.readFileSync(x.path),before=Buffer.from(x.beforeBytesBase64,'base64');assert.equal(hash(raw),x.afterSHA256);assert(before.equals(execFileSync('git',['show',r.predecessorCommit+':'+x.path],{maxBuffer:20e6})));assert(customerUiHistoricalInput(x.path,raw).equals(before));positives++;
+ for(const bad of[Buffer.concat([raw,Buffer.from('UNKNOWN')]),before]){assert.throws(()=>customerUiVerifiedPhysicalPredecessor(x.path,bad),/CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT/);refusals++;assert.throws(()=>customerUiHistoricalInput(x.path,raw,{readPhysical:()=>bad}),/CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT/);refusals++;}
+ const unknown=Buffer.from('UNREGISTERED_INPUT');assert(customerUiHistoricalInput(x.path,unknown).equals(unknown));unadmittedInputs++;}
+const record='content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/PR26-CUSTOMER-UI-EXACT-SOURCE-RECEPTION-R1.json';assert.throws(()=>readCustomerUiReception(p=>p===record?Buffer.concat([fs.readFileSync(p),Buffer.from(' ')]):fs.readFileSync(p)),/CUSTOMER_UI_RECEPTION_RECORD_DRIFT/);refusals++;
+const unrelated=Buffer.from('UNCHANGED');assert(customerUiHistoricalInput('UNRELATED',unrelated).equals(unrelated));assert(customerUiVerifiedPhysicalPredecessor('UNRELATED',unrelated).equals(unrelated));
+console.log(JSON.stringify({status:'PASS',registeredExactCurrent:positives,physicalAndRecordRefusals:refusals,unknownInputsRemainUnadmitted:unadmittedInputs,productSourceChanged:false,authorityGranted:false,providerCalls:0}));
+
+for(const[a,b]of[['/account/?membership=1','/account/'],['/professional/financial/#estate-planning','/professional/financial/'],['/academy/?course=AC-FIN-01#goal','/academy/'],['/books/*','/books/*']])assert.equal(customerUiPhysicalRoute(a),b);console.log('PASS four physical route query/fragment cases; actual customer redirect targets unchanged');

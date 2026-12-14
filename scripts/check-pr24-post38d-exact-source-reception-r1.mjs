@@ -7,3 +7,5 @@ console.log(JSON.stringify({status:'POST38D_EXACT_SOURCE_AND_CHECKER_RECEPTION_P
 const inputRow=rows.find(r=>r.path==='functions/_middleware.js'),arbitrary=Buffer.from('UNTRUSTED_INTERMEDIATE_NOT_ADMITTED');assert.equal(post38dCurrentInputPredecessor(inputRow.path,arbitrary),arbitrary);for(const physical of [Buffer.from('UNKNOWN_PHYSICAL'),Buffer.from(inputRow.beforeBytesBase64,'base64')])assert.throws(()=>post38dCurrentInputPredecessor(inputRow.path,arbitrary,{readPhysical:()=>physical}));console.log(JSON.stringify({physicalSourceSplitChecks:3,intermediateAuthorityGranted:false}));
 
 await import('./check-c5-pr24-current-source-successor-r1.mjs');
+
+await import('./check-pr26-customer-ui-exact-source-reception-r1.mjs');
