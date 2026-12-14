@@ -1,0 +1,16 @@
+/* Shared customer controls; no publication, identity or source state is hidden. */
+.cx-shell-footer .cx-meta a{display:inline-block;padding-block:.3rem;line-height:1.6}
+.cx-academy-next{display:flex;flex-wrap:wrap;gap:.75rem;margin-block:1rem}
+[data-commerce-account] fieldset{min-width:0;margin:0;padding:1rem;border:1px solid var(--cx-color-border,#d7d6cd);border-radius:12px}
+[data-commerce-account] select{width:100%;max-width:100%;min-height:48px}
+[data-commerce-account] [data-commerce-message]{padding:.85rem 1rem;border-radius:8px;background:var(--cx-color-surface-raised,#f2f2ea);line-height:1.65}
+[data-commerce-account] button:disabled{cursor:not-allowed;opacity:.65}
+@media(max-width:600px){
+ .r3-home .home-r4-picture{order:1;max-height:none}
+ .home-r4-hero .home-r4-copy{padding-top:1.65rem;padding-bottom:1.65rem}
+ .home-r4-hero h1{font-size:clamp(2rem,8.5vw,2.4rem)}
+ .home-r4-actions .home-r4-primary{flex-basis:100%}
+ input,textarea,select{font-size:max(16px,1rem)}
+ .cx-shell-footer__grid>div{min-width:0}
+}
+@media print{.cx-shell-header,.cx-shell-footer,[data-commerce-account] form,.cx-academy-next{display:none!important}main{max-width:none;margin:0}a{overflow-wrap:anywhere}details{break-inside:avoid}h1,h2,h3{break-after:avoid}}

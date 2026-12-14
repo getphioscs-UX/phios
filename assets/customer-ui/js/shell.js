@@ -1,3 +1,4 @@
+const customerStyle=document.createElement('link');customerStyle.rel='stylesheet';customerStyle.href='/assets/customer-ui/customer-experience.css';document.head.append(customerStyle);
 const r5NavigationStyle=document.createElement('link');r5NavigationStyle.rel='stylesheet';r5NavigationStyle.href='/assets/css/navigation-r5.css';document.head.append(r5NavigationStyle);
 import {knowledgeNavigationIntent} from './navigation-intent.js';
 import {installEntryInputReceiver} from '../../js/entry-context-handoff.js';
@@ -163,9 +164,9 @@ function footerLink(href, en, zh) {
 function footerMarkup() {
   return `<footer class="cx-shell-footer" data-cx-shell-region="footer"><div class="cx-container cx-shell-footer__grid">
     <div class="cx-stack"><a class="cx-brand" href="/" ${aria('PHI OS home', 'PHI OS 首页')}><img data-cx-asset="LOGO-006" alt="PHI OS"><span class="cx-visually-hidden" data-cx-asset-fallback>PHI OS</span></a><p class="cx-meta" ${t('Reality changes. Your understanding should be able to change with it.', '现实会继续变化，你的理解也应该能够随之更新。')}>Reality changes. Your understanding should be able to change with it.</p></div>
-    <div><p class="cx-eyebrow" ${t('Navigate', '浏览')}>Navigate</p><p class="cx-meta">${footerLink('/about/founder/', 'About PHI OS', '关于 PHI OS')}<br>${footerLink('/reality/', 'My Reality', '我的现实')}<br>${footerLink('/#six-perspectives', 'Six Perspectives', '六个主体')}<br>${footerLink('/perspectives/', 'Personal methods', '个人方法')}</p></div>
-    <div><p class="cx-eyebrow" ${t('Knowledge', '知识')}>Knowledge</p><p class="cx-meta">${footerLink('/knowledge/', 'Knowledge home', '知识主页')}<br>${footerLink('/search/', 'Search', '搜索')}<br>${footerLink('/knowledge/ask/', 'Ask PHI OS', '向 PHI OS 提问')}</p></div>
-    <div><p class="cx-eyebrow" ${t('Continue', '继续')}>Continue</p><p class="cx-meta">${footerLink('/professional/', 'Professional', '专业')}<br>${footerLink('/account/', 'Account', '账户')}<br>${footerLink('/terms', 'Terms', '条款')} · ${footerLink('/privacy', 'Privacy', '隐私')}</p></div>
+    <div><p class="cx-eyebrow" ${t('Navigate', '浏览')}>Navigate</p><p class="cx-meta">${footerLink('/about/founder/', 'About PHI OS', '关于 PHI OS')}<br>${footerLink('/reality/', 'My Reality', '我的现实')}<br>${footerLink('/#six-perspectives', 'Six Perspectives', '六个主体')}<br>${footerLink('/perspectives/personal/', 'Personal methods', '个人方法')}</p></div>
+    <div><p class="cx-eyebrow" ${t('Knowledge', '知识')}>Knowledge</p><p class="cx-meta">${footerLink('/knowledge/', 'Knowledge home', '知识主页')}<br>${footerLink('/academy/', 'Watch and learn', '观看与学习')}<br>${footerLink('/books/', 'Books', '书籍')}<br>${footerLink('/search/', 'Search', '搜索')}<br>${footerLink('/knowledge/ask/', 'Ask PHI OS', '向 PHI OS 提问')}</p></div>
+    <div><p class="cx-eyebrow" ${t('Continue', '继续')}>Continue</p><p class="cx-meta">${footerLink('/professional/', 'Professional services', '专业服务')}<br>${footerLink('/professional/financial/', 'Financial & Will planning', '财务与遗嘱资料整理')}<br>${footerLink('/account/', 'Account', '账户')}<br>${footerLink('/terms', 'Terms', '条款')} · ${footerLink('/privacy', 'Privacy', '隐私')}</p></div>
   </div></footer>`;
 }
 
