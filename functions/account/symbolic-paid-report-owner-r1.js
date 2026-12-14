@@ -138,7 +138,7 @@ export async function loadSymbolicPaidReleaseAdmission(context,method,locale,{ge
      cases.some(c=>!c.caseId||!c.readingId||!['en','zh-Hans'].includes(c.locale)||!products.has(c.productId))||
      p.qa.bindings.some(c=>!cases.some(x=>x.caseId===c.caseId&&x.readingId===c.readingId&&x.productId===c.productId&&x.locale===c.locale)))fail('SYMBOLIC_QA_PREPAYMENT_CASE_REQUIRED');
  }
- const uses=['PAID_PRIVATE_READING','DELIVERED_FOLLOWUP','ACCOUNT_SAVE_REOPEN'];
+ const uses=qaValidation&&!p.codePathTest?['QA_PRIVATE_READING','QA_DELIVERED_FOLLOWUP','QA_ACCOUNT_SAVE_REOPEN']:['PAID_PRIVATE_READING','DELIVERED_FOLLOWUP','ACCOUNT_SAVE_REOPEN'];
  if(!p.rights?.reviewId||uses.some(use=>!p.rights.allowedUses?.includes(use))||!p.rights.locales?.includes(locale)||
     p.rights.sourceRegisterDigest!==p.sourceRegisterDigest)fail('SYMBOLIC_COMMERCIAL_SOURCE_RIGHTS_REQUIRED');
  const country=test?'ZZ':context.request.cf?.country;
