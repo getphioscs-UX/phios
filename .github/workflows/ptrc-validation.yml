@@ -58,7 +58,7 @@ jobs:
       - run: git diff --exit-code
 
       - name: Seal same-source Pages artifact for isolated acceptance
-        if: github.head_ref == 'codex/post-pr23-critical-runtime-r1'
+        if: github.head_ref == 'codex/post-pr23-critical-runtime-r1' || github.head_ref == 'codex/pr24-symbolic-paid-delivery-20261208'
         uses: actions/upload-artifact@v4
         with:
           name: isolated-pages-${{ github.event.pull_request.head.sha }}
