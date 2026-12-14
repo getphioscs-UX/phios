@@ -274,6 +274,7 @@ async function loadSeededContexts(){
 function errorMessage(code,httpStatus){
   if(String(code)==='ASK_SELECTED_METHOD_INVALID')return tr('The selected method is not recognized. Reopen its original method page.','无法识别所选方法，请从原方法页面重新进入。');
   const value=String(code||'');
+  if(value==='PUBLIC_ASK_FOLLOWUP_EXPIRED_OR_CHANGED'||value==='PUBLIC_ASK_FOLLOWUP_SCOPE_MISMATCH')return tr('This conversation reference has expired or changed. Your question is kept; send it again to start a new public-source question.','这次对话的来源引用已到期或变更。已保留你的问题，请重新发送以开始新的公开来源提问。');
   if(/temporarily_unavailable|READ_ONLY|MAINTENANCE/i.test(value)||httpStatus===503&&value==='REQUEST_FAILED')return tr('Ask is temporarily unavailable. Public readings remain available; changing sources or signing in does not remove this maintenance restriction.','提问服务暂不可用，公开阅读仍可使用；更换来源或登录不会解除当前维护限制。');
   if(httpStatus===401||/ACCOUNT_REQUIRED|AUTHENTICATION_REQUIRED/.test(value))return tr('Sign in to access this account feature. Signing in does not activate unavailable generation.','请登录以访问此账户功能；登录不会启用尚未开放的生成服务。');
   if(/QUOTA|ALLOWANCE|CREDIT|BUDGET/.test(value))return tr('The available allowance or budget is insufficient. No new answer was completed.','当前额度或预算不足，没有完成新答案。');
@@ -340,7 +341,7 @@ function boot(){
     form.dataset.askState='RETRIEVING';
     try{
       entryResult.hidden=true;
-      const payload=await postJson('/api/customer-contextual-ask',{question,task:form.elements.askTask.value,followUpContext:followUp?{parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
+      const payload=await postJson('/api/customer-contextual-ask',{question,task:form.elements.askTask.value,followUpContext:followUp?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
       view=payload.scam?{...payload.view,scamReview:payload.scam}:payload.view;followUp=payload.followUp||null;
       form.dataset.askState=['SUFFICIENT','PARTIAL','INSUFFICIENT','AMBIGUOUS','CONTRADICTORY'].includes(view?.qualityOutcome)?view.qualityOutcome:(view?.state||'IDLE');
       render();
@@ -349,6 +350,7 @@ function boot(){
     }catch(error){
       form.dataset.askState=navigator.onLine===false?'OFFLINE':error?.code==='SELECTED_SOURCE_UNAVAILABLE'?'SOURCE_UNAVAILABLE':'ERROR';
       lastSubmissionError=error;
+      if(['PUBLIC_ASK_FOLLOWUP_EXPIRED_OR_CHANGED','PUBLIC_ASK_FOLLOWUP_SCOPE_MISMATCH'].includes(error?.code)||followUp?.publicReceipt&&error?.code==='SELECTED_SOURCE_VERSION_CHANGED')followUp=null;
       setStatus(status,scamControls.request()?tr('The check is unavailable. Pause further payments and disclosures. If money, credentials or devices are exposed, use a trusted device to contact your bank or affected service through independently verified details. No safety result has been established.','核对暂不可用。暂停进一步付款及资料披露。如资金、凭证或设备已暴露，使用可信设备，通过独立核实的渠道联系银行或受影响服务；目前没有安全结论。'):error?.code==='REQUEST_TIMEOUT'?tr('This is taking longer than expected. Please try again, or browse articles.','这次等待较久，请重试，或先浏览文章。'):errorMessage(error?.code,error?.httpStatus),'error');
       let fallback=document.querySelector('[data-ask-public-fallback]');if(!fallback){fallback=document.createElement('nav');fallback.dataset.askPublicFallback='';status.after(fallback);}fallback.replaceChildren();if(error?.httpStatus===503&&form.elements.askTask.value!=='SCAM_CHECK'){for(const [href,label]of[['/search/?'+new URLSearchParams({q:question,locale:locale()}),tr('Search public sources','搜索公开来源')],['/knowledge/?locale='+locale(),tr('Read published knowledge','阅读公开知识')]]){const a=document.createElement('a');a.href=href;a.textContent=label;a.style.marginInlineEnd='16px';fallback.append(a);}}
       if(isPaidBoundary(error?.code))showPaidUpgrade({reason:String(error?.code||'ENTITLEMENT_BOUNDARY'),adds:['new structure','new combination','new timing','new context','new continuity']});

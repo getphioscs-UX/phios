@@ -1,4 +1,4 @@
-import {requireMembershipProviderAdmission} from './membership-production-gate.js';
+import {requireMembershipCheckoutProviderAdmission} from './membership-production-gate.js';
 import {sourceRevocationAdmitted} from './continuity-source-revocation-admission-r1.js';
 // Same RUNTIME_DB owner as Commerce, grants, cost ledger and existing answer
 // storage. Missing schema never implies zero balance or grants authorization.
@@ -26,7 +26,7 @@ export async function requireMembershipStorage(env){const state=await inspectMem
 export async function requireMembershipCheckoutReadiness(env){
  await requireMembershipStorage(env);
  if(env.PHIOS_CONTINUITY_QUOTA_ENABLED!=='true'||!await sourceRevocationAdmitted(env))throw Object.assign(Error('MEMBERSHIP_SERVICE_NOT_READY'),{code:'MEMBERSHIP_SERVICE_NOT_READY',status:503});
- await requireMembershipProviderAdmission(env);
+ await requireMembershipCheckoutProviderAdmission(env);
  return Object.freeze({ready:true,productId:'COM-SUBSCRIPTION-MONTHLY'});
 }
 export async function membershipCheckoutReady(env){try{await requireMembershipCheckoutReadiness(env);return true;}catch{return false;}}

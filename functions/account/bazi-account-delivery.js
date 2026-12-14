@@ -1,3 +1,4 @@
+import {commercialReportsEnabled,requireCommercialReportRelease} from '../report-delivery/report-commercial-admission-r1.js';
 import {registerBaziFrozenCandidateSource,readBaziFrozenPreparedInputs,resolveBaziPaidOperationOwner} from '../report-delivery/bazi-account-candidate.js';
 import {persistAccountBaziPdf,hasAccountBaziPdf} from './bazi-pdf-delivery.js';
 import {reportBirthInputFingerprint} from '../canonical-presentation-runtime/report-cover-subject.js';
@@ -21,7 +22,7 @@ import {assertPaidReportWorkerFence,workerFenceSql} from '../report-delivery/pai
 import {digest as manuscriptDigest} from '../personal-reading/deep-manuscript/bazi-deep-manuscript-contract.js';
 import {assertCheckpointLineage,unresolvedBaziUnits,freezeBaziManuscript} from '../personal-reading/deep-manuscript/bazi-deep-manuscript-checkpoint.js';
 const fail=(code,status=409)=>{throw Object.assign(Error(code),{code,status});};
-async function gate(context,options={}){const owner=options.allowService?await resolveBaziPaidOperationOwner(context,options):personIdentity(context).userId;if(!['local','qa','preview'].includes(context.env?.PHIOS_ENVIRONMENT))requireP9Owner(context.env,owner,{allowExpired:true});return owner;}
+async function gate(context,options={}){const owner=options.allowService?await resolveBaziPaidOperationOwner(context,options):personIdentity(context).userId;if(!['local','qa','preview'].includes(context.env?.PHIOS_ENVIRONMENT)){if(commercialReportsEnabled(context.env))requireCommercialReportRelease(context.env,'COM-REPORT-BAZI-FULL',{allowExpired:true});else requireP9Owner(context.env,owner,{allowExpired:true});}return owner;}
 async function seal(env,value){if(!env.AUTH_SESSION_SECRET)fail('BAZI_MATERIAL_SEAL_REQUIRED',503);const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.AUTH_SESSION_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);return [...new Uint8Array(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode(JSON.stringify(value))))].map(x=>x.toString(16).padStart(2,'0')).join('');}
 async function verifyDeliveryCheckpoint(env,saved,binding,claim){if(!saved)return null;const {integritySeal,...body}=saved;if(integritySeal!==await seal(env,body)||JSON.stringify(body.binding)!==JSON.stringify(binding)||JSON.stringify(body.claim)!==JSON.stringify(claim))fail('BAZI_DELIVERY_CHECKPOINT_INTEGRITY');return body.value;}
 async function recoverCompletedMethodCheckpoint(context,binding,inputs){const manuscript=await createReportGenerationStore(context.env,binding,{scope:'manuscript'});for(const {key,value:cp} of await manuscript.inspectStates({suffix:':CHECKPOINT'})){if(cp.candidateId!==binding.reportId||cp.orderId!==binding.orderId||cp.subjectId!==inputs.pack.subject.subjectId)continue;assertCheckpointLineage(cp,inputs.pack);if(cp.inFlight||unresolvedBaziUnits(cp).length)continue;const snapshot=await manuscript.inspectState(key.slice(0,-':CHECKPOINT'.length))||await freezeBaziManuscript(cp,inputs.pack);const {digest:hash,...body}=snapshot;if(hash!==await manuscriptDigest(body)||snapshot.subjectId!==cp.subjectId||snapshot.candidateId!==cp.candidateId||snapshot.orderId!==cp.orderId||snapshot.authorityDigest!==inputs.pack.authorityDigest||snapshot.timingDigest!==inputs.pack.timingDigest||snapshot.realityDigest!==inputs.pack.realityDigest||snapshot.fixture||snapshot.reviewSource)fail('BAZI_DELIVERY_CHECKPOINT_INTEGRITY');return {snapshot,cacheHit:true,providerCalls:0};}return null;}
@@ -51,7 +52,7 @@ async function loadInputs(context,prepared){
  const key=`bazi-inputs/${prepared.customerId}/${prepared.personId}/${prepared.personVersion}/${prepared.calculationDigest}.json`,object=await context.env.PRIVATE_REPORTS?.get(key);
  const frozen=await readBaziFrozenPreparedInputs(context,prepared);
  if(frozen)return frozenBaziInputs(context,prepared,frozen,key);
- if(!object){
+ if(!object||commercialReportsEnabled(context.env)){
  const native=await buildCustomerNativeBaziInputs(context,prepared);
  let config=context.env.BAZI_REPORT_GENERATION_CONFIG;
  if(!config){

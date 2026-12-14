@@ -1,0 +1,20 @@
+{
+  "status": "PASS_ACTUAL_RECEIVER_ORIGINAL_SQL_AND_LEDGER_WITH_SYNTHETIC_RESPONSES_ONLY",
+  "checks": [
+    "Authority failure at context construction creates no monetary envelope/reservation",
+    "BEFORE_RESERVE refuses before Provider and records a known-zero failed lifecycle attempt",
+    "BEFORE_DISPATCH refuses before Provider and records a known-zero failed lifecycle attempt",
+    "Only the fresh owned pre-dispatch reservation settles to zero with explicit non-Provider cost basis",
+    "Normal synthetic response passes all three authority checks and uses original metering, not another ledger",
+    "A completed request replay is still the original cached response with no new dispatch",
+    "Clone, cross-request and consumed fresh-reservation witnesses cannot release reservations",
+    "An error after callback entry remains UNKNOWN in both original projections; no guessed zero or automatic retry",
+    "Existing UNKNOWN cannot acquire a fresh witness or be released by this new recovery path"
+  ],
+  "realProviderCalls": 0,
+  "networkCalls": 0,
+  "realStripeCalls": 0,
+  "syntheticCallbacks": 2,
+  "historicalHeldTouched": false,
+  "secondMonetaryLedger": false
+}

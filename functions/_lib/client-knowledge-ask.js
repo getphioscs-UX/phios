@@ -1,3 +1,4 @@
+import {hmacHex,verifyHmacHex} from '../commerce/commerce-crypto.js';
 const canonicalText = value => String(value ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ');
 
 export const CKA_ENTRY_SURFACES = Object.freeze([
@@ -191,3 +192,29 @@ export function projectCkaClientAnswer(payload, { entryContext, followUpContext,
     })
   });
 }
+
+// Public temporary continuity uses a signed, expiring reference, not client
+// prose as evidence or a new account/history/entitlement store. Every next
+// request must re-resolve its published sources through their existing owner.
+const verifiedPublicFollowUps=new WeakSet();
+const publicFollowupRef=/^ARTICLE:[a-zA-Z0-9_-]+$/;
+const publicFollowupFailure=()=>{throw Object.assign(Error('PUBLIC_ASK_FOLLOWUP_EXPIRED_OR_CHANGED'),{code:'PUBLIC_ASK_FOLLOWUP_EXPIRED_OR_CHANGED',status:409});};
+const privatePublicQuestion=/\b(?:my|mine|our|ours|account)\b|\b(?:i|we)\s+(?:am|are|have|had|was|were|feel|live|work|earn|lost|need|want|received|bought|paid)\b|(?<!自)我(?:的|现在|最近|在|有|是|想|需要|感到|觉得|家)|我们家|我們家|本人|账户|帳戶/i;
+const publicQuestion=value=>typeof value==='string'&&value.length>0&&value.length<=500&&!privatePublicQuestion.test(value);
+export const isGeneralPublicKnowledgeQuestion=publicQuestion;
+export async function createPublicKnowledgeFollowUpReceipt(env,{origin,locale,question,answerId,bundleId,sourceRefs,depth=0},clock=Date.now){
+ if(typeof env.AUTH_SESSION_SECRET!=='string'||env.AUTH_SESSION_SECRET.length<32||!publicQuestion(question)||depth>=CKA_GUEST_MAX_FOLLOW_UP_DEPTH||!['en','zh-Hans'].includes(locale)||!answerId||!bundleId)return null;
+ const refs=(sourceRefs||[]).filter(x=>publicFollowupRef.test(x?.ref||'')&&typeof x.version==='string'&&x.version.length<200&&/^[a-f0-9]{64}$/.test(x.digest||'')).slice(0,4);if(!refs.length)return null;
+ const body=JSON.stringify({version:'PUBLIC_ASK_FOLLOWUP_R1',origin,locale,question,answerId,bundleId,sourceRefs:refs,depth,expiresAt:clock()+15*60000});
+ const encoded=btoa(String.fromCharCode(...new TextEncoder().encode(body))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+ return encoded+'.'+await hmacHex(env.AUTH_SESSION_SECRET,encoded,'PUBLIC_ASK_FOLLOWUP_R1');
+}
+export async function verifyPublicKnowledgeFollowUpReceipt(env,input,{origin,locale},clock=Date.now){
+ if(!input?.publicReceipt)return null;
+ if(typeof env.AUTH_SESSION_SECRET!=='string'||env.AUTH_SESSION_SECRET.length<32||typeof input.publicReceipt!=='string'||input.publicReceipt.length>8192)publicFollowupFailure();
+ const parts=input.publicReceipt.split('.');if(parts.length!==2||!/^[A-Za-z0-9_-]+$/.test(parts[0])||!await verifyHmacHex(env.AUTH_SESSION_SECRET,parts[0],parts[1],'PUBLIC_ASK_FOLLOWUP_R1'))publicFollowupFailure();
+ let p;try{const v=parts[0].replaceAll('-','+').replaceAll('_','/');p=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(v+'='.repeat((4-v.length%4)%4)),c=>c.charCodeAt(0))));}catch{publicFollowupFailure();}
+ if(!p||Object.keys(p).sort().join(',')!=='answerId,bundleId,depth,expiresAt,locale,origin,question,sourceRefs,version'||p.version!=='PUBLIC_ASK_FOLLOWUP_R1'||p.origin!==origin||p.locale!==locale||!publicQuestion(p.question)||!Number.isSafeInteger(p.depth)||p.depth<0||p.depth>=CKA_GUEST_MAX_FOLLOW_UP_DEPTH||input.followUpDepth!==p.depth+1||input.parentAnswerId!==p.answerId||input.groundingBundleId!==p.bundleId||!Number.isFinite(p.expiresAt)||p.expiresAt<=clock()||p.expiresAt>clock()+15*60000||!Array.isArray(p.sourceRefs)||!p.sourceRefs.length||p.sourceRefs.length>4||p.sourceRefs.some(x=>!publicFollowupRef.test(x?.ref||'')||typeof x.version!=='string'||Object.keys(x).sort().join(',')!=='digest,ref,version'||!/^[a-f0-9]{64}$/.test(x.digest||'')))publicFollowupFailure();
+ const accepted=Object.freeze({...p,sourceRefs:Object.freeze(p.sourceRefs.map(Object.freeze))});verifiedPublicFollowUps.add(accepted);return accepted;
+}
+export function isVerifiedPublicKnowledgeFollowUp(value){return verifiedPublicFollowUps.has(value);}

@@ -1,3 +1,5 @@
+import {isVerifiedPublicKnowledgeFollowUp,isGeneralPublicKnowledgeQuestion} from '../_lib/client-knowledge-ask.js';
+import {classifyPtrcIntent} from '../_lib/ptrc-ask-contract.js';
 import {hmacHex} from '../commerce/commerce-crypto.js';
 // Free public composition consumes the existing KIR gateway and the one shared
 // cost ledger. It owns neither retrieval authority nor a second Ask/ledger.
@@ -10,7 +12,6 @@ const clean=v=>String(v??'').normalize('NFKC').trim().replace(/\s+/g,' ');
 const sha=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(n=>n.toString(16).padStart(2,'0')).join('');
 const stop=code=>{throw Object.assign(Error(code),{code});};
 const publicKinds=/^(PUBLISHED_CANONICAL_ARTICLE|REGISTERED_FIGURE_SEMANTICS|REGISTERED_CONCEPT|PUBLIC_CONTEXT|CIVILIZATION_ATLAS_[A-Z_]+)$/;
-const privateQuestion=/\b(?:my|mine|our|ours)\b|我的|我最近|我现在|我们家|本人|账户|帳戶/i;
 
 const actors=new WeakMap();
 const monthFormat=new Intl.DateTimeFormat('en-CA',{timeZone:FREE_ASK_MONTHLY_POLICY.timeZone,year:'numeric',month:'2-digit'});
@@ -50,19 +51,20 @@ export function freeAskPublicSources(bundle={}){
   (!s.participant||s.participant==='PUBLIC')&&(!s.accessScope||s.accessScope==='PUBLIC')&&
   Boolean(publicSourceUrl(s.href||s.sourceUrl)));
 }
-export function freeAskOrganizationNeeded({question,bundle={},projection={},coverageDecision={},sourceNativeAnswered=false}={}){
+export function freeAskOrganizationNeeded({question,locale,bundle={},projection={},coverageDecision={},sourceNativeAnswered=false}={}){
  if(sourceNativeAnswered||projection.answer?.generation?.sourceNativeExtractiveUnitConsumed||projection.answer?.epistemicReading)return false;
- if(coverageDecision.answerCompositionEligible!==true||bundle.normalization?.hints?.containsPersonalContextHint||privateQuestion.test(question||''))return false;
+ if(coverageDecision.answerCompositionEligible!==true||bundle.normalization?.hints?.containsPersonalContextHint||!isGeneralPublicKnowledgeQuestion(question))return false;
  // Existing numeric facts and independent source-native answers remain direct.
  if(/多少|几成|股价|总资产|今天|今日|最新|当前|实时|\b(?:how (?:much|many)|price|total assets|when|date|today|latest|current|now|live)\b/i.test(question||''))return false;
- return /为什么|为何|解释|比较|如何.*关系|\b(?:why|explain|compare)\b|how.*relat/i.test(question||'')&&freeAskPublicSources(bundle).length>=2;
+ const intent=classifyPtrcIntent(question,locale||(/[\u3400-\u9fff]/u.test(question||'')?'zh-Hans':'en'));
+ return ['EXPLAIN','COMPARE'].includes(intent)&&freeAskPublicSources(bundle).length>=2;
 }
 
-export async function createFreeAskPublicProvider({env={},question,locale='en',bundle={},projection={},coverageDecision={},sourceNativeAnswered=false,transportActor=null,clock=Date.now,fetcher=globalThis.fetch,budgetFactory=createFreeAskMonthlyBudget}={}){
+export async function createFreeAskPublicProvider({env={},question,locale='en',bundle={},projection={},coverageDecision={},sourceNativeAnswered=false,transportActor=null,publicFollowUpContext=null,clock=Date.now,fetcher=globalThis.fetch,budgetFactory=createFreeAskMonthlyBudget}={}){
  const actorDigest=actors.get(transportActor);
  if(!actorDigest)return null;
  const admission=freeAskModelAdmission(env,clock());
- if(!admission||!freeAskOrganizationNeeded({question,bundle,projection,coverageDecision,sourceNativeAnswered}))return null;
+ if(!admission||!freeAskOrganizationNeeded({question,locale,bundle,projection,coverageDecision,sourceNativeAnswered}))return null;
  if(typeof env.OPENAI_API_KEY!=='string'||!env.OPENAI_API_KEY||await sha(env.OPENAI_API_KEY)!==admission.keySha256)return null;
  let reserveTime=null;
  let budget;try{budget=budgetFactory(env,{clock:()=>reserveTime??clock()});}catch{return null;}
@@ -122,7 +124,7 @@ export async function createFreeAskPublicProvider({env={},question,locale='en',b
   const selected=[...new Map(rows.filter(r=>{const trusted=byId.get(r.sourceId);return trusted&&clean(r.text).length>=6&&trusted.text.includes(clean(r.text));}).map(r=>[r.sourceId,byId.get(r.sourceId)])).values()];
   if(selected.length<2)stop('FREE_ASK_INSUFFICIENT_ADMITTED_PUBLIC_EVIDENCE');
   // No private allowedContext or unverified profile expansion reaches the model.
-  return gateway({model:'LUNA',payload:{question,locale,evidencePack:{primaryEvidence:selected.slice(0,2),supportingEvidence:selected.slice(2)},allowedContext:null,answerContract:{questionType:payload.answerContract?.questionType||'OTHER'}}});
+  return gateway({model:'LUNA',payload:{question,locale,...(isVerifiedPublicKnowledgeFollowUp(publicFollowUpContext)?{publicConversation:{previousQuestion:publicFollowUpContext.question}}:{}),evidencePack:{primaryEvidence:selected.slice(0,2),supportingEvidence:selected.slice(2)},allowedContext:null,answerContract:{questionType:payload.answerContract?.questionType||'OTHER'}}});
  };
  Object.defineProperty(provider,'freeAskReceipt',{value:()=>Object.freeze({providerCalls:invoked?1:0,providerInvoked:invoked,model:invoked?FREE_ASK_MODEL:null,usageState})});
  return provider;

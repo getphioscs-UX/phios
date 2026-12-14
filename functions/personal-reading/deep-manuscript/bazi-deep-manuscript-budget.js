@@ -1,3 +1,5 @@
+import {BATCHES,LOCALES} from './bazi-deep-manuscript-contract.js';
+import {projectBaziBatchAuthority,buildPriorSectionSummary} from './bazi-deep-manuscript-batch-authority.js';
 import {meterReportProviderUsage} from '../paid-report-transport.js';
 import {BAZI_DEEP_MANUSCRIPT_PROMPT} from './bazi-deep-manuscript-prompt.js';
 import {buildBaziManuscriptSchema} from './bazi-deep-manuscript-schema.js';
@@ -49,4 +51,11 @@ export function planBaziDeepManuscriptOutputBudget({authority,priorSummary='',un
  const configuredWorstCaseCost=Math.ceil(plannedInputTokens*rates.input*1.25+plannedMaxOutputTokens*rates.output)/1e6;
  const costWarning=Number.isFinite(policy.costTiers?.normalCostTarget)&&expectedCost>policy.costTiers.normalCostTarget;
  return {reasoningEffort:policy.reasoningEffort||'medium',model:model.modelId,authorityInputChars:JSON.stringify(authority).length,estimatedInputTokens:plannedInputTokens,plannedInputTokens,historicalVisibleTargetTokens,netUniqueVisibleTargetTokens:expectedOutputTokens,expectedVisibleTokens:expectedOutputTokens,expectedOutputTokens,reasoningReserveTokens,structuredOutputReserveTokens,safetyFactor,generatedBase,expectedGeneratedTokens,expectedGeneratedAssumption:'Visible target + full reasoning and structure reserve; not measured billed usage',plannedMaxOutputTokens,safetyHeadroom:plannedMaxOutputTokens-expectedOutputTokens,modelMaxOutputTokens:model.maxOutputTokens,contextWindowTokens:model.contextTokens,projectedContextUse,capacityAdmission,truncationRisk:capacityAdmission==='UNSAFE'?'HIGH':capacityAdmission==='NEAR_LIMIT'?'MEDIUM':'LOW',allowed,reason:capacityAdmission==='UNSAFE'?'BATCH_TOO_LARGE_FOR_3_CALL_PLAN':capacityAdmission==='NEAR_LIMIT'?'THREE_CALL_CAPACITY_REVIEW_REQUIRED':null,expectedCost,estimatedCost:expectedCost,configuredWorstCaseCost,configuredWorstCaseOutputCost:baziTokenCost(model,{inputTokens:0,outputTokens:plannedMaxOutputTokens}),costWarning,costState:costWarning?'HIGH':'WITHIN_CONFIGURED_TARGET_OR_UNSET',pricingState:baziPricingTier(model,plannedInputTokens).state,authoritySizeAuditRequired:baziPricingTier(model,plannedInputTokens).state==='LONG_CONTEXT_PRICING',estimationMethod:'FULL_PROVIDER_WIRE_UTF8_PLUS_4096_ALL_30M_WRITE',estimator:'Conservative UTF-8 byte upper bound including actual prompt, schema and payload; 4096 boundary tokens; all input at 30m write tariff',TOKEN_ESTIMATE_CONFIDENCE:'CONSERVATIVE',constraintsVerified:model.constraintsVerified===true,pricingVerified:model.pricingVerified===true};
+}
+
+// Same original authority, summary, schema and planner as the paid producer.
+// This creates no store, reservation, entitlement or Provider request.
+export function planBaziNormalProductionRequests({pack,model,policy,history={}}){
+ return BATCHES.map(b=>{const units=b.sectionIds.flatMap(sectionId=>LOCALES.map(locale=>({sectionId,locale}))),authority=projectBaziBatchAuthority(pack,b.batchId),priorSummary=buildPriorSectionSummary(pack,b.batchId),plan=planBaziDeepManuscriptOutputBudget({authority,priorSummary,units,history,model,policy});
+ const wire=buildBaziProviderWire({model:model.modelId,systemPrompt:BAZI_DEEP_MANUSCRIPT_PROMPT,payload:{authority,priorSummary,requestedUnits:units},schema:buildBaziManuscriptSchema(units),plan});return{batchId:b.batchId,units,plan,serializedWire:JSON.stringify(wire)};});
 }

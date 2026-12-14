@@ -847,6 +847,7 @@ export async function deliveryRecordForPurchase(env, purchaseId) {
   `).bind(purchaseId).first();
 }
 
+export const BOOK_WATERMARK_PROCESS_SQL=Object.freeze(["\n      UPDATE commerce_watermark_jobs\n      SET job_status = 'processing',\n          attempt_count = attempt_count + 1,\n          started_at = COALESCE(started_at, ?2),\n          updated_at = ?2\n      WHERE watermark_job_id = ?1\n        AND job_status IN ('pending', 'failed')\n    ", "\n      UPDATE digital_entitlements\n      SET watermark_status = 'processing', updated_at = ?2\n      WHERE entitlement_id = (\n        SELECT entitlement_id FROM commerce_watermark_jobs\n        WHERE watermark_job_id = ?1 AND job_status='processing' AND updated_at=?2\n      )\n    "]);
 export async function markWatermarkProcessing(
   env,
   watermarkJobId,
@@ -854,27 +855,14 @@ export async function markWatermarkProcessing(
 ) {
   const db = dbFrom(env);
   const now = nowIso(clock);
-  await db.batch([
-    db.prepare(`
-      UPDATE commerce_watermark_jobs
-      SET job_status = 'processing',
-          attempt_count = attempt_count + 1,
-          started_at = COALESCE(started_at, ?2),
-          updated_at = ?2
-      WHERE watermark_job_id = ?1
-        AND job_status IN ('pending', 'failed')
-    `).bind(watermarkJobId, now),
-    db.prepare(`
-      UPDATE digital_entitlements
-      SET watermark_status = 'processing', updated_at = ?2
-      WHERE entitlement_id = (
-        SELECT entitlement_id FROM commerce_watermark_jobs
-        WHERE watermark_job_id = ?1
-      )
-    `).bind(watermarkJobId, now)
+  const outcomes=await db.batch([
+    db.prepare(BOOK_WATERMARK_PROCESS_SQL[0]).bind(watermarkJobId, now),
+    db.prepare(BOOK_WATERMARK_PROCESS_SQL[1]).bind(watermarkJobId, now)
   ]);
+  return changes(outcomes[0])>0;
 }
 
+export const BOOK_WATERMARK_READY_SQL=Object.freeze(["\n      UPDATE commerce_watermark_jobs\n      SET job_status = 'completed',\n          destination_object_key = ?2,\n          completed_at = ?3,\n          updated_at = ?3,\n          last_error_code = NULL\n      WHERE watermark_job_id = ?1\n    ", "\n      UPDATE digital_entitlements\n      SET watermark_status = 'ready',\n          watermarked_object_key = ?2,\n          updated_at = ?3\n      WHERE entitlement_id = (\n        SELECT entitlement_id FROM commerce_watermark_jobs\n        WHERE watermark_job_id = ?1\n      )\n    ", "UPDATE commerce_checkout_attempts SET order_state='FULFILLED',updated_at=?2 WHERE checkout_attempt_id IN (SELECT p.checkout_attempt_id FROM commerce_purchases p JOIN digital_entitlements e ON e.purchase_id=p.purchase_id JOIN commerce_watermark_jobs j ON j.entitlement_id=e.entitlement_id WHERE j.watermark_job_id=?1 AND p.customer_id IS NOT NULL) AND order_state='FULFILLMENT_PENDING'"]);
 export async function markWatermarkReady({
   env,
   watermarkJobId,
@@ -886,29 +874,13 @@ export async function markWatermarkReady({
   const job=await watermarkJobById(env,watermarkJobId);
   if(job){const payload=JSON.parse(await decryptSensitive(job.watermark_payload_ciphertext,env.BOOK_ACCESS_TOKEN_SECRET));if(payload.bookPdf){const b=payload.bookPdf,head=await env.BOOKS?.head?.(destinationObjectKey),m=head?.customMetadata||{};if(destinationObjectKey!==job.destination_object_key||m.productId!==b.productId||m.language!==b.language||m.sourceSha256!==b.sourceSha256||m.purchaseId!==job.purchase_id||Number(m.pageCount)!==b.pageCount)throw Object.assign(Error('Watermarked PDF identity or completeness mismatch.'),{status:409,code:'book_pdf_identity_mismatch'});}}
   await db.batch([
-    db.prepare(`
-      UPDATE commerce_watermark_jobs
-      SET job_status = 'completed',
-          destination_object_key = ?2,
-          completed_at = ?3,
-          updated_at = ?3,
-          last_error_code = NULL
-      WHERE watermark_job_id = ?1
-    `).bind(watermarkJobId, destinationObjectKey, now),
-    db.prepare(`
-      UPDATE digital_entitlements
-      SET watermark_status = 'ready',
-          watermarked_object_key = ?2,
-          updated_at = ?3
-      WHERE entitlement_id = (
-        SELECT entitlement_id FROM commerce_watermark_jobs
-        WHERE watermark_job_id = ?1
-      )
-    `).bind(watermarkJobId, destinationObjectKey, now),
-    db.prepare(`UPDATE commerce_checkout_attempts SET order_state='FULFILLED',updated_at=?2 WHERE checkout_attempt_id IN (SELECT p.checkout_attempt_id FROM commerce_purchases p JOIN digital_entitlements e ON e.purchase_id=p.purchase_id JOIN commerce_watermark_jobs j ON j.entitlement_id=e.entitlement_id WHERE j.watermark_job_id=?1 AND p.customer_id IS NOT NULL) AND order_state='FULFILLMENT_PENDING'`).bind(watermarkJobId,now)
+    db.prepare(BOOK_WATERMARK_READY_SQL[0]).bind(watermarkJobId, destinationObjectKey, now),
+    db.prepare(BOOK_WATERMARK_READY_SQL[1]).bind(watermarkJobId, destinationObjectKey, now),
+    db.prepare(BOOK_WATERMARK_READY_SQL[2]).bind(watermarkJobId,now)
   ]);
 }
 
+export const BOOK_WATERMARK_FAILED_SQL=Object.freeze(["\n      UPDATE commerce_watermark_jobs\n      SET job_status = 'failed',\n          last_error_code = ?2,\n          updated_at = ?3\n      WHERE watermark_job_id = ?1\n    ", "\n      UPDATE digital_entitlements\n      SET watermark_status = 'failed', updated_at = ?2\n      WHERE entitlement_id = (\n        SELECT entitlement_id FROM commerce_watermark_jobs\n        WHERE watermark_job_id = ?1\n      )\n    "]);
 export async function markWatermarkFailed({
   env,
   watermarkJobId,
@@ -918,21 +890,8 @@ export async function markWatermarkFailed({
   const db = dbFrom(env);
   const now = nowIso(clock);
   await db.batch([
-    db.prepare(`
-      UPDATE commerce_watermark_jobs
-      SET job_status = 'failed',
-          last_error_code = ?2,
-          updated_at = ?3
-      WHERE watermark_job_id = ?1
-    `).bind(watermarkJobId, String(errorCode || 'watermark_failed'), now),
-    db.prepare(`
-      UPDATE digital_entitlements
-      SET watermark_status = 'failed', updated_at = ?2
-      WHERE entitlement_id = (
-        SELECT entitlement_id FROM commerce_watermark_jobs
-        WHERE watermark_job_id = ?1
-      )
-    `).bind(watermarkJobId, now)
+    db.prepare(BOOK_WATERMARK_FAILED_SQL[0]).bind(watermarkJobId, String(errorCode || 'watermark_failed'), now),
+    db.prepare(BOOK_WATERMARK_FAILED_SQL[1]).bind(watermarkJobId, now)
   ]);
 }
 
@@ -962,4 +921,36 @@ export async function updateDeliveryStatus({
     errorCode,
     now
   ).run();
+}
+// Existing Book watermark job owner: current persisted order and entitlement,
+// never the signed request's purchaser fields, determine whether work is due.
+export async function currentBookWatermarkJob(env,watermarkJobId,clock=Date.now){
+ const now=nowIso(clock);
+ return dbFrom(env).prepare(`SELECT j.*,e.customer_id,e.purchase_id,p.product_id,p.checkout_attempt_id,o.context_json,o.environment
+ FROM commerce_watermark_jobs j JOIN digital_entitlements e ON e.entitlement_id=j.entitlement_id
+ JOIN commerce_purchases p ON p.purchase_id=e.purchase_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id
+ WHERE j.watermark_job_id=?1 AND e.customer_id=p.customer_id AND p.customer_id=o.customer_id
+ AND e.product_id=p.product_id AND p.product_id=o.product_id AND e.entitlement_status='active'
+ AND (e.expires_at IS NULL OR e.expires_at>?2) AND p.purchase_state='purchased' AND p.refunded_amount_minor=0
+ AND o.review_required=0 AND o.environment=?3 AND o.order_state IN ('FULFILLMENT_PENDING','FULFILLED') LIMIT 1`)
+ .bind(watermarkJobId,now,commerceEnvironment(env)).first();
+}
+// Shared read-only job binding for the existing private publication service.
+// Return values are internal data, never an HTTP entitlement or client authority.
+export async function readOwnedBookWatermarkJob(env,jobId,clock=Date.now){
+ const fail=code=>{throw Object.assign(Error(code),{code,status:409});};
+ if(!/^wm_[A-Za-z0-9_-]{1,160}$/.test(jobId||''))fail('BOOK_WATERMARK_JOB_REQUIRED');
+ const job=await currentBookWatermarkJob(env,jobId,clock);if(!job)fail('BOOK_WATERMARK_CURRENT_PURCHASE_REQUIRED');
+ const source=orderBookPdfSource(job),watermark=JSON.parse(await decryptSensitive(job.watermark_payload_ciphertext,env.BOOK_ACCESS_TOKEN_SECRET));
+ if(!source||watermark.customerId!==job.customer_id||watermark.purchaseId!==job.purchase_id||watermark.productId!==job.product_id||JSON.stringify(watermark.bookPdf)!==JSON.stringify(source)||job.source_object_key!==source.objectKey||job.destination_object_key!==`private/books/${job.product_id.toLowerCase()}/watermarked/${job.purchase_id}.pdf`)fail('BOOK_WATERMARK_PERSISTED_IDENTITY_MISMATCH');
+ return {job,source,watermark,ownerBindingDigest:await sha256Hex(job.customer_id)};
+}
+export function bookWatermarkJobIdentity(current){return JSON.stringify({jobId:current.job.watermark_job_id,owner:current.job.customer_id,purchase:current.job.purchase_id,product:current.job.product_id,source:current.source,ciphertext:current.job.watermark_payload_ciphertext,destination:current.job.destination_object_key});}
+export function privateBookWatermarkOutputMatches(head,current){
+ const m=head?.customMetadata||{},s=current.source,j=current.job;
+ return head?.httpMetadata?.contentType==='application/pdf'&&head.size>100&&m.productId===j.product_id&&m.purchaseId===j.purchase_id&&m.language===s.language&&m.sourceSha256===s.sourceSha256&&Number(m.pageCount)===s.pageCount&&m.watermarkVersion==='PHIOS_BOOK_PRIVATE_WATERMARK_R1'&&m.ownerBindingDigest===current.ownerBindingDigest&&/^[a-f0-9]{64}$/.test(m.contentSha256||'');
+}
+export function bookWatermarkDispatchPayload({job,watermark},origin){
+ const b=watermark.bookPdf;
+ return {jobId:job.watermark_job_id,sourceObjectKey:job.source_object_key,...(b?{sourceBinding:b.binding,sourceSha256:b.sourceSha256,expectedPageCount:b.pageCount,bookCode:b.bookCode,language:b.language}:{}),destinationObjectKey:job.destination_object_key,watermark,callbackUrl:String(origin||'').replace(/\/+$/,'')+'/api/book-one-watermark-complete'};
 }

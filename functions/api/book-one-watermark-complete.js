@@ -50,6 +50,15 @@ export async function onRequestPost({
         code: 'watermark_callback_json_invalid'
       });
     }
+    return await finalizeAuthenticatedBookWatermark({env,body,origin:requestOrigin(request),fetcher});
+  } catch (error) {
+    return commerceError(error, 'watermark_callback_failed');
+  }
+}
+
+// Internal business stage shared by the verified legacy webhook and the private
+// publication service. Callers must authenticate their own transport first.
+export async function finalizeAuthenticatedBookWatermark({env,body,origin,fetcher}) {
     const job = await watermarkJobById(env, body.jobId);
     if (!job) {
       throw Object.assign(new Error('Watermark job was not found.'), {
@@ -92,13 +101,10 @@ export async function onRequestPost({
     if (!job.purchase_id.startsWith('pur_ord_')) await sendReceiptAndDelivery({
       env,
       purchaseId: job.purchase_id,
-      origin: requestOrigin(request),
+      origin,
       fetcher
     });
     return json({ success: true, status: 'completed' });
-  } catch (error) {
-    return commerceError(error, 'watermark_callback_failed');
-  }
 }
 
 export async function onRequest(context) {

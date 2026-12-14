@@ -1,3 +1,5 @@
+import {commercialReportsEnabled,commercialReportOrderBinding} from '../report-delivery/report-commercial-admission-r1.js';
+import {checkOwnedBookDelivery} from './book-delivery.js';
 import {qaReportPurchaseDescriptor} from '../report-delivery/qa-report-purchase-scope-r1.js';
 import {fiveMethodReportCapability,requireFiveMethodReportSetup} from '../report-delivery/paid-report-production-capabilities.js';
 import {requireSymbolicCheckoutBinding} from './symbolic-reading-checkout-binding-r2.js';
@@ -73,8 +75,9 @@ export async function commerceApi(context,action){
     }
     const origin=sameOrigin(request);
     if(action==='book-download'){
-      const body=await readJsonBody(request);if(Object.keys(body).some(k=>k!=='productId'))return json({success:false,error:'book_download_input_invalid'},422);const p=commerceProduct(body.productId);
+      const body=await readJsonBody(request);if(Object.keys(body).some(k=>!['productId','checkDelivery'].includes(k))||('checkDelivery' in body&&body.checkDelivery!==true))return json({success:false,error:'book_download_input_invalid'},422);const p=commerceProduct(body.productId);
       if(p.category!=='BOOK') return json({success:false,error:'book_required'},422);
+      if(body.checkDelivery===true){const delivery=await checkOwnedBookDelivery({env,customerId,productId:p.productId,origin});return json({success:true,delivery:{status:delivery.status}});}
       const record=await ownedCommerceBook(env,customerId,p.productId);
       if(!record) return json({success:false,error:'book_access_required'},403);
       if(record.watermark_status!=='ready'||!record.watermarked_object_key) return json({success:false,error:'watermarked_book_not_ready'},409);
@@ -131,7 +134,7 @@ export async function commerceApi(context,action){
     const fullReportCapability=requireFiveMethodReportSetup(product.productId,env);
     if(fullReportCapability||env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&requiresPersonReportSetup(product)&&!product.productId.includes('BUNDLE')){const readiness=await requirePaidReportCheckout(context,{productId:product.productId,readinessId:body.context?.reportIntentId,presentation:contextSnapshot.reportPresentation});contextSnapshot.reportIntentId=readiness.readinessId;contextSnapshot.reportSubject=paidReportSubjectSnapshot(readiness);}
     const privateQaPurchase=qaReportPurchaseDescriptor(env,product.productId);if(privateQaPurchase)contextSnapshot.qaReportPurchase={version:'QA_THREE_REPORT_PURCHASE_V1',preparedDigest:privateQaPurchase.preparedDigest,sourceDigest:privateQaPurchase.sourceDigest,finalHead:privateQaPurchase.finalHead,fullCiReceiptDigest:privateQaPurchase.fullCiReceiptDigest,publicationPreflightDigest:privateQaPurchase.publicationPreflightDigest};
-    if(!symbolicRelease&&commerceEnvironment(env)==='LIVE'&&(requiresPersonReportSetup(product)||product.category==='REPORT'))contextSnapshot.p9Canary=await requireP9Payment(context,{productId:product.productId,readinessId:contextSnapshot.reportIntentId,presentation:contextSnapshot.reportPresentation});
+    if(!symbolicRelease&&commerceEnvironment(env)==='LIVE'&&(requiresPersonReportSetup(product)||product.category==='REPORT')){if(commercialReportsEnabled(env))contextSnapshot.reportCommercialRelease=commercialReportOrderBinding(env,product.productId,contextSnapshot.reportPresentation);else contextSnapshot.p9Canary=await requireP9Payment(context,{productId:product.productId,readinessId:contextSnapshot.reportIntentId,presentation:contextSnapshot.reportPresentation});}
     const controlled=controlledPurchaseOffer(env,{ownerId:customerId,productId:product.productId,originalAmountMinor:contextSnapshot.reportPresentation?.amountMinor??product.amountMinor});
     if(controlled){
       if(product.billingType==='RECURRING'||!isLanguageReport(product))throw Object.assign(Error('Controlled report purchase only.'),{status:403,code:'controlled_product_denied'});

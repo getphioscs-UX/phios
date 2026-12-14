@@ -26,3 +26,19 @@ export async function requireMembershipProviderAdmission(env,now=Date.now()){
  return Object.freeze({modelId:a.modelId,deploymentSha:head,evidenceRef:a.evidenceRef,expiresAt:a.expiresAt});
 }
 export async function membershipProviderReady(env){try{await requireMembershipProviderAdmission(env);return true;}catch{return false;}}
+
+// Readiness delegation only: no key, Provider execution, credit or entitlement.
+// The finite checkout owner closes this request-local binding in its finally.
+const checkoutReadiness=new WeakMap();
+export async function bindMembershipCheckoutReadiness(parent,child,alive){
+ if(typeof alive!=='function'||!parent||!child||parent===child)fail('MEMBERSHIP_CHECKOUT_SCOPE_REQUIRED');
+ alive();await requireMembershipProviderAdmission(parent);alive();
+ const original={key:parent.OPENAI_API_KEY,admission:parent.PHIOS_MEMBERSHIP_MODEL_ADMISSION,head:parent.CF_PAGES_COMMIT_SHA,deployed:parent.PHIOS_DEPLOYED_SHA};
+ checkoutReadiness.set(child,async()=>{
+  alive();if(parent.OPENAI_API_KEY!==original.key||parent.PHIOS_MEMBERSHIP_MODEL_ADMISSION!==original.admission||parent.CF_PAGES_COMMIT_SHA!==original.head||parent.PHIOS_DEPLOYED_SHA!==original.deployed)fail('MEMBERSHIP_CHECKOUT_SCOPE_CHANGED');
+  const result=await requireMembershipProviderAdmission(parent);alive();return result;
+ });
+}
+export async function requireMembershipCheckoutProviderAdmission(env){
+ const read=checkoutReadiness.get(env);return read?read():requireMembershipProviderAdmission(env);
+}

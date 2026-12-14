@@ -10,7 +10,8 @@ import {assertPaidReportWorkerFence} from '../report-delivery/paid-report-worker
 import {loadNumNoDispatchAudit} from '../provider-cost/num-no-dispatch-audit-r1.js';
 // Server caller supplies identity from authentication and canonical report
 // ownership. SQL verifies purchase, environment and order before any transport.
-export async function createServerPaidReportContext({env,binding,request,model,validateProviderOutput}){
+export async function createServerPaidReportContext({env,binding,request,model,validateProviderOutput,beforeProviderDispatch=null}){
+ if(beforeProviderDispatch!==null){if(typeof beforeProviderDispatch!=='function')throw Error('PAID_REPORT_AUTHORITY_GUARD_REQUIRED');await beforeProviderDispatch({phase:'CONTEXT'});}
  if(request.phase!=='FOLLOWUP')await assertPaidReportWorkerFence(env);
  if(env.REPORT_ACCESS_TIER==='FREE')throw Error('FREE_REPORT_PROVIDER_FORBIDDEN');
  const environment=commerceEnvironment(env);
@@ -55,7 +56,7 @@ export async function createServerPaidReportContext({env,binding,request,model,v
  }}):originalCostAuthority;
  const key='lifecycle';
  const noDispatchAudit=await loadNumNoDispatchAudit(env,verified);
- const originalTransport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});
+ const originalTransport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit,beforeProviderDispatch});
  const transport=readingOwner?Object.freeze({...originalTransport,async invokeBudgeted(invoke){
   // Recheck the original paid reading and Context at the actual dispatch edge.
   // A close/revoke after preflight cannot send a model request.

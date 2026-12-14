@@ -1,11 +1,60 @@
 {
- "$schema":"../../node_modules/wrangler/config-schema.json",
- "name":"phios-method-report-renderer-qa",
- "main":"index.js",
- "compatibility_date":"2026-10-01",
- "compatibility_flags":["nodejs_compat"],
- "workers_dev":false,
- "preview_urls":false,
- "browser":{"binding":"BROWSER"},
- "vars":{"PHIOS_ENVIRONMENT":"qa"}
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "phios-method-report-renderer-qa",
+  "main": "index.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "vars": {
+    "PHIOS_ENVIRONMENT": "qa",
+    "PHIOS_BOOK_PUBLICATION_ROLE": "BOOK_PUBLICATION_WORKER",
+    "PHIOS_D1_MAINTENANCE_MODE": "READ_ONLY",
+    "STRIPE_ENVIRONMENT": "QA",
+    "PHIOS_BOOK_PUBLICATION_DATABASE_ID": "c2c6e313-9bc8-4fd4-89b1-36f3d764dad8",
+    "PHIOS_PUBLIC_ORIGIN": "https://publication-qa.getphios.com",
+    "BOOK_PUBLICATION_GATEWAY_ORIGIN": "https://publication-qa.getphios.com",
+    "PHIOS_BOOK_PUBLICATION_BROWSER_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_GATEWAY_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_COMPLETION_ENABLED": "false"
+  },
+  "d1_databases": [
+    {
+      "binding": "RUNTIME_DB",
+      "database_id": "c2c6e313-9bc8-4fd4-89b1-36f3d764dad8",
+      "database_name": "phios-runtime-sandbox"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BOOKS",
+      "bucket_name": "phios-private-books-sandbox"
+    },
+    {
+      "binding": "MANUSCRIPTS",
+      "bucket_name": "phios-private-manuscripts"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "publication-qa.getphios.com",
+      "custom_domain": true
+    }
+  ],
+  "queues": {
+    "consumers": [
+      {
+        "queue": "phios-book-publication-qa",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 0,
+        "max_concurrency": 1
+      }
+    ]
+  }
 }
