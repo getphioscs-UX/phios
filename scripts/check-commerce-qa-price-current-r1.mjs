@@ -30,8 +30,12 @@ const context=productId=>({request:new Request('https://qa.example/api/commerce-
 const profile=await commerceApi(context('COM-REPORT-PROFILE-FULL'),'checkout');assert(profile.status>=400);assert.equal(writes,0);assert.equal(commerceProduct('COM-REPORT-PROFILE-FULL').checkoutBlockedReason,'PERSONAL_EVIDENCE_MEMBERSHIP_NOT_STANDALONE');checks++;
 assert.throws(()=>commerceProduct('COM-BOOK-07'),e=>e.code==='commerce_product_invalid');checks++;
 assert.equal(commerceProduct('COM-BOOK-01-EN').qaPriceId,null);assert.equal(commerceProduct('COM-BOOK-01-ZH').qaPriceId,null);checks++;
-const book={...commerceProduct('COM-BOOK-01-EN'),qaPriceId:'price_explicitLanguageFixture'};
+// Retain the explicit fixed-Price language-metadata contract as a separate
+// legacy-format fixture. Actual current language PDFs use canonical inline price_data.
+const book={...commerceProduct('COM-BOOK-01-EN'),deliveryFormat:'LEGACY_FIXED_PRICE_UNIT_FIXTURE',qaPriceId:'price_explicitLanguageFixture'};
 const bookPrice={id:book.qaPriceId,product:book.qaProductId,unit_amount:8900,currency:'myr',active:true,livemode:false,type:'one_time',metadata:{commerce_product_id:book.productId,language:'en',publication_book_code:'BOOK-1'}};
 assert.equal((await verifyCommerceQaPrice(env,book,read(bookPrice))).verified,true);checks++;
 for(const metadata of [undefined,{...bookPrice.metadata,language:'zh-Hans'},{...bookPrice.metadata,commerce_product_id:'COM-BOOK-01-ZH'},{...bookPrice.metadata,publication_book_code:'BOOK-2'}]){await assert.rejects(()=>verifyCommerceQaPrice(env,book,read({...bookPrice,metadata})),e=>e.code==='stripe_qa_book_language_mismatch');checks++;}
 console.log(JSON.stringify({status:'PASS',checks,providerCalls:0,stripeWrites:0,orderWrites:writes,realStripePayment:false}));
+
+const currentBook=commerceProduct('COM-BOOK-01-EN'),inlineRead=async(url,options)=>{fetches++;assert.equal(new URL(url).pathname,'/v1/products/'+currentBook.qaProductId);assert.equal(options.method,'GET');return Response.json({id:currentBook.qaProductId,active:true,livemode:false});};const currentInline=await verifyCommerceQaPrice(env,currentBook,inlineRead);assert.equal(currentInline.priceMode,'INLINE_PRICE_DATA');assert.equal(currentInline.amountMinor,8900);assert.equal(currentBook.qaPriceId,null);assert.equal(writes,0);console.log(JSON.stringify({currentCanonicalInlineBookProductChecks:1,legacyFixedPriceMetadataAssertionsRetained:true,realStripeCalls:0}));
