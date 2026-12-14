@@ -29,8 +29,9 @@ const env={RUNTIME_DB,REPORT_CONTEXT_ENCRYPTION_KEY:'ab'.repeat(32),PHIOS_ENVIRO
 const owner='fixture-owner',other='fixture-other';
 async function session(uid){
  const sid='fixture-session-'+uid;
+ const now=new Date().toISOString();
  const expires=Math.floor(Date.now()/1000)+1200;
- sqlite.prepare("INSERT INTO users(user_id,status,created_at,updated_at) VALUES(?1,'active',?2,?2)").run(uid,new Date().toISOString());
+ sqlite.prepare("INSERT INTO users(user_id,status,created_at,updated_at) VALUES(?,'active',?,?)").run(uid,now,now);
  sqlite.prepare('INSERT INTO account_verified_sessions(session_hash,user_id,issuer,expires_at,created_at) VALUES(?,?,?,?,?)').run(await A.digest(sid),uid,env.AUTH_ISSUER,expires,new Date().toISOString());
  const key=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(['session',env.AUTH_ISSUER,env.AUTH_CLIENT_ID,origin,env.AUTH_SESSION_SECRET].join('\0'))));
  const token=await new EncryptJWT({sid,uid}).setProtectedHeader({alg:'dir',enc:'A256GCM'}).setIssuer(env.AUTH_ISSUER).setAudience(origin).setIssuedAt().setExpirationTime(expires).encrypt(key);
@@ -55,8 +56,8 @@ try{
   const {symbolicReadingSnapshot}=await A.requireSymbolicCheckoutBinding({...context({}),data:{symbolicAccountIdentity:who}},productId,readingId,reportPresentation);
   sqlite.prepare("INSERT INTO commerce_products(product_id,product_version,title,language,format,currency,amount_minor,source_object_key,active,created_at,updated_at) VALUES(?,'fixture','fixture',?,'reading','MYR',1900,'',1,?,?)").run(productId,locale,when,when);
   sqlite.prepare("INSERT INTO commerce_checkout_attempts(checkout_attempt_id,product_id,idempotency_key_hash,status,locale,created_at,updated_at,customer_id,environment,order_state,context_json,review_required) VALUES(?,?,?,'paid',?,?,?,?,'QA','FULFILLED',?,0)").run(orderId,productId,orderId,locale,when,when,owner,JSON.stringify({reportPresentation,symbolicReadingSnapshot}));
-  sqlite.prepare("INSERT INTO commerce_purchases(purchase_id,product_id,checkout_attempt_id,stripe_checkout_session_id,currency,amount_minor,purchase_state,paid_at,created_at,updated_at,customer_id) VALUES(?1,?2,?3,?3,'MYR',1900,'purchased',?4,?5,?6,?7)").run(purchaseId,productId,orderId,when,when,when,owner);
-  sqlite.prepare("INSERT INTO digital_entitlements(entitlement_id,purchase_id,product_id,customer_id,subject_hash,entitlement_status,granted_at,created_at,updated_at) VALUES(?1,?2,?3,?4,?4,'active',?5,?6,?7)").run('right_'+method,purchaseId,productId,owner,when,when,when);
+  sqlite.prepare("INSERT INTO commerce_purchases(purchase_id,product_id,checkout_attempt_id,stripe_checkout_session_id,currency,amount_minor,purchase_state,paid_at,created_at,updated_at,customer_id) VALUES(?,?,?,?,'MYR',1900,'purchased',?,?,?,?)").run(purchaseId,productId,orderId,orderId,when,when,when,owner);
+  sqlite.prepare("INSERT INTO digital_entitlements(entitlement_id,purchase_id,product_id,customer_id,subject_hash,entitlement_status,granted_at,created_at,updated_at) VALUES(?,?,?,?,?,'active',?,?,?)").run('right_'+method,purchaseId,productId,owner,owner,when,when,when);
 
 
   const written=await action({action:'REPORT_CONTEXT_SYMBOLIC_PAID_SAVE',selection,expectedVersion:0,
@@ -86,14 +87,14 @@ try{
   await assert.rejects(()=>A.assertPurchasedSymbolicReportOwner(scope.context.env,{...scope.binding,productId:'COM-REPORT-BAZI-FULL'},request),/SYMBOLIC_PAID_OWNER_MISMATCH/);
   await assert.rejects(()=>A.assertPurchasedSymbolicReportOwner(scope.context.env,scope.binding,{...request,phase:'REPAIR'}),/SYMBOLIC_PAID_OWNER_REQUEST_REJECTED/);
   await assert.rejects(()=>A.assertPurchasedSymbolicReportOwner(scope.context.env,scope.binding,{...request,requestId:'another-primary-request'}),/SYMBOLIC_PAID_OWNER_REQUEST_REJECTED/);
-  await assert.rejects(()=>A.createServerPaidReportContext({env:{...scope.context.env},binding:scope.binding,request,model,validateProviderOutput:()=>{}}),/PAID_REPORT_ACTIVE_JOB_REQUIRED/);
+  await assert.rejects(()=>A.createServerPaidReportContext({env:{...scope.context.env},binding:scope.binding,request,model,validateProviderOutput:()=>{}}),{code:'SYMBOLIC_PAID_OWNER_REQUIRED',status:403});
   let sends=0;const closedAtDispatch=await A.bindPurchasedSymbolicReportOwner(authenticated,{selection,reference:written.reference});
   const edge=await A.createServerPaidReportContext({env:closedAtDispatch.context.env,binding:closedAtDispatch.binding,request:{...request,requestId:closedAtDispatch.primaryRequestId},model,validateProviderOutput:()=>{}});
-  closedAtDispatch.close();await assert.rejects(()=>edge.transport.invokeBudgeted(async()=>{sends++;throw Error('MUST_NOT_SEND');}));assert.equal(sends,0);
-  assert.equal((await RUNTIME_DB.prepare("SELECT COUNT(*) AS n FROM provider_product_cost_entries WHERE state='USAGE_UNKNOWN'").first()).n,method==='TAROT'?1:2);
+  closedAtDispatch.close();await assert.rejects(()=>edge.transport.invokeBudgeted(async()=>{sends++;throw Error('MUST_NOT_SEND');}), {code:'SYMBOLIC_PAID_OWNER_MISMATCH'});assert.equal(sends,0);
+  assert.equal((await RUNTIME_DB.prepare("SELECT COUNT(*) AS n FROM provider_product_cost_entries WHERE state='USAGE_UNKNOWN'").first()).n,0);
   sqlite.prepare("UPDATE commerce_checkout_attempts SET order_state='REFUNDED',review_required=1 WHERE checkout_attempt_id=?").run(orderId);
   await assert.rejects(()=>A.assertPurchasedSymbolicReportOwner(scope.context.env,scope.binding,request));
   scope.close();await assert.rejects(()=>A.assertPurchasedSymbolicReportOwner(scope.context.env,scope.binding,request),/SYMBOLIC_PAID_OWNER_MISMATCH/);
-  console.log(JSON.stringify({method,readingLanguageQuote:true,accountProductMapping:true,authenticatedReadingWithoutPersonOrJob:true,realProviderOrReservation:false,syntheticHeldRetainedAtClosedDispatch:true,cloneRepairWrongSkuRefundClosedRejected:true,productionCheckoutStillBlocked:true}));
+  console.log(JSON.stringify({method,readingLanguageQuote:true,accountProductMapping:true,authenticatedReadingWithoutPersonOrJob:true,realProviderOrReservation:false,closedDispatchCreatedNoUnknownUsage:true,cloneRepairWrongSkuRefundClosedRejected:true,productionCheckoutStillBlocked:true}));
  }
 }finally{sqlite.close();}
