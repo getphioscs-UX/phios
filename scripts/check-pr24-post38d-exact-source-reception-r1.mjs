@@ -5,3 +5,5 @@ for(const pin of ['PR24-POST38D-EXACT-SOURCE-RECEPTION-R9.json','PR24-POST38D-EX
 console.log(JSON.stringify({status:'POST38D_EXACT_SOURCE_AND_CHECKER_RECEPTION_PASS',currentRows:rows.length,inverse,refusals,recordRefusals:2,providerCalls:0,releaseAuthorityInherited:false}));
 
 const inputRow=rows.find(r=>r.path==='functions/_middleware.js'),arbitrary=Buffer.from('UNTRUSTED_INTERMEDIATE_NOT_ADMITTED');assert.equal(post38dCurrentInputPredecessor(inputRow.path,arbitrary),arbitrary);for(const physical of [Buffer.from('UNKNOWN_PHYSICAL'),Buffer.from(inputRow.beforeBytesBase64,'base64')])assert.throws(()=>post38dCurrentInputPredecessor(inputRow.path,arbitrary,{readPhysical:()=>physical}));console.log(JSON.stringify({physicalSourceSplitChecks:3,intermediateAuthorityGranted:false}));
+
+await import('./check-c5-pr24-current-source-successor-r1.mjs');
