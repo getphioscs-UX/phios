@@ -11,3 +11,6 @@ await import('./check-c5-pr24-current-source-successor-r1.mjs');
 await import('./check-pr26-customer-ui-exact-source-reception-r1.mjs');
 
 await import('./check-c5-formal-delivery-exact-source-reception-r1.mjs');
+
+// New Account return route is an exact registered current successor, not a waiver.
+const accountReturnPath="assets/customer-ui/js/surfaces/account-hub-r5.js",accountReturnBytes=fs.readFileSync(accountReturnPath);assert(post38dCurrentInputPredecessor(accountReturnPath,accountReturnBytes) instanceof Buffer);for(const physical of [Buffer.from("UNKNOWN_ACCOUNT_RETURN_DELTA"),Buffer.concat([accountReturnBytes,Buffer.from("UNREVIEWED")])])assert.throws(()=>post38dCurrentInputPredecessor(accountReturnPath,accountReturnBytes,{readPhysical:()=>physical}));assert.equal(post38dCurrentInputPredecessor(accountReturnPath,arbitrary),arbitrary);console.log(JSON.stringify({accountReturnSuccessorChecks:4,physicalDriftRejected:true,intermediateAuthorityGranted:false}));

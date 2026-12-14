@@ -1,3 +1,4 @@
+import {consolidatedCommerceHistoricalInput} from './pr26-consolidated-commerce-source-successor-r1.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,7 @@ export function readC5CurrentSourceReception(read=p=>fs.readFileSync(p)){
  return r;
 }
 const rows=new Map(readC5CurrentSourceReception().rows.map(x=>[x.path,Object.freeze(x)]));
-export function c5HistoricalInput(path,bytes){const x=rows.get(path);return x&&hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
-export function c5VerifiedPhysicalPredecessor(path,bytes){const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'C5_CURRENT_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
+export function c5HistoricalInput(path,bytes){bytes=consolidatedCommerceHistoricalInput(path,bytes,{diagnostic:"C5_CURRENT_PHYSICAL_SOURCE_DRIFT"});const x=rows.get(path);return x&&hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
+export function c5VerifiedPhysicalPredecessor(path,bytes){bytes=consolidatedCommerceHistoricalInput(path,bytes,{diagnostic:"C5_CURRENT_PHYSICAL_SOURCE_DRIFT"});const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'C5_CURRENT_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
 
 export function assertC5CurrentPhysical(path,read=p=>fs.readFileSync(p)){if(rows.has(path))c5VerifiedPhysicalPredecessor(path,read(path));}

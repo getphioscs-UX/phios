@@ -1,3 +1,4 @@
+import {consolidatedCommerceHistoricalInput} from './pr26-consolidated-commerce-source-successor-r1.mjs';
 import {formalC5HistoricalInput} from './c5-formal-delivery-exact-source-reception-r1.mjs';
 import {customerUiHistoricalInput,customerUiVerifiedPhysicalPredecessor} from './pr26-customer-ui-exact-source-reception-r1.mjs';
 import {c5HistoricalInput,c5VerifiedPhysicalPredecessor,assertC5CurrentPhysical} from './c5-pr24-current-source-successor-r1.mjs';
@@ -21,6 +22,6 @@ export function post38dCurrentInputPredecessor(path,bytes,{readPhysical=p=>fs.re
  bytes=formalC5HistoricalInput(path,bytes,{readPhysical});
  bytes=customerUiHistoricalInput(path,bytes,{readPhysical});
  const row=trustedPost38dRows.get(path);if(!row)return bytes;
- const physical=c5VerifiedPhysicalPredecessor(path,readPhysical(path));assert.equal(hash(physical),row.afterSHA256,'POST38D_PHYSICAL_CURRENT_SOURCE_DRIFT:'+path);
+ const physical=c5VerifiedPhysicalPredecessor(path,consolidatedCommerceHistoricalInput(path,readPhysical(path),{readPhysical}));assert.equal(hash(physical),row.afterSHA256,'POST38D_PHYSICAL_CURRENT_SOURCE_DRIFT:'+path);
  const input=c5HistoricalInput(path,bytes);return hash(input)===row.afterSHA256?post38dSourcePredecessor(path,input):bytes;
 }
