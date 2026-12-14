@@ -9,3 +9,5 @@ const inputRow=rows.find(r=>r.path==='functions/_middleware.js'),arbitrary=Buffe
 await import('./check-c5-pr24-current-source-successor-r1.mjs');
 
 await import('./check-pr26-customer-ui-exact-source-reception-r1.mjs');
+
+await import('./check-c5-formal-delivery-exact-source-reception-r1.mjs');

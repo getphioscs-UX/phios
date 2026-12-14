@@ -1,3 +1,4 @@
+import {academyTitleHistoricalInput} from './c5-formal-delivery-exact-source-reception-r1.mjs';
 import {parseHTML} from 'linkedom';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
@@ -11,8 +12,8 @@ export function readCustomerUiReception(read=p=>fs.readFileSync(p)){
  for(const x of r.rows)assert.equal(hash(Buffer.from(x.beforeBytesBase64,'base64')),x.beforeSHA256,'CUSTOMER_UI_PRIOR_BYTES_DRIFT');return r;
 }
 const rows=new Map(readCustomerUiReception().rows.map(x=>[x.path,Object.freeze(x)]));
-export function customerUiVerifiedPhysicalPredecessor(path,bytes){const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
-export function customerUiHistoricalInput(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){const x=rows.get(path);if(!x)return bytes;customerUiVerifiedPhysicalPredecessor(path,readPhysical(path));return hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
+export function customerUiVerifiedPhysicalPredecessor(path,bytes){bytes=academyTitleHistoricalInput(path,bytes);const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
+export function customerUiHistoricalInput(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){bytes=academyTitleHistoricalInput(path,bytes,{readPhysical});const x=rows.get(path);if(!x)return bytes;customerUiVerifiedPhysicalPredecessor(path,readPhysical(path));return hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
 
 export function assertCurrentCustomerUiHomeAndReturnOriginalHero(home){
  const current=Buffer.from(home),before=customerUiVerifiedPhysicalPredecessor('index.html',current),d=parseHTML(home).document,b=parseHTML(before.toString()).document;

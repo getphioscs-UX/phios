@@ -1,3 +1,4 @@
+import {formalC5HistoricalInput} from './c5-formal-delivery-exact-source-reception-r1.mjs';
 import {customerUiHistoricalInput,customerUiVerifiedPhysicalPredecessor} from './pr26-customer-ui-exact-source-reception-r1.mjs';
 import {c5HistoricalInput,c5VerifiedPhysicalPredecessor,assertC5CurrentPhysical} from './c5-pr24-current-source-successor-r1.mjs';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ export function readPost38dSourceRecords(read=p=>fs.readFileSync(p)){return reco
 // Only immutable hash-verified rows are cached. Current-source validation still
 // rereads and verifies both physical records; unknown byte deltas always refuse.
 const trustedPost38dRows=new Map(readPost38dSourceRecords().flatMap(r=>r.rows).map(r=>[r.path,Object.freeze({...r})]));
-export function post38dSourcePredecessor(path,bytes){bytes=customerUiHistoricalInput(path,bytes);assertC5CurrentPhysical(path);bytes=c5HistoricalInput(path,bytes);const row=trustedPost38dRows.get(path);if(!row)return bytes;const actual=hash(bytes);if(actual===row.beforeSHA256||row.historicalMainSHA256&&actual===row.historicalMainSHA256||(row.historicalViews||[]).some(v=>actual===v.sha256))return bytes;assert.equal(actual,row.afterSHA256,'POST38D_UNKNOWN_SOURCE_DELTA:'+path);return row.beforeSHA256===null?bytes:Buffer.from(row.beforeBytesBase64,'base64');}
+export function post38dSourcePredecessor(path,bytes){bytes=formalC5HistoricalInput(path,bytes);bytes=customerUiHistoricalInput(path,bytes);assertC5CurrentPhysical(path);bytes=c5HistoricalInput(path,bytes);const row=trustedPost38dRows.get(path);if(!row)return bytes;const actual=hash(bytes);if(actual===row.beforeSHA256||row.historicalMainSHA256&&actual===row.historicalMainSHA256||(row.historicalViews||[]).some(v=>actual===v.sha256))return bytes;assert.equal(actual,row.afterSHA256,'POST38D_UNKNOWN_SOURCE_DELTA:'+path);return row.beforeSHA256===null?bytes:Buffer.from(row.beforeBytesBase64,'base64');}
 export function validatePost38dSourceCurrent({readCurrent=p=>fs.readFileSync(p)}={}){const rows=readPost38dSourceRecords().flatMap(r=>r.rows);for(const row of rows)assert.equal(hash(c5VerifiedPhysicalPredecessor(row.path,customerUiVerifiedPhysicalPredecessor(row.path,readCurrent(row.path)))),row.afterSHA256,'POST38D_CURRENT_SOURCE_DRIFT:'+row.path);return rows;}
 
 // A historical reader may call a newer physical reader more than once. Verify
@@ -17,6 +18,7 @@ export function validatePost38dSourceCurrent({readCurrent=p=>fs.readFileSync(p)}
 // Intermediate input bytes are untouched and remain subject to the original
 // caller's immutable hash/hunk checks. This function never admits such input.
 export function post38dCurrentInputPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ bytes=formalC5HistoricalInput(path,bytes,{readPhysical});
  bytes=customerUiHistoricalInput(path,bytes,{readPhysical});
  const row=trustedPost38dRows.get(path);if(!row)return bytes;
  const physical=c5VerifiedPhysicalPredecessor(path,readPhysical(path));assert.equal(hash(physical),row.afterSHA256,'POST38D_PHYSICAL_CURRENT_SOURCE_DRIFT:'+path);
