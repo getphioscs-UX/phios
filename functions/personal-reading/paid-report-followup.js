@@ -31,5 +31,8 @@ export async function generatePaidReportFollowup({env,binding,request,question,c
   if(!answer)answer=await validateAnswer(await response.json(),{question,grant:history.grant});
   await completeReportQuestion(env,{ownerAccountId:binding.ownerAccountId,requestId:request.requestId,answer});
   return {answer,cacheHit:response.reportBudget?.cacheHit===true,providerCalls:response.reportBudget?.providerCalls??1};
- }catch(error){await failReportQuestion(env,{ownerAccountId:binding.ownerAccountId,requestId:request.requestId});throw error;}
+ }catch(error){const ledger=await context.store.inspectState(context.key),entry=ledger?.requests?.[request.requestId];
+  // Unknown/in-flight usage keeps both the money and question slot held. A known
+  // settled failed answer can release its slot; the spent money remains recorded.
+  if(!entry||!['UNKNOWN','RESERVED'].includes(entry.state))await failReportQuestion(env,{ownerAccountId:binding.ownerAccountId,requestId:request.requestId});throw error;}
 }

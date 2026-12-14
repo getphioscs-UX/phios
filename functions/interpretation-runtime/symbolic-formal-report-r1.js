@@ -1,3 +1,4 @@
+import {symbolicChangingInterpretationKeys} from './iching-special-use-r1.js';
 
 import { sha256Hex } from '../commerce/commerce-crypto.js';
 import { canonicalJson } from '../document-assembly/canonical-json.js';
@@ -97,7 +98,7 @@ export const FORMAL_SYMBOLIC_REVIEW_PROMPT = [
 // Candidate generation instructions bind array shape without changing the response schema or validator.
 export function symbolicReportOutputInstructions(review) {
   const cardKeys = review.snapshot.sourceUnits.filter(unit => unit.position).map(unit => unit.evidenceRef);
-  const lineKeys = (review.snapshot.confirmedProjection.changingLines || []).map(line => 'LINE_' + line);
+  const lineKeys = symbolicChangingInterpretationKeys(review.snapshot);
   const expected = review.sections.filter(section => section.contentOwner === 'MODEL_DRAFT').map(({id}) => ({
     id, itemKeys: id === 'T05' ? cardKeys : id === 'I07' ? lineKeys : []
   }));
@@ -155,7 +156,7 @@ export function validateSymbolicReportDraft(review, draft) {
         !validRefs(section.evidenceRefs, fields.properties.evidenceRefs.items.enum) ||
         !Array.isArray(section.itemKeys)) fail('SYMBOLIC_REPORT_SECTION_REJECTED', section?.id);
     const requiredKeys = section.id === 'T05' ? cardIds :
-      section.id === 'I07' ? movingLines.map(line => 'LINE_' + line) : [];
+      section.id === 'I07' ? symbolicChangingInterpretationKeys(review.snapshot) : [];
     if (JSON.stringify(section.itemKeys) !== JSON.stringify(requiredKeys)) fail('SYMBOLIC_REPORT_EVIDENCE_ORDER', section.id);
   }
   return {state:'STRUCTURE_VALID_HUMAN_REVIEW_REQUIRED', publicationAllowed:false};

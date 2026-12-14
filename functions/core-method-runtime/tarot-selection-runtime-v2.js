@@ -82,7 +82,7 @@ export async function deriveTarotSystemRandomDraw({eligibleCards,cardCount,seed,
 }
 
 function spreadPositionSnapshot(spread) {
-  return Object.freeze(spread.positions.map(p=>Object.freeze({positionId:p.positionId,order:p.order,label:p.label})));
+  return Object.freeze(spread.positions.map(p=>Object.freeze({positionId:p.positionId,order:p.order,...(p.label !== undefined ? {label:p.label} : {})})));
 }
 
 export function createTarotSelectionRuntime(config) {

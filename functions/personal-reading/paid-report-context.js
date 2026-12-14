@@ -21,6 +21,7 @@ export async function createServerPaidReportContext({env,binding,request,model,v
   AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(binding.purchaseId,binding.ownerAccountId,binding.ownerAccountId,binding.orderId,environment).first();
  if(!row)throw Error('PAID_REPORT_ORDER_ENVIRONMENT_MISMATCH');
  const readingOwner=await assertPurchasedSymbolicReportOwner(env,binding,request);
+ if(['COM-READING-TAROT-FULL','COM-READING-ICHING-FULL'].includes(binding.productId)&&!readingOwner)throw Object.assign(Error('SYMBOLIC_PAID_OWNER_REQUIRED'),{code:'SYMBOLIC_PAID_OWNER_REQUIRED',status:403});
  if(env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&!readingOwner){
   const job=await env.RUNTIME_DB.prepare("SELECT job_id,method_code,record_json,state FROM paid_report_jobs WHERE environment=? AND owner_account_id=? AND purchase_id=? AND product_id=?").bind(environment,binding.ownerAccountId,binding.purchaseId,binding.productId).first();
   if(!job||['REFUND_REQUIRED','REFUND_PENDING','REFUND_RECONCILIATION_REQUIRED','REFUNDED'].includes(job.state)||job.state==='DELIVERED'&&request.phase!=='FOLLOWUP')throw Error('PAID_REPORT_ACTIVE_JOB_REQUIRED');
@@ -46,7 +47,12 @@ export async function createServerPaidReportContext({env,binding,request,model,v
  }
  reportEconomics(binding.productId,{version:economicsVersion});
  const verified={...initial,economicsVersion};
- const productCostAuthority=await createPaidProductCostAuthority(env,verified);
+ const originalCostAuthority=await createPaidProductCostAuthority(env,verified);
+ const productCostAuthority=readingOwner?Object.freeze({...originalCostAuthority,async reserve(call){
+  // Called by the original transport while its durable lifecycle SQL lock is held.
+  // A finite QA cap only reduces this original authority; no second wallet exists.
+  await assertPurchasedSymbolicReportOwner(env,binding,call);return originalCostAuthority.reserve(call);
+ }}):originalCostAuthority;
  const key='lifecycle';
  const noDispatchAudit=await loadNumNoDispatchAudit(env,verified);
  const originalTransport=createPaidReportTransport({store,key,binding:verified,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit});

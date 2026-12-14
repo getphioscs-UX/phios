@@ -5,8 +5,8 @@ import {serializeTarotKeyedResponse} from './symbolic-tarot-keyed-output-contrac
 import {validateSymbolicReportDraft} from './symbolic-formal-report-r1.js';
 
 // The caller supplies verified server inputs and its existing authorized provider profile.
-export async function preparePurchasedSymbolicProviderData(verifiedInput, profile) {
-  return prepareProviderData(verifiedInput,profile,preparePurchasedSymbolicReportReview);
+export async function preparePurchasedSymbolicProviderData(verifiedInput, profile, sourcePolicy={}) {
+  return prepareProviderData(verifiedInput,profile,input=>preparePurchasedSymbolicReportReview(input,sourcePolicy));
 }
 
 export async function preparePurchasedSymbolicSourceBoundQaProviderData(verifiedInput, profile) {

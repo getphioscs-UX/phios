@@ -1,3 +1,5 @@
+import {applyIChingSpecialUse} from './iching-special-use-r1.js';
+import editorialStandard from '../../content/production/symbolic-method/c5-r3-editorial-quality-standard-v1.json';
 import {prepareBaselineQaPack} from './symbolic-source-bound-qa-r1.js';
 import {canonicalJson} from '../document-assembly/canonical-json.js';
 import {sha256Hex} from '../commerce/commerce-crypto.js';
@@ -9,11 +11,19 @@ import {prepareSymbolicReportReview, FORMAL_SYMBOLIC_REVIEW_PROMPT, symbolicRepo
 
 const entries = new Map(knowledge.entries.map(entry => [entry.coordinate, entry]));
 
+// Newly reviewed positive-orientation text cannot silently become a reversed meaning.
+// Historical six-coordinate decisions retain their original scope.
+function permittedTarotEntry(card) {
+  const entry = entries.get(card.cardId);
+  const orientations = entry?.c4Admission?.orientationScope;
+  return orientations && !orientations.includes(card.orientation) ? undefined : entry;
+}
+
 function selectedEntries(pack, {omitUnchangedRelating = false} = {}) {
   const projection = pack.confirmedProjection;
   if (pack.method === 'TAROT') {
     return (projection.cards || []).map(card => ({
-      entry:entries.get(card.cardId), position:card.position, orientation:card.orientation
+      entry:permittedTarotEntry(card), position:card.position, orientation:card.orientation
     })).filter(selection => selection.entry);
   }
   if (pack.method !== 'I_CHING') return [];
@@ -34,7 +44,7 @@ function boundUnit(pack, {entry,position,orientation,role,linePosition}) {
     unit.evidenceRef === entry.coordinate && unit.position?.positionId === position.positionId &&
     unit.position.order === position.order && unit.orientation === orientation);
   const canonical = pack.sourceUnits.find(unit =>
-    unit.evidenceRef === entry.reference && unit.role === role &&
+    unit.evidenceRef === (entry.versionedSource?.archivalReference || entry.reference) && unit.role === role &&
     (unit.linePosition ?? null) === (linePosition ?? null));
   if (!canonical) return undefined;
   return pack.sourceUnits.find(unit => unit.evidenceRef === entry.coordinate &&
@@ -43,7 +53,7 @@ function boundUnit(pack, {entry,position,orientation,role,linePosition}) {
 }
 
 // The caller supplies a server-resolved pack. This path grants no execution or publication permission.
-export async function prepareCommercialSymbolicReportReview(intake, trustedSourcePack, {prioritizeApprovedKnowledge = false} = {}) {
+export async function prepareCommercialSymbolicReportReview(intake, trustedSourcePack, {prioritizeApprovedKnowledge = false,excludeLicensedCourses = false} = {}) {
   const pack = structuredClone(trustedSourcePack);
   const prioritized = new Set();
   for (const selection of selectedEntries(pack,{omitUnchangedRelating:prioritizeApprovedKnowledge})) {
@@ -53,6 +63,26 @@ export async function prepareCommercialSymbolicReportReview(intake, trustedSourc
     if (!unit || !explanation || (pack.method === 'TAROT' && !unit.sourceText)) {
       throw Error('SYMBOLIC_ENRICHMENT_TRUSTED_BINDING_REQUIRED');
     }
+    const versioned = entry.versionedSource;
+    if (versioned?.replaceModelQuotation) {
+      // Work only on this request's clone. The canonical digital witness and saved reading remain immutable.
+      const matching = pack.sourceUnits.filter(source =>
+        (source.role ?? 'PRIMARY') === (selection.role ?? 'PRIMARY') &&
+        (source.linePosition ?? null) === (selection.linePosition ?? null) &&
+        [versioned.archivalReference, entry.coordinate].includes(source.evidenceRef));
+      for (const source of matching) {
+        source.sourceText = versioned.preferredText;
+        source.sourceId = versioned.preferredSourceId;
+        source.provenance = {edition:versioned.parallelWitness.edition,
+          volume:versioned.parallelWitness.volume, sourceUrl:versioned.parallelWitness.sourceUrl,
+          witnessSha256:versioned.parallelWitness.witnessSha256,
+          archivalWitnessReference:versioned.archivalReference, sourceCorrectionRevision:versioned.revision};
+        if (source.evidenceRef === versioned.archivalReference) source.evidenceRef = entry.reference;
+        // The old depth prose is not permission to carry its damaged quotation into this request.
+        if (source.content) source.content = {symbolicMeaning:explanation.symbolicMeaning};
+        if (source.sourceBindings) source.sourceBindings = {reference:entry.reference, sourceId:versioned.preferredSourceId};
+      }
+    }
     unit.ownerCommercialKnowledge = {
       version:knowledge.schemaVersion,
       coordinate:entry.coordinate,
@@ -60,6 +90,7 @@ export async function prepareCommercialSymbolicReportReview(intake, trustedSourc
       originalSource:entry.locator,
       ...(prioritizeApprovedKnowledge ? admittedExplanation(entry, explanation, pack.language) : explanation)
     };
+    if(excludeLicensedCourses){delete unit.ownerCommercialKnowledge.licensedCourseInterpretation;delete unit.ownerCommercialKnowledge.courseUse;}
     prioritized.add(unit);
   }
   if (prioritizeApprovedKnowledge && prioritized.size) {
@@ -68,7 +99,7 @@ export async function prepareCommercialSymbolicReportReview(intake, trustedSourc
       version:'C5-SYMBOLIC-COMMERCIAL-NARRATIVE-1'
     };
   }
-  return prepareSymbolicReportReview(intake, pack);
+  return prepareSymbolicReportReview(intake, applyIChingSpecialUse(pack));
 }
 function scopeLegacyReadingText(unit) {
   // The stored SourcePack remains the archival witness; this clone is the model input.
@@ -84,16 +115,27 @@ const leggeComparison = {
   en:" Legge's note reads it as early precaution before the horns develop.",
   'zh-Hans':'Legge 的注以尚未长成的角与早期防护解释此象。'
 };
+// Existing 2026-12-04 Owner permission, received by C4 with the six-coordinate
+// manifest. Possession/labels alone do not admit another course or coordinate.
+const coursePermissions=Object.freeze({
+ lesson8:{coordinate:'HEXAGRAM-26',id:'16eE17BqJJNUWTU0HOfkapHrsmfaxAL76',sha256:'098ee651ada6a0dc3460998881ce129e6668af12ddda4fd7eaf2a28b1077f13f'},
+ lesson5:{coordinate:'HEXAGRAM-14',id:'16gXoQb-s85_Yw0TGLwHSDKtySStUE98d',sha256:'7f9512015bd9344f60f10fd02dd48b8927f16b4c35e14f38be25845574cb64a2'}
+});
 
 function admittedExplanation(entry, explanation, locale) {
-  if (!entry.locator.legge) return explanation;
-  const {legge, ...locator} = entry.locator;
-  if (entry.coordinate !== 'HEXAGRAM-26:L4') return {...explanation, originalSource:locator};
+  const {licensedCourseInterpretation:_course,...classicalExplanation}=explanation;
+  const {legge,course:_courseLocator,...locator}=entry.locator;
+  const permission=coursePermissions[_courseLocator],source=knowledge.courses?.[_courseLocator];
+  const courseAllowed=permission?.coordinate===entry.coordinate&&source?.id===permission.id&&source?.sha256===permission.sha256;
+  const admitted=courseAllowed?{...classicalExplanation,licensedCourseInterpretation:_course,
+   courseUse:{approvalRef:'OWNER_2026_12_04_SIX_COORDINATE_SPECIFIC_COURSE_USE',sourceId:source.id,sha256:source.sha256,coordinate:entry.coordinate,
+    scope:'SPECIFIED_EDITORIAL_EXTRACTION_PRIVATE_READING_AND_DELIVERED_FOLLOWUP_ONLY',publicCoursePdfAllowed:false}}:classicalExplanation;
+  if (!legge||entry.coordinate !== 'HEXAGRAM-26:L4') return {...admitted,originalSource:locator};
   const comparison = leggeComparison[locale];
   if (!explanation.symbolicMeaning.endsWith(comparison)) {
     throw Error('SYMBOLIC_ENRICHMENT_COMPARATOR_BINDING_DRIFT');
   }
-  return {...explanation, originalSource:locator,
+  return {...admitted, originalSource:locator,
     symbolicMeaning:explanation.symbolicMeaning.slice(0, -comparison.length)
   };
 }
@@ -115,6 +157,7 @@ function commercialNarrativeInstructions(method) {
   ];
 }
 export function commercialSymbolicReportOutputInstructions(review) {
+  if(review.snapshot.specialUseRule)return symbolicReportOutputInstructions(review)+"\nSPECIAL USE: I07 interprets only "+review.snapshot.specialUseRule.coordinate+" as the principal reading under the named approved rule. Preserve all six lines as structural evidence, not six independent principal conclusions. I05/I06/I08 preserve primary, trigrams and relating figure; I09-I12 connect the special rule to confirmed facts without forecasts.";
   if (review.snapshot.narrativePriority?.version !== 'C5-SYMBOLIC-COMMERCIAL-NARRATIVE-1') {
     return symbolicReportOutputInstructions(review);
   }
@@ -129,7 +172,7 @@ export function commercialSymbolicReportOutputInstructions(review) {
   const keyed = method === 'TAROT'
     ? 'Use the required keyed section object and T05 card slots from the strict schema. The server supplies section IDs and ordered itemKeys.'
     : '';
-  return [focused, keyed, ...commercialNarrativeInstructions(method)].filter(Boolean).join('\n');
+  return [focused,keyed,...commercialNarrativeInstructions(method),'Owner-accepted editorial standard '+editorialStandard.approvalRef+' is a quality reference, never a fixed answer. Generate independently from this customer question, immutable draw and confirmed facts.',...editorialStandard.rules,...Object.entries(editorialStandard.contracts[method].duties).map(([id,duty])=>id+': '+duty)].filter(Boolean).join('\n');
 }
 const purchasedMethods = {
   'COM-READING-TAROT-FULL':'TAROT',
@@ -142,8 +185,8 @@ const expired = value => !Number.isFinite(Date.parse(value)) || Date.parse(value
 const refuse = code => { throw Object.assign(new TypeError(code), {code, status:403}); };
 
 // verifiedSnapshot and paidContextGrant are issued by the authenticated server order and Context owners.
-export async function preparePurchasedSymbolicReportReview(input) {
-  return preparePurchasedReview(input, false);
+export async function preparePurchasedSymbolicReportReview(input, {excludeLicensedCourses=false}={}) {
+  return preparePurchasedReview(input, false, {excludeLicensedCourses});
 }
 
 export async function preparePurchasedSymbolicSourceBoundQaReview(input) {
@@ -152,7 +195,7 @@ export async function preparePurchasedSymbolicSourceBoundQaReview(input) {
 
 async function preparePurchasedReview({
   verifiedSnapshot:snapshot, savedRecord, paidContextGrant:grant, trustedDepthSupplement = null, ...unexpected
-} = {}, sourceBoundQa) {
+} = {}, sourceBoundQa, {excludeLicensedCourses=false}={}) {
   if (Object.keys(unexpected).length) refuse('C5_PURCHASED_SERVER_INPUT_ONLY');
   const reading = savedRecord?.reading;
   const method = purchasedMethods[snapshot?.productId];
@@ -215,7 +258,7 @@ async function preparePurchasedReview({
   };
   const qa = sourceBoundQa ? await prepareBaselineQaPack(basePack) : null;
   const pack = await upgradeSymbolicNarrativePack({...qa?.pack ?? basePack,question:grant.confirmedQuestion.normalize('NFC').trim()});
-  const review = sourceBoundQa ? await prepareSymbolicReportReview(intake,pack) : await prepareCommercialSymbolicReportReview(intake,pack,{prioritizeApprovedKnowledge:true});
+  const review = sourceBoundQa ? await prepareSymbolicReportReview(intake,pack) : await prepareCommercialSymbolicReportReview(intake,pack,{prioritizeApprovedKnowledge:true,excludeLicensedCourses});
   const originalSchema = symbolicReportDraftSchema(review);
   const schema = method === 'TAROT' ? tarotKeyedResponseSchema(review,originalSchema,{cardSlots:true}) : originalSchema;
   return {review,schema,...(qa?{sourceUse:qa.sourceUse,providerExecutionAuthorized:false}:{}),instructions:commercialSymbolicReportOutputInstructions(review),

@@ -59,6 +59,17 @@ function hexTitle(hexagram,locale,prefix=''){
   if(zh(locale)) return `${prefix}${prefix?' ':''}第${esc(number)}卦 · ${esc(zhName)}`;
   return `${prefix}${prefix?' ':''}Hexagram ${esc(number)}${enName?` · ${esc(enName)}`:''}`;
 }
+// Reuse the deterministic projection already consumed by this renderer. SVG is
+// a rendition of its six saved bits, not a calculation or a new interpretation.
+export function renderSavedIChingFigures(projection,locale='en'){
+ const trigram=id=>({QIAN:['Heaven','乾 · 天'],DUI:['Lake','兑 · 泽'],LI:['Fire','离 · 火'],ZHEN:['Thunder','震 · 雷'],XUN:['Wind','巽 · 风'],KAN:['Water','坎 · 水'],GEN:['Mountain','艮 · 山'],KUN:['Earth','坤 · 地']}[String(id).replace('TRIGRAM-','')]||[tt(locale,'Not supplied','未提供'),tt(locale,'Not supplied','未提供')])[zh(locale)?1:0];
+ const lines=[...arr(projection?.lines)].sort((a,b)=>b.position-a.position);
+ if(lines.length!==6||lines.some((l,i)=>l.position!==6-i||![0,1].includes(l.primaryBit)||![0,1].includes(l.relatingBit)||l.changing!==(l.primaryBit!==l.relatingBit)))throw Error('SAVED_ICHING_LINES_REQUIRED');
+ const moving=lines.filter(l=>l.changing).map(l=>l.position).sort((a,b)=>a-b);
+ if(JSON.stringify(moving)!==JSON.stringify(projection.changingLines))throw Error('SAVED_ICHING_CHANGE_MISMATCH');
+ const figure=(hex,kind,key)=>`<article class="ich-hexagram"><h3>${esc(tt(locale,kind==='PRIMARY'?'Primary hexagram':'Relating hexagram',kind==='PRIMARY'?'本卦':'之卦'))} · ${hexTitle(hex,locale)}</h3><svg viewBox="0 0 280 232" role="img" aria-label="${esc(hexTitle(hex,locale))}" data-hexagram="${esc(hex.hexagramId)}" data-figure-role="${kind}"><title>${esc(hexTitle(hex,locale))}</title>${lines.map((l,i)=>{const y=24+i*34,color=l.changing?'#ae552f':'#214b49';return `<g data-line-position="${l.position}" data-bit="${l[key]}" data-changing="${l.changing}"><text x="12" y="${y+5}" font-size="13" fill="#214b49">${l.position}</text>${l[key]===1?`<rect x="42" y="${y-5}" width="190" height="10" rx="2" fill="${color}"/>`:`<rect x="42" y="${y-5}" width="82" height="10" rx="2" fill="${color}"/><rect x="150" y="${y-5}" width="82" height="10" rx="2" fill="${color}"/>`}${l.changing?`<circle cx="251" cy="${y}" r="5" fill="${color}"/>`:''}</g>`}).join('')}<text x="42" y="225" font-size="12" fill="#214b49">${esc(tt(locale,'Read bottom to top; orange marks changes','自下而上读爻；橙色标示变爻'))}</text></svg><p>${esc(tt(locale,'Lower / upper trigram','下卦／上卦'))}: ${esc(trigram(hex.lowerTrigramId))} / ${esc(trigram(hex.upperTrigramId))}</p></article>`;
+ return `<div class="icx-hexagram-pair" data-saved-iching-figures>${figure(projection.primary,'PRIMARY','primaryBit')}${moving.length?figure(projection.relating,'RELATING','relatingBit'):''}</div><p>${esc(tt(locale,'Changing lines','实际变爻'))}: ${moving.join(', ')||tt(locale,'none — no relating figure','无；不另列之卦')}</p>`;
+}
 function renderLineCards(model){
   const locale=model.locale;
   return model.composition.lineSummaries.map(line=>`<article class="icx-moving-line-card">

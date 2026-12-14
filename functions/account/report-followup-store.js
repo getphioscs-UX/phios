@@ -1,3 +1,4 @@
+import {assertSymbolicDeliveredGrant} from './symbolic-paid-report-owner-r1.js';
 import {digest} from './oidc-auth.js';
 import {reportDeliveryMethod} from '../report-delivery/report-delivery-contract.js';
 import {assertPaidReportWorkerFence} from '../report-delivery/paid-report-worker-fence.js';
@@ -11,6 +12,7 @@ const db=env=>{if(!env?.RUNTIME_DB?.prepare)fail('FOLLOWUP_DATABASE_REQUIRED',50
 // owners. A browser cannot supply an entitlement, allowance or material identity.
 export async function grantDeliveredReportFollowups(env,{reportId,ownerAccountId,purchaseId,methodCode},clock=Date.now){
  if(structuralId(reportId))fail('PAID_REPORT_FOLLOWUP_GRANT_REJECTED');
+ if(['TAROT','I_CHING'].includes(methodCode))await assertSymbolicDeliveredGrant(env,{reportId,ownerAccountId,purchaseId,methodCode});
  const fence=await assertPaidReportWorkerFence(env);
  const productId=reportDeliveryMethod(methodCode)?.commerceProductId;
  if(!productId||!purchaseId||!ownerAccountId)fail('PAID_REPORT_FOLLOWUP_GRANT_REJECTED');

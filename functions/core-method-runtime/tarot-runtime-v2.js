@@ -26,7 +26,7 @@ export function createTarotRuntime(config) {
         deck:Object.freeze({deckId:normalized.deck.deckId,deckVersion:normalized.deck.deckVersion}),
         card:Object.freeze({cardId:card.cardId,cardIdentity:card.cardIdentity,arcana:card.arcana,suit:card.suit,rank:card.rank,number:card.number,rankOrder:card.rankOrder,canonicalTitle:card.canonicalTitle}),
         orientation:draw.orientation,
-        position:Object.freeze({spreadId:normalized.spread.spreadId,spreadVersion:normalized.spread.spreadVersion,positionId:draw.position.positionId,order:draw.position.order,label:draw.position.label}),
+        position:Object.freeze({spreadId:normalized.spread.spreadId,spreadVersion:normalized.spread.spreadVersion,positionId:draw.position.positionId,order:draw.position.order,...(draw.position.label !== undefined ? {label:draw.position.label} : {})}),
         drawIndex,
         trace:Object.freeze({inputMode:normalized.inputMode,selectionMode:normalized.selectionMode,deckVersion:normalized.deck.deckVersion,eligibleCardCount:normalized.eligibleCards.length,drawOrder:Object.freeze(normalized.draws.map(x=>x.cardId)),orientationResult:Object.freeze(normalized.draws.map(x=>x.orientation)),spreadPosition:Object.freeze({positionId:draw.position.positionId,order:draw.position.order}),cardIdentity:card.cardIdentity,redrawInsideCalculation:false}),
         deterministic:true,sourceNeutral:true,projectionCreated:false,interpretationCreated:false,productionEligible:false
