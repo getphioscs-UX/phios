@@ -27,3 +27,11 @@ test('finite publication and visual receptions cannot conceal physical or unregi
   assert.equal(postPr26CurrentSourcePredecessor(path,altered),altered,'Unknown input must remain visible to the original assertion');
  }
 });
+
+test('production authentication diagnostics and safe Account returns preserve the security contract',async()=>{
+ await import('../../scripts/check-auth-private-config-diagnostics-r1.mjs');
+});
+
+test('canonical book assets do not invent edition covers or consume deferred previews',async()=>{
+ await import('../../scripts/check-canonical-book-assets-r1.mjs');
+});
