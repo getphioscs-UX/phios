@@ -236,3 +236,15 @@
 .wpr-static-admission__details summary{cursor:pointer;font-weight:700}
 .wpr-static-admission__details ul{margin:1rem 0 0;padding-left:1.35rem}.wpr-static-admission__details li+li{margin-top:.45rem}
 @media(max-width:760px){.wpr-static-admission__hero{grid-template-columns:1fr}.wpr-static-admission__cover{max-width:20rem}.wpr-static-admission__parts{grid-template-columns:1fr}}
+
+/* Existing bilingual public preview reader: page artwork is preserved, never cropped. */
+.book-preview-reader{padding:clamp(12px,3vw,28px);border:1px solid #d8e1df;border-radius:18px;background:#f6f8f6;color:#18342f;max-width:100%;overflow:hidden}
+.book-preview-reader nav,.book-preview-reader__controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}
+.book-preview-reader button,.book-preview-reader select,.book-preview-reader nav a{min-height:44px;padding:10px 14px;border:1px solid #bacac5;border-radius:8px;background:white;color:inherit;font:inherit}
+.book-preview-reader a{display:inline-block;margin:6px 12px 6px 0;color:#185b4e}.book-preview-reader nav a[aria-current]{background:#183f35;color:white}
+.book-preview-reader button:disabled{opacity:.4}.book-preview-reader :focus-visible{outline:3px solid #bb8a31;outline-offset:3px}
+.book-preview-reader__viewport{overflow:auto;max-height:82vh;background:#e9eeeb;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom}
+.book-preview-reader__viewport img{display:block;height:auto;margin:auto}.book-preview-reader:fullscreen{overflow:auto;border-radius:0;max-width:none;background:#f6f8f6}
+@media(max-width:600px){.book-preview-reader__controls{gap:6px}.book-preview-reader button,.book-preview-reader select{padding:8px 10px}.book-preview-reader__viewport{max-height:72vh}}
+
+.wpr-edition-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}.wpr-edition-cards article{padding:20px;border:1px solid #d6e1dc;border-radius:16px;background:white}.wpr-edition-cards img{display:block;max-width:100%;width:240px;height:auto;margin:auto}.wpr-edition-cards a{display:inline-block;min-height:44px;padding:12px 0}.wpr-edition-cards h3{overflow-wrap:anywhere}@media(max-width:600px){.wpr-edition-cards{grid-template-columns:1fr}}

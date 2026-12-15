@@ -14,17 +14,19 @@ let disposeFormation = () => {};
 let renderGeneration = 0;
 
 let disposePreviewAnchor = () => {};
+let disposePublicReader = () => {};
 function maintainInitialPreviewAnchor(host) {
   disposePreviewAnchor();
-  if (location.hash !== '#free-english-preview') return;
-  const target = host.querySelector('#free-english-preview');
+  const initialHash=location.hash;
+  if (!['#free-english-preview','#free-samples','#free-reading-preview'].includes(initialHash)) return;
+  const target = host.querySelector(initialHash);
   if (!target) return;
   let stopped = false, frame = 0;
   const align = () => {
     if (stopped || frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      if (!stopped && location.hash === '#free-english-preview') target.scrollIntoView({block:'start'});
+      if (!stopped && location.hash === initialHash) target.scrollIntoView({block:'start'});
     });
   };
   const observer = new ResizeObserver(align);
@@ -38,7 +40,7 @@ function maintainInitialPreviewAnchor(host) {
     window.removeEventListener('pagehide', stop);
   };
   const user = event => { if (event.isTrusted) stop(); };
-  const hash = () => { if (location.hash !== '#free-english-preview') stop(); else align(); };
+  const hash = () => { if (location.hash !== initialHash) stop(); else align(); };
   disposePreviewAnchor = stop;
   for (const type of types) window.addEventListener(type, user, {capture:true,passive:true});
   window.addEventListener('hashchange', hash);
@@ -51,22 +53,25 @@ async function mountPublicBookPreview(host, locale, generation) {
   const registry = await response.json();
   if (generation !== renderGeneration) return;
   const sample = registry.books.find(book => book.bookId === bookId);
-  if (!sample) return;
-  const english = englishPreviewForBook(bookId);
-  const useEnglish = Boolean(english && (locale === 'en' || new URL(location.href).searchParams.get('preview') === 'en'));
+  if (!sample?.editions) return;
+  const english = englishPreviewForBook(bookId,registry);
+  const requestedPreview = new URL(location.href).searchParams.get('preview');
+  const useEnglish = Boolean(english && (requestedPreview ? requestedPreview === 'en' : locale === 'en'));
+  disposePublicReader();
   host.querySelector('#free-samples')?.remove();
   for (const previous of host.querySelectorAll('[data-book-preview-entry],[data-book-english-preview-entry]')) previous.remove();
   const section = document.createElement('section'); section.id='free-samples'; section.className='knowledge-section'; section.dataset.bookPreviewOwner=bookId;
   const shell = document.createElement('div'); shell.className='knowledge-shell'; section.append(shell); host.append(section);
-  renderBookPublicSamples(shell, {...sample,cover:useEnglish?null:sample.cover,figures:[],previewPages:useEnglish?english.pages.map(page=>page.url):(sample.previewPages||[]),previewLanguage:useEnglish?'en':null,publicationPageCount:useEnglish?null:sample.publicationPageCount}, locale);
+  renderBookPublicSamples(shell, {...sample,cover:null,figures:[],previewPages:[],previewLanguage:useEnglish?'en':'zh-Hans',publicationPageCount:null}, locale);
+  disposePublicReader=()=>shell._disposeBookReader?.();
   const actions = host.querySelector('.knowledge-actions');
   const link = document.createElement('a'); link.className='knowledge-action'; link.dataset.bookPreviewEntry=bookId;
   link.href=useEnglish?'#free-english-preview':'#free-samples';
-  link.textContent=useEnglish?(locale==='zh-Hans'?'免费阅读英文预览 · 前30页':'Read Free Preview · English · first 30 pages'):(sample.previewPages?.length?(locale==='zh-Hans'?'免费阅读预览':'Read Free Preview'):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
+  link.textContent=useEnglish?(locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`):(sample.previewPages?.length?(locale==='zh-Hans'?'免费阅读预览':'Read Free Preview'):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
   if (useEnglish) { link.dataset.bookEnglishPreviewEntry=bookId; link.addEventListener('click',()=>requestAnimationFrame(()=>maintainInitialPreviewAnchor(host))); }
   actions?.append(link);
-  if (english && !useEnglish) { const choice=document.createElement('a'); choice.className='knowledge-action'; choice.dataset.bookEnglishPreviewEntry=bookId; choice.href=location.pathname+'?locale=en&preview=en#free-english-preview'; choice.textContent=locale==='zh-Hans'?'免费阅读英文预览 · 前30页':'Read Free Preview · English · first 30 pages'; actions?.append(choice); }
-  if (useEnglish) maintainInitialPreviewAnchor(host);
+  if (english && !useEnglish) { const choice=document.createElement('a'); choice.className='knowledge-action'; choice.dataset.bookEnglishPreviewEntry=bookId; choice.href=location.pathname+'?locale=en&preview=en#free-english-preview'; choice.textContent=locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`; actions?.append(choice); }
+  maintainInitialPreviewAnchor(host);
 }
 
 
@@ -77,6 +82,19 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#039;');
+}
+
+
+function guideQuestion(id,locale){
+ const questions={
+ 'book-1':['How do difference, constraint, structure and field allow a state to form, and how do activation, carriers and runtime enter the picture?','差异、约束、结构与场域怎样使状态形成，激活、载体与运行又如何参与？'],
+ 'book-2':['How do experience, expression, agency, identity, feedback and relationships connect human beings with the world in operation?','经验、表达、行动、身份、反馈与关系，怎样连接人与世界的共同运行？'],
+ 'book-3':['How is an operating structure maintained, how are signs of degradation recognized, and how can recovery and coordination preserve continuity?','已经运行的结构如何维护、识别退化，并通过恢复与协调保持连续？'],
+ 'book-4':['How do migration, cycles, functions, ecology, coordinates and succession allow civilization to expand beyond its present carrying limits?','迁移、周期、功能、生态、坐标与继承，怎样让文明跨越当前承载边界？'],
+ 'book-5':['How do different civilizations occupy different historical, geographical and structural positions, without reducing them to a single ranking?','不同文明怎样占据不同的历史、地理与结构位置，而不被简化成单一排名？'],
+ 'book-6':['When relationships among existing systems change, how do civilizations and everyday life acquire new configurations?','既有系统的相互关系改变时，文明与日常生活怎样形成新的组合？'],
+ 'book-7':['How can observation, evidence, interpretation, exploration and the unknown remain distinct while informing one another?','观察、证据、解释、探索与未知，怎样保持区分并相互联系？']};
+ return questions[id]?.[locale==='zh-Hans'?1:0]||'';
 }
 
 function partMarkup(part, locale) {
@@ -91,9 +109,10 @@ function partMarkup(part, locale) {
 
 async function render() {
   disposePreviewAnchor();
+  disposePublicReader();
   if (!root) {
     const host=document.getElementById('book-main');
-    if(host&&englishPreviewForBook(bookId)) await mountPublicBookPreview(host,getLocale(),++renderGeneration).catch(()=>{});
+    if(host&&/^book-[1-7]$/.test(bookId)) await mountPublicBookPreview(host,getLocale(),++renderGeneration).catch(()=>{});
     return;
   }
   const generation = ++renderGeneration;
@@ -117,7 +136,7 @@ async function render() {
     canonicalLink.href = new URL(canonicalRoute, window.location.origin).href;
 
     const title = book.title?.[locale] || book.title?.en || bookId;
-    const subtitle = book.subtitle?.[locale] || book.subtitle?.en || '';
+    const subtitle = book.publication?.editions?.find(edition=>edition.language===locale)?.subtitle || book.subtitle?.[locale] || book.subtitle?.en || '';
     const parts = canonicalPartsForBook(book, partsRegistry);
     const cover = await resolveSevenVolumeBookHero(bookId);
     const editionCover = await resolveSevenVolumeBookCover(bookId,{locale});
@@ -136,7 +155,7 @@ async function render() {
 
     const saleReady = Number(book.volume)<=6 && book.status==='published' && book.content_status==='completed';
     const publicationActions = saleReady
-      ? `<span class="wpr-status">${escapeHtml(locale==='zh-Hans'?'已出版 · 购买状态见下方':'Published · see purchase availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
+      ? `<span class="wpr-status">${escapeHtml(locale==='zh-Hans'?'公开试读 · 完整版购买状态见下方':'Public preview · full-book availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
       : `<span class="wpr-status">${escapeHtml(bookId==='book-7'?(locale==='zh-Hans'?'中文原稿已完成；公开阅读、购买和知识解释按各自准入范围提供。':'The Chinese manuscript is complete. Public reading, purchase and knowledge explanations follow their separately admitted scopes.'):t('knowledge.production.futureVolumeBoundary'))}</span>`;
     const readAction=['book-1','book-2','book-3','book-4'].includes(bookId)
       ? `<a class="knowledge-action knowledge-action--primary" data-book-read href="#structured-sources">${locale==='zh-Hans'?'阅读 · 来源与文章':'Read · sources and articles'}</a>` : '';
@@ -167,7 +186,7 @@ async function render() {
             <p class="knowledge-eyebrow">${escapeHtml(t('knowledge.production.volume', { volume: book.volume }))}</p>
             <h1>${escapeHtml(title)}</h1>
             <p class="knowledge-hero__lead">${escapeHtml(subtitle)}</p>
-            <p>${escapeHtml(t('knowledge.production.registryLed'))}</p>
+            <p>${escapeHtml(guideQuestion(bookId,locale))}</p>
             <div class="knowledge-actions">${readAction}${publicationActions}${atlasAction}<a class="knowledge-action" href="${escapeHtml(askHref)}" data-cka-contextual-entry="BOOK">${escapeHtml(askLabel)}</a><a class="knowledge-action" href="/books/">${escapeHtml(locale==='zh-Hans'?'查看全部八册':'All eight volumes')}</a></div>
           </div>
           <figure class="wpr-book-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(t('knowledge.production.coverBoundary'))}</figcaption></figure>
@@ -183,6 +202,24 @@ async function render() {
         </div>
       </section>
     `;
+
+    const editionsSection=document.createElement('section');editionsSection.id='book-editions';editionsSection.className='knowledge-section knowledge-section--paper';
+    const editionsShell=document.createElement('div');editionsShell.className='knowledge-shell';editionsSection.append(editionsShell);
+    const editionsHeading=document.createElement('h2');editionsHeading.textContent=locale==='zh-Hans'?'选择阅读版本':'Choose your reading edition';editionsShell.append(editionsHeading);
+    const editionCards=document.createElement('div');editionCards.className='wpr-edition-cards';editionsShell.append(editionCards);
+    const editionVisuals=await Promise.all(['en','zh-Hans'].map(language=>resolveSevenVolumeBookCover(bookId,{locale:language})));
+    if(generation!==renderGeneration)return;
+    for(const [index,language] of ['en','zh-Hans'].entries()){
+      const identity=book.publication?.editions?.find(e=>e.language===language);if(!identity)continue;
+      const card=document.createElement('article'),h=document.createElement('h3'),description=document.createElement('p'),preview=document.createElement('a');
+      const visual=editionVisuals[index];if(visual){const img=document.createElement('img');img.src=visual.src;img.alt=identity.officialTitle+' · '+(language==='en'?'English':'简体中文');img.loading='lazy';card.append(img);}
+      h.textContent=identity.officialTitle;description.textContent=identity.subtitle;preview.textContent=language==='en'?'Read English preview':'阅读简体中文版';preview.href=identity.citationUrl+'&preview='+(language==='en'?'en':'zh')+'&page=1#free-samples';
+      card.append(h,description,preview);editionCards.append(card);
+    }
+    const editionBoundary=document.createElement('p');editionBoundary.textContent=locale==='zh-Hans'?'中文与英文为独立阅读版本。公开试读无需登录；完整电子书沿用各语言独立权益。':'Chinese and English are separate reading editions. Public previews need no account; full books retain separate language entitlements.';editionsShell.append(editionBoundary);
+    const continued=document.createElement('nav');continued.className='knowledge-actions';continued.setAttribute('aria-label',locale==='zh-Hans'?'继续学习与使用':'Continue learning and using');
+    for(const [href,label] of [['/academy/?course=AC-BOOK-'+String(book.volume).padStart(2,'0')+'&locale='+locale,locale==='zh-Hans'?'学院 · 本册导读与课程状态':'Academy · introduction and course status'],['/knowledge/',locale==='zh-Hans'?'探索相关知识':'Explore related knowledge'],['/professional/',locale==='zh-Hans'?'查看专业服务':'Explore professional services']]){const link=document.createElement('a');link.className='knowledge-action';link.href=href;link.textContent=label;continued.append(link);}editionsShell.append(continued);
+    root.querySelector('.knowledge-hero').after(editionsSection);
 
     if (bookId === 'book-5') {
       const manifest = await loadBook5PublicationMetadata();
