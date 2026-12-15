@@ -14,7 +14,7 @@ export function paidAcademyCourse(courseId){
 function mediaFor(env,course){
  let records;try{records=JSON.parse(env.PHIOS_ACADEMY_PRIVATE_VIDEO_MANIFEST||'{}');}catch{throw failure('ACADEMY_MEDIA_NOT_READY');}
  const media=records[course.id];
- if(!media||media.courseId!==course.id||media.publicationDecision!=='OWNER_ACCEPTED_PRIVATE_VIDEO'||!/^AC-[A-Z0-9-]+-VIDEO-v[1-9][0-9]*$/.test(media.assetId||'')||!['en','zh-Hans'].every(l=>!media.versions?.[l]||validVersion(media.versions[l],course.id,l)))throw failure('ACADEMY_MEDIA_NOT_READY');
+ if(!media||media.courseId!==course.id||media.publicationDecision!=='OWNER_ACCEPTED_PRIVATE_VIDEO'||!new RegExp('^'+course.id+'-VIDEO-v[1-9][0-9]*$').test(media.assetId||'')||!['en','zh-Hans'].every(l=>!media.versions?.[l]||validVersion(media.versions[l],course.id,l)))throw failure('ACADEMY_MEDIA_NOT_READY');
  if(!media.versions||Object.keys(media.versions).some(l=>!['en','zh-Hans'].includes(l)))throw failure('ACADEMY_MEDIA_NOT_READY');
  return media;
 }
@@ -57,7 +57,7 @@ export async function ownedAcademyCourses(context,clock=Date.now){
  for(const c of catalog.items.filter(c=>c.access==='PAID'))for(const row of result.results||[]){
   if(row.product_id!==c.commerceProductCode||row.currency!=='MYR'||row.amount_minor!==c.salesAmountMinor||row.entitlement_code!==`ACADEMY_${c.id.slice(3).replaceAll('-','_')}_VIDEO`)continue;
   let grant;try{grant=JSON.parse(row.context_json).academyAccess;}catch{continue;}
-  if(grant?.version!=='ACADEMY_PURCHASE_ACCESS_V1'||grant.courseId!==c.id||!['SINGLE','PUBLISHED_BILINGUAL'].includes(grant.mode)||!Array.isArray(grant.locales)||!grant.locales.length||new Set(grant.locales).size!==grant.locales.length||grant.locales.some(l=>!['en','zh-Hans'].includes(l))||grant.mode==='SINGLE'&&(grant.locales.length!==1||grant.locales[0]!==row.locale)||!/^AC-[A-Z0-9-]+-VIDEO-v[1-9][0-9]*$/.test(grant.assetId||''))continue;
+  if(grant?.version!=='ACADEMY_PURCHASE_ACCESS_V1'||grant.courseId!==c.id||!['SINGLE','PUBLISHED_BILINGUAL'].includes(grant.mode)||!Array.isArray(grant.locales)||!grant.locales.length||new Set(grant.locales).size!==grant.locales.length||grant.locales.some(l=>!['en','zh-Hans'].includes(l))||grant.mode==='SINGLE'&&(grant.locales.length!==1||grant.locales[0]!==row.locale)||!new RegExp('^'+c.id+'-VIDEO-v[1-9][0-9]*$').test(grant.assetId||''))continue;
   if(!courses.some(x=>x.courseId===c.id))courses.push({courseId:c.id,title:{en:c.titleEn,'zh-Hans':c.titleZh},locales:[...grant.locales],assetId:grant.assetId,href:'/academy/?course='+c.id});
  }
  return courses;
@@ -71,7 +71,10 @@ export async function academyPrivateVideo(context,clock=Date.now){
  const currentLocales=languageContract(course,locale);if(right.locales.some(l=>!currentLocales.includes(l)))throw failure('ACADEMY_LANGUAGE_RIGHTS_NOT_CONFIRMED');
  const v=await requireMediaObject(context.env,course,media,locale);
  const range=context.request.headers.get('range');let offset=0,length=v.bytes,status=200;
- if(range){const m=/^bytes=(\d+)-(\d*)$/.exec(range);if(!m)throw failure('ACADEMY_RANGE_INVALID',416);offset=Number(m[1]);const end=m[2]?Number(m[2]):v.bytes-1;if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(end)||offset>=v.bytes||end<offset||end>=v.bytes)throw failure('ACADEMY_RANGE_INVALID',416);length=end-offset+1;status=206;}
+ if(range){const m=/^bytes=(\d*)-(\d*)$/.exec(range);if(!m||!m[1]&&!m[2])throw failure('ACADEMY_RANGE_INVALID',416);
+  if(!m[1]){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0)throw failure('ACADEMY_RANGE_INVALID',416);offset=Math.max(0,v.bytes-suffix);length=v.bytes-offset;}
+  else{offset=Number(m[1]);let end=m[2]?Number(m[2]):v.bytes-1;if(!Number.isSafeInteger(offset)||!Number.isSafeInteger(end)||offset>=v.bytes||end<offset)throw failure('ACADEMY_RANGE_INVALID',416);end=Math.min(end,v.bytes-1);length=end-offset+1;}status=206;}
+
  const headers={'Content-Type':'video/mp4','Content-Length':String(length),'Accept-Ranges':'bytes','Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin'};
  if(status===206)headers['Content-Range']=`bytes ${offset}-${offset+length-1}/${v.bytes}`;
  if(context.request.method==='HEAD')return new Response(null,{status,headers});
