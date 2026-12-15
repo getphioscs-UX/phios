@@ -24,9 +24,9 @@ export const BOOK_COMPATIBILITY_ROUTES = Object.freeze({
 
 
 export const BOOK_BRANDING_ASSET_CODE_BY_ID = Object.freeze({
-  'book-1': 'PHIOS-BRANDING-VOLUME-I-REALITY-FORMATION-V1',
-  'book-2': 'PHIOS-BRANDING-VOLUME-II-REALITY-RUNTIME-V1',
-  'book-3': 'PHIOS-BRANDING-VOLUME-III-REALITY-CONTINUITY-V1',
+  'book-1': 'BOOK-1-BRANDING',
+  'book-2': 'BOOK-2-BRANDING',
+  'book-3': 'BOOK-3-BRANDING',
   'book-4': 'BOOK-4-BRANDING',
   'book-5': 'BOOK-5-BRANDING',
   'book-6': 'BOOK-6-BRANDING',

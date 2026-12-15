@@ -1,3 +1,4 @@
+import {resolveSevenVolumeCustomerAsset} from '../../customer-ui/js/seven-volume-assets.js';
 const BOOKS='/content/registry/successors/eight-volume-v1/books.json';
 const PARTS='/content/registry/successors/eight-volume-v1/parts.json';
 const ASSETS='/content/web-production/registries/wpr-eight-volume-r2-public-assets-v1.json';
@@ -12,9 +13,10 @@ export const loadSevenVolumeAssets=loadEightVolumeAssets;
 export function bookRoute(bookId){return BOOK_ROUTE_BY_ID[bookId]||'/books/'}
 export function canonicalPartsForBook(book,registry){const owned=new Set(book?.parts||[]);return (registry?.parts||[]).filter(p=>owned.has(p.number)&&p.book===book.book_id).sort((a,b)=>a.number-b.number)}
 export function sevenVolumeAssetRecord(registry,assetId){return registry?.assets?.find(a=>a.assetId===assetId)||null}
-export async function resolveSevenVolumeAsset(assetId){const r=await loadEightVolumeAssets();const a=sevenVolumeAssetRecord(r,assetId);if(!a?.available||!a?.publicUrl) return null;return {assetCode:a.assetId,src:a.publicUrl,width:a.width??null,height:a.height??null,renderable:true,verification:a.verificationState}}
-export async function resolveSevenVolumeBookCover(bookId){const n=Number(String(bookId).replace('book-',''));return Number.isInteger(n)?resolveSevenVolumeAsset(`BOOK-${n}-HARDCOVER`):null}
-export async function resolveSevenVolumeBookBranding(bookId){const n=Number(String(bookId).replace('book-',''));return Number.isInteger(n)?resolveSevenVolumeAsset(`BOOK-${n}-BRANDING`):null}
+export async function resolveSevenVolumeAsset(assetId,options={}){try{const a=await resolveSevenVolumeCustomerAsset(assetId,options);return {assetCode:a.assetId,src:a.publicUrl,objectKey:a.objectKey,type:a.type,renderable:true};}catch{return null;}}
+export async function resolveSevenVolumeBookHero(bookId){const n=Number(String(bookId).replace('book-',''));return Number.isInteger(n)?resolveSevenVolumeAsset(`BOOK-${n}-HERO`):null;}
+export async function resolveSevenVolumeBookCover(bookId,options={}){const n=Number(String(bookId).replace('book-',''));return Number.isInteger(n)?resolveSevenVolumeAsset(`BOOK-${n}-COVER`,options):null;}
+export async function resolveSevenVolumeBookBranding(bookId,options={}){const n=Number(String(bookId).replace('book-',''));return Number.isInteger(n)?resolveSevenVolumeAsset(`BOOK-${n}-BRANDING`,options):null;}
 
 // Current customer labels only. Original ownership, source manifests, assets,
 // previews, language rights and private Volume VIII access remain unchanged.

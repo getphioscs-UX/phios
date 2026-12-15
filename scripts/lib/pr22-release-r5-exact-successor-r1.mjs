@@ -1,4 +1,5 @@
 import {post38dCurrentInputPredecessor,post38dSourcePredecessor} from './pr24-post38d-exact-source-reception-r1.mjs';
+import {postPr26CurrentSourcePredecessor} from './post-pr26-publication-visual-audit-input-r1.mjs';
 import {execFileSync} from 'node:child_process';
 import {assertPublicHdrVocabulary} from '../../functions/method-production-activation/hdr-boundary-runtime.js';
 import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {parseHTML} from 'linkedom';
@@ -45,6 +46,7 @@ export function r5HdrVocabularyPredecessor(file,bytes,{readCurrent=p=>fs.readFil
 }
 export function bookR5PublicAssetsPredecessor(file,bytes,{readCurrent=p=>fs.readFileSync(p),consumer='scripts/check-book-w1f-wpr-successor-current.mjs'}={}){
  const scope=TRUSTED_RELEASE.bookR5PublicAssetsSuccessor;if(file!==scope.path)return bytes;
+ const physicalRead=readCurrent;bytes=postPr26CurrentSourcePredecessor(file,bytes,{readPhysical:physicalRead});readCurrent=p=>postPr26CurrentSourcePredecessor(p,physicalRead(p),{readPhysical:physicalRead});
  assert(scope.consumers.includes(consumer),'BOOK_R5_UNREGISTERED_CONSUMER');validateReleaseR5({readCurrent});assert.equal(scope.consumer,'scripts/check-book-w1f-wpr-successor-current.mjs');assert.equal(sha(readCurrent(file)),scope.afterSHA256,'BOOK_R5_PHYSICAL_DRIFT');assert.equal(sha(bytes),scope.afterSHA256,'BOOK_R5_UNREGISTERED_INPUT');const before=Buffer.from(scope.beforeBytesBase64,'base64');assert.equal(sha(before),scope.beforeSHA256,'BOOK_R5_ARCHIVE_DRIFT');const prior=JSON.parse(before),current=JSON.parse(bytes),expected=structuredClone(prior);assert.deepEqual(scope.addedRecords.map(x=>x.asset_code),['PHIOS-HERO-HOMEPAGE-D-v1','PHIOS-HERO-HOMEPAGE-M-v1']);expected.assets.push(...scope.addedRecords);for(const key of ['registeredAssetRecords','concreteRenderableMembers','canonicalHeroMembers'])expected.summary[key]+=2;assert.deepEqual(current,expected,'BOOK_R5_ONLY_EXISTING_TWO_HERO_RECORDS');return before;
 }
 

@@ -1,3 +1,4 @@
+import {loadClientVisualRegistry} from '../web-production/public-surface-data.js';
 import { initializeI18n, onLocaleChange } from '../i18n.js';
 import { SESSION, cleanText, escapeHTML } from '../shared.js';
 import { CONTINUITY_KEY, MEMORY_KEY, REVIEW_KEY, WORKSPACE_STATE_KEY } from '../modules/runtime-workspace-state.js';
@@ -263,11 +264,10 @@ function renderAsk(data) {
 
 async function resolveRealityWorkspaceIllustration() {
   const [response, publicConfig] = await Promise.all([
-    fetch('/content/web-production/registries/client-visual-asset-registry-v1.7.json', { headers:{ Accept:'application/json' } }),
+    loadClientVisualRegistry(),
     fetchPublicAssetConfig()
   ]);
-  if (!response.ok) throw new Error('reality_workspace_visual_successor_unavailable');
-  const registry = await response.json();
+  const registry = response;
   const illustration = registry.assets?.find(asset => asset.sequence === 'ILL-010');
   if (!illustration?.r2?.ownerReportedUploaded || !illustration?.r2?.objectKey) throw new Error('illustration_not_registered');
   return resolvePublicAsset({
