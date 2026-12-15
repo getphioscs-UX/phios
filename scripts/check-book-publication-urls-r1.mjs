@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import registry from '../content/registry/successors/eight-volume-v1/books.json';
+import {onRequestGet} from '../functions/books/[[path]].js';
+import {bookPublicationMetadata} from '../assets/js/knowledge/book-publication-identity.js';
+const editions=registry.books.flatMap(b=>b.publication?.editions||[]);
+assert.equal(editions.length,14);assert.equal(new Set(editions.map(e=>e.editionId)).size,14);
+assert.equal(new Set(editions.map(e=>e.citationUrl)).size,14);
+const results=[];
+for(const book of registry.books.slice(0,7))for(const e of book.publication.editions){
+ const path=book.publication.canonicalRoute,source=fs.readFileSync('.'+path+'index.html','utf8');
+ let assetReads=0;
+ const r=await onRequestGet({request:new Request(e.citationUrl+'&mechanism=SK-B1-REALITY-INITIALIZATION-STATE'),env:{ASSETS:{fetch:async request=>{assert.equal(new URL(request.url).pathname,path);assert.equal(new URL(request.url).search,'');assetReads++;return new Response(source,{headers:{'content-type':'text/html','etag':'old'}});}}},next:()=>{throw Error('Unexpected fallback');}});
+ const html=await r.text();assert.equal(r.status,200);assert.equal(assetReads,1);
+ assert.equal(r.headers.get('content-language'),e.language);assert.equal(r.headers.get('etag'),null);
+ assert(html.includes('rel="canonical" href="'+e.citationUrl+'"'));
+ assert(html.includes('hreflang="en"'));assert(html.includes('hreflang="zh-Hans"'));
+ assert(!html.includes('https://www.getphios.com/'));assert(!html.includes('"isbn"'));
+ assert(!html.includes('"publisher"'));assert(!html.includes('private/books/'));
+ assert.equal(html.match(/data-publication-book/g)?.length,1);
+ assert.equal(html.match(/property="og:url"/g)?.length,1);
+ assert.equal(html.slice(html.indexOf('<body')),source.slice(source.indexOf('<body')),'Existing reader, figures, preview and Explorer body must remain byte-identical');
+ assert.equal(e.eISBN,null);assert.equal(e.finalPdfAssetReference,null);
+ const m=bookPublicationMetadata(book,e.language);assert.equal(m.edition.editionId,e.editionId);
+ if(book.volume<=4)assert.equal(e.commerceProductReference,`COM-BOOK-0${book.volume}-${e.language==='en'?'EN':'ZH'}`);else assert.equal(e.commerceProductReference,null);
+ results.push({editionId:e.editionId,url:e.citationUrl,status:200,bodyUnchanged:true,eISBN:'PENDING'});
+}
+let fallback=0;await onRequestGet({request:new Request('https://getphios.com/books/reality-navigation/?locale=en'),next:()=>{fallback++;return new Response('Original Book VIII scope');}});assert.equal(fallback,1);
+const redirects=fs.readFileSync('_redirects','utf8');assert(redirects.includes('/books/reality-configuration/ /books/reality-reconfiguration/ 308'));
+const sitemap=fs.readFileSync('sitemap.xml','utf8');for(const e of editions)assert.equal(sitemap.split('<loc>'+e.citationUrl+'</loc>').length,2);assert(!sitemap.includes('?mechanism='));
+console.log(JSON.stringify({environment:'LOCAL_REAL_PRODUCT_HANDLER_NO_PROVIDER',editions:results,bookVIIIUnchanged:true,legacyRedirectPreserved:true,privateAssetsExposed:false,commerceAuthorityGranted:false},null,2));

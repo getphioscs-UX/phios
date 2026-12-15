@@ -1,3 +1,4 @@
+import {applyBookPublicationMetadata} from '../knowledge/book-publication-identity.js';
 import {renderBookPublicSamples} from '../knowledge/book-public-samples.js';
 import {englishPreviewForBook} from '../knowledge/book-english-preview-assets.js';
 import { getLocale, onLocaleChange, t } from '../i18n.js';
@@ -121,6 +122,7 @@ async function render() {
     const cover = await resolveSevenVolumeBookCover(bookId);
     if(generation !== renderGeneration)return;
     document.title = `${title} — PHI OS`;
+    applyBookPublicationMetadata(book,locale,cover?.src);
     document.documentElement.lang = locale;
 
     const heroVisual = cover
