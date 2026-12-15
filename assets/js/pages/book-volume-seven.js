@@ -138,12 +138,6 @@ async function render() {
   if (!root) {
     const host=document.getElementById('book-main');
     if(host&&/^book-[1-7]$/.test(bookId)) await mountPublicBookPreview(host,getLocale(),++renderGeneration).catch(()=>{});
-    if(host&&bookId==='book-8'){
-      host.querySelector('[data-book-eight-editions]')?.remove();
-      const section=document.createElement('section');section.dataset.bookEightEditions='';section.className='knowledge-section';
-      const shell=document.createElement('div');shell.className='knowledge-shell';section.append(shell);const title=document.createElement('h2');title.textContent=getLocale()==='zh-Hans'?'第八册 · 中英文封面':'Volume VIII · English and Chinese covers';shell.append(title);const cards=document.createElement('div');cards.className='wpr-edition-cards';shell.append(cards);
-      for(const language of ['en','zh-Hans']){const cover=await resolveSevenVolumeBookCover(bookId,{locale:language});if(!cover)continue;const card=document.createElement('article');const image=document.createElement('img');image.src=cover.src;image.alt=language==='en'?'Reality Navigation · English':'世界将如何继续 · 中文';const text=document.createElement('p');text.textContent=language==='en'?'Operating volume · not for public sale':'运行卷 · 不对外出售';card.append(image,text);cards.append(card);}host.prepend(section);
-    }
     return;
   }
   const generation = ++renderGeneration;
@@ -186,8 +180,8 @@ async function render() {
 
     const saleReady = Number(book.volume)<=6 && book.status==='published' && book.content_status==='completed';
     const publicationActions = saleReady
-      ? `<span class="wpr-status">${escapeHtml(locale==='zh-Hans'?'公开试读 · 完整版购买状态见下方':'Public preview · full-book availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
-      : `<span class="wpr-status">${escapeHtml(bookId==='book-7'?(locale==='zh-Hans'?'中文原稿已完成；公开阅读、购买和知识解释按各自准入范围提供。':'The Chinese manuscript is complete. Public reading, purchase and knowledge explanations follow their separately admitted scopes.'):t('knowledge.production.futureVolumeBoundary'))}</span>`;
+      ? `<span class="wpr-status book-cx-status">${escapeHtml(locale==='zh-Hans'?'公开试读 · 完整版购买状态见下方':'Public preview · full-book availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
+      : `<span class="wpr-status book-cx-status">${escapeHtml(bookId==='book-7'?(locale==='zh-Hans'?'中英文公开试读均已提供，完整版获取状态见下方。':'Free previews are available in English and Simplified Chinese. Full edition availability is shown below.'):t('knowledge.production.futureVolumeBoundary'))}</span>`;
     const readAction=['book-1','book-2','book-3','book-4'].includes(bookId)
       ? `<a class="knowledge-action knowledge-action--primary" data-book-read href="#structured-sources">${locale==='zh-Hans'?'阅读 · 来源与文章':'Read · sources and articles'}</a>` : '';
     const askHref = buildCkaEntryHref({
@@ -211,8 +205,8 @@ async function render() {
     if (persistentAtlas && root.contains(persistentAtlas)) root.insertAdjacentElement('afterend', persistentAtlas);
 
     root.innerHTML = `
-      <section class="knowledge-hero wpr-book-hero wpr-volume-${escapeHtml(book.volume)}" style="--book-hero:url('${escapeHtml(cover?.src||'')}')">
-        <div class="knowledge-shell wpr-book-hero__grid">
+      <section class="knowledge-hero wpr-book-hero book-cx-hero wpr-volume-${escapeHtml(book.volume)}" style="--book-hero:url('${escapeHtml(cover?.src||'')}')">
+        <div class="knowledge-shell wpr-book-hero__grid book-cx-hero-grid">
           <div>
             <p class="knowledge-eyebrow">${escapeHtml(t('knowledge.production.volume', { volume: book.volume }))}</p>
             <h1>${escapeHtml(title)}</h1>
@@ -220,7 +214,7 @@ async function render() {
             <p>${escapeHtml(guideQuestion(bookId,locale))}</p>
             <div class="knowledge-actions">${readAction}${publicationActions}${atlasAction}<a class="knowledge-action" href="${escapeHtml(askHref)}" data-cka-contextual-entry="BOOK">${escapeHtml(askLabel)}</a><a class="knowledge-action" href="/books/">${escapeHtml(locale==='zh-Hans'?'查看全部八册':'All eight volumes')}</a></div>
           </div>
-          <figure class="wpr-book-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(locale==='zh-Hans'?'简体中文版本':'English edition')}</figcaption></figure>
+          <figure class="wpr-book-cover book-cx-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(locale==='zh-Hans'?'简体中文版本':'English edition')}</figcaption></figure>
         </div>
       </section>
       <section class="knowledge-section knowledge-section--paper" id="book-parts">
@@ -239,7 +233,7 @@ async function render() {
     const editionsSection=document.createElement('section');editionsSection.id='book-editions';editionsSection.className='knowledge-section knowledge-section--paper';
     const editionsShell=document.createElement('div');editionsShell.className='knowledge-shell';editionsSection.append(editionsShell);
     const editionsHeading=document.createElement('h2');editionsHeading.textContent=locale==='zh-Hans'?'选择阅读版本':'Choose your reading edition';editionsShell.append(editionsHeading);
-    const editionCards=document.createElement('div');editionCards.className='wpr-edition-cards';editionsShell.append(editionCards);
+    const editionCards=document.createElement('div');editionCards.className='wpr-edition-cards book-cx-editions';editionsShell.append(editionCards);
     const editionVisuals=await Promise.all(['en','zh-Hans'].map(language=>resolveSevenVolumeBookCover(bookId,{locale:language})));
     if(generation!==renderGeneration)return;
     for(const [index,language] of ['en','zh-Hans'].entries()){

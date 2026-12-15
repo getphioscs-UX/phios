@@ -4,6 +4,18 @@ import {resolveSevenVolumeBookCover,loadSevenVolumeBooks,bookRoute} from '../../
 import {openEntryTarget} from '../../../js/entry-context-handoff.js';
 const $=s=>document.querySelector('main.cx-home-r2 '+s), $$=s=>[...document.querySelectorAll('main.cx-home-r2 '+s)];
 const base=location.origin;
+let lang=document.documentElement.lang==='zh-Hans'?'zh':'en';
+function renderStaticCopy(){
+ lang=document.documentElement.lang==='zh-Hans'?'zh':'en';
+ $$('[data-en][data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
+ $$('.route').forEach(e=>e.href=route(e.dataset.path));
+ $('#headline').innerHTML=lang==='en'?'One Real World.<br><em>Six Perspectives.</em>':'一个真实世界。<br><em>六种观察视角。</em>';
+ $('#question').placeholder=lang==='en'?(matchMedia('(max-width:640px)').matches?'Ask a question…':'What would you like to understand?'):'你想了解什么？';
+ $('#question').setAttribute('aria-label',lang==='en'?'Your question':'你的问题');
+}
+$('#askForm').onsubmit=e=>{e.preventDefault();const question=$('#question').value.trim();if(!question){location.href=route('/knowledge/ask/');return;}if(!openEntryTarget('/knowledge/ask/',question)){let status=$('#ask-status');if(!status){status=document.createElement('p');status.id='ask-status';status.setAttribute('role','status');$('#askForm').after(status);}status.textContent=lang==='en'?'Allow the Ask window to open, or open Ask and copy your question.':'请允许打开提问窗口，或进入提问页并复制你的问题。';}};
+renderStaticCopy();
+const disposeEarlyLocale=onLocaleChange(renderStaticCopy);
 const assets={};
 const registry=await customerAssetRegistry();
 for(const id of ['personal','family','team','business','institution','country']) assets[id]=resolveCustomerAssetFromRegistry(registry,'PHIOS-SUBJECT-'+id.toUpperCase()+'-HERO-R2-D').publicUrl;
@@ -30,7 +42,7 @@ const cards=[
  {type:'financial',en:'Financial & Will',zh:'财务与遗嘱',de:'Organize income, spending, financial records and estate preparation.',dz:'整理收支、财务记录与遗产规划资料。',links:[['Financial tools','财务工具','/professional/financial/'],['Will preparation','遗嘱准备','/professional/financial/#estate-planning']]},
  {type:'professional',en:'Professional services',zh:'专业服务',de:'Explore appropriate human-led support and professional service boundaries.',dz:'了解适合自己的专业人士服务及其服务范围。',links:[['Find support','了解服务','/professional/'],['Service scope','服务范围','/professional/authority/']]}
 ];
-let lang=document.documentElement.lang==='zh-Hans'?'zh':'en';
+
 function route(path){const u=new URL(path,base); u.searchParams.set('locale',lang==='en'?'en':'zh-Hans');return u.toString()}
 function a(label,path,cls=''){const el=document.createElement('a');el.textContent=label;el.href=route(path);if(cls)el.className=cls;return el}
 function loc(o){return lang==='en'?o.en:o.zh}function desc(o){return lang==='en'?o.de:o.dz}
@@ -78,14 +90,9 @@ function renderCatalog(){
 
 
 function render(){
- lang=document.documentElement.lang==='zh-Hans'?'zh':'en';
- $$('[data-en][data-zh]').forEach(e=>e.textContent=e.dataset[lang]);
- $$('.route').forEach(e=>e.href=route(e.dataset.path));
- $('#headline').innerHTML=lang==='en'?'One Real World.<br><em>Six Perspectives.</em>':'一个真实世界。<br><em>六种观察视角。</em>';
- $('#question').placeholder=lang==='en'?(matchMedia('(max-width:640px)').matches?'Ask a question…':'What would you like to understand?'):'你想了解什么？';
- $('#question').setAttribute('aria-label',lang==='en'?'Your question':'你的问题');
+ renderStaticCopy();
  renderSubjects();renderTools();renderCatalog();
 }
 $('#heroImage').src=assets.hero;$('#mobileHeroSource').srcset=assets.heroMobile;
-$('#askForm').onsubmit=e=>{e.preventDefault();const question=$('#question').value.trim();if(!question){location.href=route('/knowledge/ask/');return;}if(!openEntryTarget('/knowledge/ask/',question)){let status=$('#ask-status');if(!status){status=document.createElement('p');status.id='ask-status';status.setAttribute('role','status');$('#askForm').after(status);}status.textContent=lang==='en'?'Allow the Ask window to open, or open Ask and copy your question.':'请允许打开提问窗口，或进入提问页并复制你的问题。';}};
-onLocaleChange(render);render();
+
+disposeEarlyLocale();onLocaleChange(render);render();
