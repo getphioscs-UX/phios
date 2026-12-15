@@ -20,7 +20,7 @@ test('approved six-file successor preserves exact predecessors and rejects physi
 
 test('finite publication and visual receptions cannot conceal physical or unregistered input drift',()=>{
  const base='content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/';
- const rows=new Map(['POST_PR26_PUBLICATION_EXACT_AUDIT_INPUT_R1.json','POST_PR26_VISUAL_EXACT_AUDIT_INPUT_R1.json','POST_D9_CI_ONLY_EXACT_AUDIT_INPUT_R1.json'].flatMap(file=>JSON.parse(fs.readFileSync(base+file)).rows).map(row=>[row.path,row]));
+ const rows=new Map(['POST_PR26_PUBLICATION_EXACT_AUDIT_INPUT_R1.json','POST_PR26_VISUAL_EXACT_AUDIT_INPUT_R1.json','POST_D9_CI_ONLY_EXACT_AUDIT_INPUT_R1.json','POST_C69_BOOKS_OWNER_PREVIEW_EXACT_AUDIT_INPUT_R1.json'].flatMap(file=>JSON.parse(fs.readFileSync(base+file)).rows).map(row=>[row.path,row]));
  for(const [path] of rows){
   const current=fs.readFileSync(path),altered=Buffer.concat([current,Buffer.from('\nUNREGISTERED')]);
   assert.throws(()=>postPr26CurrentSourcePredecessor(path,current,{readPhysical:p=>p===path?altered:fs.readFileSync(p)}),/POST_PR26_PHYSICAL_SOURCE_DRIFT/);
@@ -32,6 +32,6 @@ test('production authentication diagnostics and safe Account returns preserve th
  await import('../../scripts/check-auth-private-config-diagnostics-r1.mjs');
 });
 
-test('canonical book assets do not invent edition covers or consume deferred previews',async()=>{
+test('canonical book assets use verified Owner covers and only the authorized bilingual previews',async()=>{
  await import('../../scripts/check-canonical-book-assets-r1.mjs');
 });
