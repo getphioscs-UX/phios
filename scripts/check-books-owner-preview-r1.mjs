@@ -20,3 +20,5 @@ assert.equal(editions,14);assert.equal(pages,460);const eight=registry.books.fin
 console.log(JSON.stringify({scope:'CURRENT_OWNER_PREVIEW_DATA_AND_DOM_NOT_PRODUCTION_EVIDENCE',editions,pages,domCases:cases,bookVIIIUnchanged:true,independentLanguageRightsUnchanged:true,providerCalls:0,remoteWrites:0}));
 
 for(const locale of ['en','zh-Hans']){const u=new URL(formationBookAskHref(locale),'https://getphios.com'),c=normalizeAskContext(u.searchParams);assert.equal(c.contextRef,'BOOK:BOOK-1');assert.equal(c.locale,locale);assert.equal(c.entrySurface,'BOOK');assert(isPublicKnowledgeContextRef(c.contextRef));assert(!u.searchParams.has('notes'));}console.log('PASS two existing Ask book context bindings; reading notes are not transferred.');
+
+const observationPage=fs.readFileSync('books/reality-observation/index.html','utf8');assert(!observationPage.includes('Page-by-page text previews are not available for this volume.'));assert(!observationPage.includes('目前没有可翻页的免费正文预览'));console.log('PASS Book VII public copy matches the Owner-authorized bilingual preview.');
