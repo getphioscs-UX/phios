@@ -1,7 +1,8 @@
+import {applyBookPublicationMetadata} from '../knowledge/book-publication-identity.js';
 import {renderBookPublicSamples} from '../knowledge/book-public-samples.js';
 import {englishPreviewForBook} from '../knowledge/book-english-preview-assets.js';
 import { getLocale, onLocaleChange, t } from '../i18n.js';
-import {bookRoute,canonicalPartsForBook,loadSevenVolumeBooks,loadSevenVolumeParts,resolveSevenVolumeBookCover} from '../web-production/public-surface-data-seven.js';
+import {bookRoute,canonicalPartsForBook,loadSevenVolumeBooks,loadSevenVolumeParts,resolveSevenVolumeBookCover,resolveSevenVolumeBookHero} from '../web-production/public-surface-data-seven.js';
 import { buildCkaEntryHref, ckaEntryLabel } from '../knowledge/cka-entry-links.js';
 import {loadBook5PublicationMetadata,loadBook6PublicationMetadata} from '../knowledge/published-content.js';
 import {readBookArticleProgress} from '../knowledge/reading-progress.js';
@@ -118,9 +119,11 @@ async function render() {
     const title = book.title?.[locale] || book.title?.en || bookId;
     const subtitle = book.subtitle?.[locale] || book.subtitle?.en || '';
     const parts = canonicalPartsForBook(book, partsRegistry);
-    const cover = await resolveSevenVolumeBookCover(bookId);
+    const cover = await resolveSevenVolumeBookHero(bookId);
+    const editionCover = await resolveSevenVolumeBookCover(bookId,{locale});
     if(generation !== renderGeneration)return;
     document.title = `${title} — PHI OS`;
+    applyBookPublicationMetadata(book,locale,editionCover?.src||null);
     document.documentElement.lang = locale;
 
     const heroVisual = cover

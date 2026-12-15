@@ -1,8 +1,9 @@
+import {loadClientVisualRegistry} from '../web-production/public-surface-data.js';
 import { fetchPublicAssetConfig, resolvePublicAsset, resolvePublicAssetForWeb, resolveApprovedVisual } from '../runtime/web-production/asset-resolver.js';
 let registryPromise;
 const locale=()=>document.documentElement.lang==='zh-Hans'?'zh-Hans':'en';
 const surface=()=>document.querySelector('[data-service-continuity-surface]')?.dataset.serviceContinuitySurface||document.body?.dataset.page||'SERVICE_CONTINUITY';
-async function visualRegistry(){if(!registryPromise)registryPromise=fetch('/content/web-production/registries/client-visual-asset-registry-v1.6.json',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error('SERVICE_CONTINUITY_VISUAL_REGISTRY_UNAVAILABLE');return r.json()});return registryPromise}
+async function visualRegistry(){if(!registryPromise)registryPromise=loadClientVisualRegistry();return registryPromise}
 async function resolveIllustration(code){const successor={"ILL-007":"PIS-035","ILL-009":"PIS-040"}[code];if(successor)return resolveApprovedVisual(successor,{surface:surface(),locale:locale()});const [r,c]=await Promise.all([visualRegistry(),fetchPublicAssetConfig()]);const a=r.assets?.find(x=>x.sequence===code||x.assetCode===code);if(!a?.r2?.objectKey)throw new Error('SERVICE_CONTINUITY_ILLUSTRATION_UNREGISTERED');if(!a.r2.remoteVerified&&!a.r2.ownerReportedUploaded)throw new Error('SERVICE_CONTINUITY_ILLUSTRATION_NOT_VERIFIED');return resolvePublicAsset({registry:{bucket:'phios-public-assets',assets:[{asset_code:code,category:'illustration',family:'ILLUSTRATION',object_key:a.r2.objectKey,format:'webp',content_type:'image/webp',verification:a.r2.remoteVerified?'verified-remote-head-get':'verified-owner-reported-upload'}]},assetCode:code,publicBaseUrl:c.publicAssetBaseUrl,surface:surface(),locale:locale()})}
 async function resolve(code){return code.startsWith('ILL-')?resolveIllustration(code):resolvePublicAssetForWeb(code,{surface:surface(),locale:locale()})}
 const seen=new WeakSet();

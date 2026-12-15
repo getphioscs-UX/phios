@@ -1,9 +1,10 @@
+import {loadClientVisualRegistry} from '../web-production/public-surface-data.js';
 import { fetchPublicAssetConfig, resolvePublicAsset, resolvePublicAssetForWeb } from '../runtime/web-production/asset-resolver.js';
 import {resolveSevenVolumeCustomerAsset} from '../../customer-ui/js/seven-volume-assets.js';
 let registryPromise;
 const locale=()=>document.documentElement.lang==='zh-Hans'?'zh-Hans':'en';
 const surface=()=>document.querySelector('[data-knowledge-spine-surface]')?.dataset.knowledgeSpineSurface||document.body?.dataset.page||'KNOWLEDGE_SPINE';
-async function visualRegistry(){if(!registryPromise)registryPromise=fetch('/content/web-production/registries/client-visual-asset-registry-v1.5.json',{headers:{Accept:'application/json'}}).then(r=>{if(!r.ok)throw new Error('KNOWLEDGE_SPINE_VISUAL_REGISTRY_UNAVAILABLE');return r.json()});return registryPromise}
+async function visualRegistry(){if(!registryPromise)registryPromise=loadClientVisualRegistry();return registryPromise}
 async function resolveIllustration(code){const [r,c]=await Promise.all([visualRegistry(),fetchPublicAssetConfig()]);const a=r.assets?.find(x=>x.sequence===code||x.assetCode===code);if(!a?.r2?.objectKey)throw new Error('KNOWLEDGE_SPINE_ILLUSTRATION_UNREGISTERED');return resolvePublicAsset({registry:{bucket:'phios-public-assets',assets:[{asset_code:code,category:'illustration',family:'ILLUSTRATION',object_key:a.r2.objectKey,format:'webp',content_type:'image/webp',verification:a.r2.remoteVerified?'verified-remote-head-get':'verified-owner-reported-upload'}]},assetCode:code,publicBaseUrl:c.publicAssetBaseUrl,surface:surface(),locale:locale()})}
 async function resolve(code){if(/^BOOK-[1-8]-HARDCOVER$/.test(code)){const a=await resolveSevenVolumeCustomerAsset(code);return {...a,src:a.publicUrl,renderable:a.available===true};}return code.startsWith('ILL-')?resolveIllustration(code):resolvePublicAssetForWeb(code,{surface:surface(),locale:locale()})}
 const seen=new WeakSet();

@@ -1,13 +1,14 @@
+import {loadClientVisualRegistry} from '../web-production/public-surface-data.js';
 import {declaredPageHero} from '../../customer-ui/js/visual-slot-owner.js';
 import { resolvePublicAssetForWeb, fetchPublicAssetConfig, resolvePublicAsset, resolveApprovedVisual } from '../runtime/web-production/asset-resolver.js';
 
-const VISUAL_REGISTRY='/content/web-production/registries/client-visual-asset-registry-v1.7.json';
+
 import {BRCL_VISUAL_SURFACES as MAP,brclOwnsEditorialHero} from './brand-research-commerce-legal-contract.js';
 
 async function resolveIllustration(code){
   try{return await resolveApprovedVisual(code,{surface:document.body.dataset.brclSurface});}catch(error){if(error.code==='APPROVED_VISUAL_WITHHELD')return null;}
   try{
-    const [vr,config]=await Promise.all([fetch(VISUAL_REGISTRY,{headers:{Accept:'application/json'}}).then(r=>r.ok?r.json():Promise.reject()),fetchPublicAssetConfig()]);
+    const [vr,config]=await Promise.all([loadClientVisualRegistry(),fetchPublicAssetConfig()]);
     const a=(vr.assets||[]).find(x=>x.sequence===code||x.assetCode===code);
     if(!a||a.r2?.remoteVerified!==true) return null;
     const registry={bucket:'phios-public-assets',assets:[{asset_code:code,object_key:a.r2.objectKey,category:'illustration',family:'illustration',format:'webp',content_type:'image/webp',verification:'verified-owner-r2-upload'}]};

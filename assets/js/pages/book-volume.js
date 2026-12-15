@@ -1,3 +1,4 @@
+import {applyBookPublicationMetadata} from '../knowledge/book-publication-identity.js';
 import { getLocale, onLocaleChange, t } from '../i18n.js';
 import {
   bookRoute,
@@ -56,6 +57,7 @@ async function render() {
     const cover = await resolveBookCover(bookId, { surface: 'BOOK', locale, variant: 'HERO' })
       || await resolveBookCover(bookId, { surface: 'BOOK', locale });
     document.title = `${title} — PHI OS`;
+    applyBookPublicationMetadata(book,locale,cover?.src);
     document.documentElement.lang = locale;
 
     const heroVisual = cover

@@ -1,4 +1,5 @@
 import {releaseR5Predecessor,validateReleaseR5} from './lib/pr22-release-r5-exact-successor-r1.mjs';
+import {postPr26CurrentSourcePredecessor} from './lib/post-pr26-publication-visual-audit-input-r1.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import Ajv2020 from 'ajv/dist/2020.js';
@@ -25,7 +26,10 @@ assert.equal(json('content/registry/books.json').books.length,5);
 const root='content/web-production/registries/';
 const projection=json(root+'wpr-eight-volume-book-production-projection-v1.json');
 const context=json(root+'wpr-eight-volume-publication-context-registry-v1.json');
-const assets=json(root+'wpr-eight-volume-r2-public-assets-v1.json');
+// Preserve the original registry assertions on its exact registered witness.
+// Current Hero/edition-cover/Preview boundaries are separately executed below.
+const assetPath=root+'wpr-eight-volume-r2-public-assets-v1.json';
+const assets=JSON.parse(postPr26CurrentSourcePredecessor(assetPath,fs.readFileSync(assetPath)));
 assert.equal(projection.books.length,8);
 for(const b of projection.books){
  const html=text(b.route.slice(1)+'index.html');
@@ -55,6 +59,7 @@ for(const id of ['HERO-8V-SYSTEM',...[6,7,8].flatMap(n=>[`BOOK-${n}-HARDCOVER`,`
  assert(proof?.httpImagePass);assert.equal(proof.url,a.publicUrl);assert.match(a.sha256,/^[a-f0-9]{64}$/);
  assert(!/BOOK-6-REALITY-OBSERVATION|BOOK-7-REALITY-NAVIGATION/.test(a.objectKey),'Historical numbered covers cannot represent successor books');
 }
+await import('./check-canonical-book-assets-r1.mjs');
 validateReleaseR5();const currentHome=releaseR5Predecessor('index.html',Buffer.from(text('index.html'))).toString('utf8');
 const {document:homeDocument}=parseHTML(currentHome);
 if(assertCurrentConsolidatedSurface(homeDocument,'index.html')){

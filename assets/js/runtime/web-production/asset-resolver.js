@@ -1,3 +1,4 @@
+import {resolveSevenVolumeCustomerAsset} from '../../../customer-ui/js/seven-volume-assets.js';
 import {resolveCustomerAsset} from '../../../customer-ui/js/assets.js';
 const DEFAULT_REGISTRY_URL = '/content/registry/public-assets.json';
 const DEFAULT_CONFIG_URL = '/api/public-asset-config';
@@ -173,6 +174,7 @@ export async function resolvePublicAssetGroupMemberForWeb(assetCode, memberObjec
 }
 
 export async function resolvePublicAssetForWeb(assetCode, options = {}) {
+  const book=await canonicalBookVisual(assetCode,options);if(book)return book;
   if (!options.registry) {
     const approved = await loadApprovedVisualInventory(options);
     const entry = approved.assets.find(a=>a.canonicalFilename===assetCode || a.aliases.includes(assetCode));
@@ -201,6 +203,14 @@ export async function resolvePublicAssetForWeb(assetCode, options = {}) {
   return resolvePublicAsset({ registry, assetCode, publicBaseUrl: registryBase ?? configBase, variant: options.variant, surface: options.surface, locale: options.locale, density: options.density });
 }
 
+function canonicalBookIdentity(id){
+ if(/^BOOK-[1-8]-(?:HERO|HARDCOVER|COVER(?:-EN|-ZH)?|BRANDING)$/.test(id))return id;
+ const hero=/^PHIOS-HERO-BOOK-([1-8])-/.exec(id);if(hero)return `BOOK-${hero[1]}-HERO`;
+ const brand=/^PHIOS-BRANDING-VOLUME-(VIII|VII|VI|IV|V|III|II|I)-/.exec(id);if(brand)return `BOOK-${['I','II','III','IV','V','VI','VII','VIII'].indexOf(brand[1])+1}-BRANDING`;
+ return null;
+}
+async function canonicalBookVisual(identity,options){const id=canonicalBookIdentity(identity);if(!id)return null;const a=await resolveSevenVolumeCustomerAsset(id,options);return{assetCode:a.assetId,objectKey:a.objectKey,src:a.publicUrl,renderable:true,semanticRole:a.type,locale:a.language||null,verification:a.verificationState||'VERIFIED_EXISTING_PREVIEW',sourceReference:'content/web-production/registries/wpr-eight-volume-r2-public-assets-v1.json'};}
+
 let approvedInventoryPromise;
 let approvedDeliveryContextPromise;
 async function loadApprovedVisualInventory(options = {}) {
@@ -210,6 +220,7 @@ async function loadApprovedVisualInventory(options = {}) {
   return approvedInventoryPromise;
 }
 export async function resolveApprovedVisual(identity, options = {}) {
+  const book=await canonicalBookVisual(identity,options);if(book)return book;
   const inventory = await loadApprovedVisualInventory(options);
   const canonicalIdentity = inventory.identityOverrides?.[identity] || identity;
   const candidates = inventory.assets.filter(a => a.canonicalFilename === canonicalIdentity || a.r2Path === canonicalIdentity || a.aliases.includes(canonicalIdentity));

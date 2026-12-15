@@ -102,7 +102,13 @@ const excludedRootFiles = new Set([
 
 const excludedRuntimeAssets = new Set([
   'content/civilization-atlas/reconfiguration/market-provider-intake-v1.json',
-  'content/civilization-atlas/reconfiguration/market-provider-snapshots-v1.json'
+  'content/civilization-atlas/reconfiguration/market-provider-snapshots-v1.json',
+  // Immutable source/audit witnesses remain in Git, not the customer asset catalogue.
+  'content/books/book-5/maintenance/book-v-pka-r1-worktree-validation-v1.json',
+  'content/books/book-5/maintenance/visual-reconciliation-v1.json',
+  'content/customer-experience-rebuild/audits/customer-asset-availability-v1.json',
+  'content/web-production/registries/phios-bri-branding-logo-binding-v1.json',
+  'content/web-production/client-visual-consumption/successors/public-assets-before-founder-v2.txt'
 ]);
 
 function normalize(rel) {
@@ -112,6 +118,8 @@ function normalize(rel) {
 function isPublishable(rel) {
   const file = normalize(rel);
   if (internalPublicationFile(file)) return false;
+  if (/^content\/web-production\/registries\/client-visual-asset-registry-v1\.[1-8]\.json$/.test(file)) return false;
+  if (file==='content/web-production/registries/wpr-seven-volume-r2-public-assets-v1.json') return false;
 
   if(file.startsWith('content/production-closure/')) return false;
   if(file.startsWith('content/profile/successors/personal-evidence-r1/w11r6/')) return false;

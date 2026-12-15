@@ -5,18 +5,36 @@ const TRANSACTION_COOKIE='__Host-phios-login';
 const encoder=new TextEncoder();
 const metadataCache=new Map();
 const keysCache=new Map();
+let lastConfigurationDiagnostic=null;
 const fail=(code,status=400)=>Object.assign(new Error(code),{code,status});
 const now=()=>Math.floor(Date.now()/1000);
 export async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');}
 function random(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');}
+function accountReturnUrl(value,origin){
+  // Optional legacy settings must never create an open redirect or prevent
+  // sign-in. Unusable return URLs keep the original trusted Account destination.
+  const fallback=`${origin}/account/`;
+  let url;try{url=new URL(value||fallback);}catch{return fallback;}
+  if(url.origin!==origin||!['/account','/account/'].includes(url.pathname)||url.username||url.password||url.search||url.hash)return fallback;
+  return url.href;
+}
 function config(context){
   const env=context.env||{},origin=new URL(context.request.url).origin;
-  if(env.AUTH_PROVIDER!=='auth0'||!env.AUTH_CLIENT_ID||!env.AUTH_CLIENT_SECRET||String(env.AUTH_SESSION_SECRET||'').length<32||!env.RUNTIME_DB?.prepare)throw fail('AUTH_CONFIGURATION_REQUIRED',503);
+  if(env.AUTH_PROVIDER!=='auth0'||!env.AUTH_CLIENT_ID||!env.AUTH_CLIENT_SECRET||String(env.AUTH_SESSION_SECRET||'').length<32||!env.RUNTIME_DB?.prepare){
+    // Existing protected Worker logs only: never return diagnostics publicly or
+    // log values, fingerprints, lengths, cookies, tokens or customer identity.
+    const timestamp=Date.now();
+    if(lastConfigurationDiagnostic===null||timestamp-lastConfigurationDiagnostic>=60000){
+      lastConfigurationDiagnostic=timestamp;
+      console.warn('PHIOS_AUTH_CONFIGURATION_REQUIRED',JSON.stringify({providerMatches:env.AUTH_PROVIDER==='auth0',clientIdBound:!!env.AUTH_CLIENT_ID,clientSecretBound:!!env.AUTH_CLIENT_SECRET,sessionSecretMeetsMinimum:String(env.AUTH_SESSION_SECRET||'').length>=32,runtimeDatabasePrepareBound:!!env.RUNTIME_DB?.prepare}));
+    }
+    throw fail('AUTH_CONFIGURATION_REQUIRED',503);
+  }
   let issuer;try{issuer=new URL(env.AUTH_ISSUER);}catch{throw fail('AUTH_ISSUER_INVALID',503);}
   if(issuer.protocol!=='https:'||issuer.username||issuer.password||issuer.search||issuer.hash||issuer.pathname!=='/')throw fail('AUTH_ISSUER_INVALID',503);
   const callback=env.AUTH_CALLBACK_URL||`${origin}/api/auth/callback`;
   if(new URL(callback).origin!==origin||new URL(callback).pathname!=='/api/auth/callback'||new URL(callback).search||new URL(callback).hash||!origin.startsWith('https://'))throw fail('AUTH_CALLBACK_INVALID',503);
-  return {issuer:issuer.href,origin,callback,clientId:env.AUTH_CLIENT_ID,clientSecret:env.AUTH_CLIENT_SECRET,secret:env.AUTH_SESSION_SECRET,db:env.RUNTIME_DB};
+  return {issuer:issuer.href,origin,callback,postLogin:accountReturnUrl(env.AUTH_POST_LOGIN_URL,origin),postLogout:accountReturnUrl(env.AUTH_LOGOUT_URL,origin),clientId:env.AUTH_CLIENT_ID,clientSecret:env.AUTH_CLIENT_SECRET,secret:env.AUTH_SESSION_SECRET,db:env.RUNTIME_DB};
 }
 function endpoint(url,issuer){const parsed=new URL(url);if(parsed.origin!==new URL(issuer).origin||parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.hash)throw fail('AUTH_DISCOVERY_ENDPOINT_INVALID',503);return parsed.href;}
 async function fetchJson(context,url,options={}){
@@ -107,14 +125,14 @@ export async function authApi(context,action){
       if(context.env.PHIOS_ISOLATED_AUTH_WRITES==='true'&&String(claims.email||'').trim().toLowerCase()!==String(context.data?.isolatedTestAccess?.email||'').trim().toLowerCase())throw fail('AUTH_TEST_ACCESS_IDENTITY_MISMATCH',403);
       const userId=await resolveUser(c,claims.sub),sid=random(),expires=Math.min(now()+8*3600,claims.exp);
       await c.db.prepare('INSERT INTO account_verified_sessions(session_hash,user_id,issuer,expires_at,created_at) VALUES(?,?,?,?,?)').bind(await digest(sid),userId,c.issuer,expires,now()).run();
-      const token=await seal(c,'session',{uid:userId,sid},expires),headers=new Headers({Location:`${c.origin}/account/`});
+      const token=await seal(c,'session',{uid:userId,sid},expires),headers=new Headers({Location:c.postLogin});
       headers.append('Set-Cookie',setCookie(TRANSACTION_COOKIE,'',0));headers.append('Set-Cookie',setCookie(SESSION_COOKIE,token,expires-now()));
       return response(null,302,headers);
     }
     if(action==='logout'){
       requireSameOrigin(context.request);const identity=await authenticate(context);
       if(identity)await c.db.prepare('UPDATE account_verified_sessions SET revoked_at=? WHERE session_hash=? AND user_id=?').bind(now(),identity.sessionId,identity.userId).run();
-      let destination=`${c.origin}/account/`;
+      let destination=c.postLogout;
       const metadata=await discover(context).catch(()=>null);
       if(metadata?.end_session_endpoint){const target=new URL(metadata.end_session_endpoint);target.searchParams.set('client_id',c.clientId);target.searchParams.set('post_logout_redirect_uri',destination);destination=target.href;}
       // Fetch-based logout clears the local session before a top-level provider
