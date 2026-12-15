@@ -10,3 +10,5 @@ const academySource=assertActualAcademyProgressiveTitle(),doc=parseHTML(academyS
 const titleRule=readFormalC5Reception().academyProgressiveTitleSuccessor,titleRaw=fs.readFileSync(titleRule.path);for(const bad of[Buffer.from(titleRule.beforeBytesBase64,'base64'),Buffer.concat([titleRaw,Buffer.from('UNKNOWN_TITLE_DELTA')])])assert.throws(()=>academyTitleHistoricalInput(titleRule.path,titleRaw,{readPhysical:()=>bad}),/CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT/);console.log('PASS two Academy current physical rollback and unknown-delta refusals');
 
 await import('./check-academy-cx-r2.mjs');
+
+await import('./check-academy-paid-video-r1.mjs');

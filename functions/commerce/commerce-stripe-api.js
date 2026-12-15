@@ -1,3 +1,4 @@
+import {academyCheckoutBinding} from '../academy/paid-course-access.js';
 import {commercialReportsEnabled,commercialReportOrderBinding} from '../report-delivery/report-commercial-admission-r1.js';
 import {checkOwnedBookDelivery} from './book-delivery.js';
 import {qaReportPurchaseDescriptor} from '../report-delivery/qa-report-purchase-scope-r1.js';
@@ -99,7 +100,7 @@ export async function commerceApi(context,action){
     // below is persisted and sent to Stripe; unknown identity/price IDs still fail.
     const allowed=new Set(['productId','selectedProducts','locale','context','acceptDigitalPolicy','reportLanguageMode','reportLocale','amount','surcharge','total','purchaseKind','subscriptionId']);
     if(Object.keys(body).some(k=>!allowed.has(k))) throw Object.assign(new Error('Only canonical product input is accepted.'),{status:422,code:'checkout_input_invalid'});
-    let product=commerceProduct(body.productId);const symbolicDeferred=isSymbolicReadingProduct(product)&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'&&product.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED';if(product.checkoutBlockedReason&&!symbolicDeferred)throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
+    let product=commerceProduct(body.productId);const academyAccess=product.category==='ACADEMY'?await academyCheckoutBinding(env,product.courseId,localeFrom(body.locale)):null;const symbolicDeferred=isSymbolicReadingProduct(product)&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'&&product.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED';if(product.checkoutBlockedReason&&!symbolicDeferred)throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
     if(!liveCommerceProductAvailable(env,product.productId))throw Object.assign(Error('This offering is not open for purchase.'),{status:503,code:'COMMERCE_PRODUCT_NOT_OPEN'});
     if(product.productId==='COM-SUBSCRIPTION-MONTHLY')await requireMembershipCheckoutReadiness(env);
     // A registered price does not establish that the private book can be delivered.
@@ -119,7 +120,7 @@ export async function commerceApi(context,action){
       if(symbolicBinding?.symbolicReadingSnapshot?.ownerAccountId!==customerId)throw Object.assign(Error('SYMBOLIC_CHECKOUT_OWNER_MISMATCH'),{code:'SYMBOLIC_CHECKOUT_OWNER_MISMATCH',status:403});
       if(symbolicRelease.qaValidation){qaCheckoutCase=symbolicRelease.qa.prepaymentCases.find(c=>c.readingId===reference&&c.productId===product.productId&&c.locale===purchasedPresentation.reportLocale);if(!qaCheckoutCase)throw Object.assign(Error('SYMBOLIC_QA_PREPAYMENT_CASE_REQUIRED'),{code:'SYMBOLIC_QA_PREPAYMENT_CASE_REQUIRED',status:403});}
     }
-    const contextSnapshot=reference?{readingId:reference}:{};if(symbolicBinding?.symbolicReadingSnapshot)contextSnapshot.symbolicReadingSnapshot=symbolicBinding.symbolicReadingSnapshot;if(bookPdf)contextSnapshot.bookPdf=bookPdf;
+    const contextSnapshot=reference?{readingId:reference}:{};if(symbolicBinding?.symbolicReadingSnapshot)contextSnapshot.symbolicReadingSnapshot=symbolicBinding.symbolicReadingSnapshot;if(bookPdf)contextSnapshot.bookPdf=bookPdf;if(academyAccess)contextSnapshot.academyAccess=academyAccess;
     if(symbolicRelease)contextSnapshot.symbolicReleaseAdmission={version:'SYMBOLIC_PURCHASE_RELEASE_V1',releaseIdentityDigest:symbolicRelease.releaseIdentityDigest,sourceRegisterDigest:symbolicRelease.sourceRegisterDigest,editorialStandardDigest:symbolicRelease.editorialStandardDigest,qualityReceiptDigest:symbolicRelease.liveQualityAcceptance.receiptDigest||null,qaScopeId:symbolicRelease.qaValidation?symbolicRelease.qa.scopeId:null,qaCaseId:qaCheckoutCase?.caseId||null,recordDigest:symbolicRelease.receiptDigest,finalHead:symbolicRelease.finalHead};
     // R1.2 leaves purchased refill units intact; new sales require reconciliation
     // with the explicit account-period $3 cap. No paid refill can expand that cap.
@@ -129,7 +130,7 @@ export async function commerceApi(context,action){
     else if(body.reportLanguageMode||body.reportLocale)throw Object.assign(new Error('Report language is not applicable.'),{status:422,code:'REPORT_PRESENTATION_NOT_APPLICABLE'});
     // Identity, origin, input and canonical quote are validated above. Preserve
     // the QA price-binding contract before report admission, with no writes.
-    if(symbolicRelease)await verifySymbolicCommercePrice(env,product,fetcher);else if(commerceEnvironment(env)==='QA')await verifyCommerceQaPrice(env,product,fetcher);
+    if(symbolicRelease||academyAccess)await verifySymbolicCommercePrice(env,product,fetcher);else if(commerceEnvironment(env)==='QA')await verifyCommerceQaPrice(env,product,fetcher);
     if(!symbolicRelease)requirePublicReleaseReportAdmission(product,env);
     const fullReportCapability=requireFiveMethodReportSetup(product.productId,env);
     if(fullReportCapability||env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&requiresPersonReportSetup(product)&&!product.productId.includes('BUNDLE')){const readiness=await requirePaidReportCheckout(context,{productId:product.productId,readinessId:body.context?.reportIntentId,presentation:contextSnapshot.reportPresentation});contextSnapshot.reportIntentId=readiness.readinessId;contextSnapshot.reportSubject=paidReportSubjectSnapshot(readiness);}
