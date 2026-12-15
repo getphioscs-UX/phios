@@ -6,6 +6,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { resolveGitExecutable } from './lib/git-executable.mjs';
 import {partitionRuntimeTopology} from './lib/pds-runtime-topology.mjs';
+import {postPr26CurrentSourcePredecessor} from './lib/post-pr26-publication-visual-audit-input-r1.mjs';
 
 import './check-master-governance.mjs';
 
@@ -13,9 +14,13 @@ const root = process.cwd();
 const gitExecutable = resolveGitExecutable();
 const text = relativePath => fs.readFileSync(path.join(root, relativePath), 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 const read = relativePath => JSON.parse(text(relativePath));
-const canonicalTextSha256 = relativePath => crypto.createHash('sha256').update(text(relativePath), 'utf8').digest('hex');
+// Keep the original frozen resolver assertions. Only its exact registered
+// successor receives a predecessor view; current behavior is checked below.
+const canonicalHashText = relativePath => relativePath==='assets/js/runtime/web-production/asset-resolver.js'
+  ? postPr26CurrentSourcePredecessor(relativePath,fs.readFileSync(path.join(root,relativePath))).toString('utf8').replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n') : text(relativePath);
+const canonicalTextSha256 = relativePath => crypto.createHash('sha256').update(canonicalHashText(relativePath), 'utf8').digest('hex');
 const canonicalTextGitBlobSha = relativePath => {
-  const source = Buffer.from(text(relativePath), 'utf8');
+  const source = Buffer.from(canonicalHashText(relativePath), 'utf8');
   return crypto.createHash('sha1').update(`blob ${source.length}\0`).update(source).digest('hex');
 };
 const exists = relativePath => fs.existsSync(path.join(root, relativePath));
