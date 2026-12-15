@@ -19,7 +19,9 @@ try{
   const destination=new URL((await r.json()).logoutUrl);assert.equal(destination.origin,'https://issuer.example');assert.equal(destination.searchParams.get('post_logout_redirect_uri'),configured||'https://getphios.com/account/');
  }
  for(const field of ['AUTH_LOGOUT_URL','AUTH_POST_LOGIN_URL'])for(const invalid of ['https://untrusted.example/account','https://getphios.com/account?next=https://untrusted.example','https://getphios.com/account#token','https://getphios.com/other']){
-  const rejected=await authApi({request,env:{...env,[field]:invalid}},'login');assert.equal(rejected.status,503);assert.equal((await rejected.json()).code,'AUTH_RETURN_URL_INVALID');
+  const optionalEnv={...env,[field]:invalid};
+  const login=await authApi({request,env:optionalEnv},'login');assert.equal(login.status,302,'Unrelated optional return settings must not prevent sign-in');
+  const logout=await authApi({request:logoutRequest,env:optionalEnv},'logout');assert.equal(logout.status,200);assert.equal(new URL((await logout.json()).logoutUrl).searchParams.get('post_logout_redirect_uri'),'https://getphios.com/account/');
  }
 }finally{console.warn=original;}
-console.log('PASS protected boolean-only diagnostics, unchanged public503, configured login302, exact registered Account return URLs and external/parameter redirects rejected; no real identity or network.');
+console.log('PASS protected boolean-only diagnostics, unchanged public503, configured login302, exact registered Account return URLs and safe fallback for unusable optional settings; no external redirect, real identity or network.');

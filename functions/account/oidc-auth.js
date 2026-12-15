@@ -11,8 +11,11 @@ const now=()=>Math.floor(Date.now()/1000);
 export async function digest(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(value))),v=>v.toString(16).padStart(2,'0')).join('');}
 function random(){return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');}
 function accountReturnUrl(value,origin){
-  let url;try{url=new URL(value||`${origin}/account/`);}catch{throw fail('AUTH_RETURN_URL_INVALID',503);}
-  if(url.origin!==origin||!['/account','/account/'].includes(url.pathname)||url.username||url.password||url.search||url.hash)throw fail('AUTH_RETURN_URL_INVALID',503);
+  // Optional legacy settings must never create an open redirect or prevent
+  // sign-in. Unusable return URLs keep the original trusted Account destination.
+  const fallback=`${origin}/account/`;
+  let url;try{url=new URL(value||fallback);}catch{return fallback;}
+  if(url.origin!==origin||!['/account','/account/'].includes(url.pathname)||url.username||url.password||url.search||url.hash)return fallback;
   return url.href;
 }
 function config(context){
