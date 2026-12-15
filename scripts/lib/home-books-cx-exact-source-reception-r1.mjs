@@ -1,7 +1,7 @@
 // Audit-only exact predecessor view. No product imports or runtime authority.
 import {parseHTML} from 'linkedom';import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 const hash=b=>createHash('sha256').update(b).digest('hex');
-const raw=fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/HOME-BOOKS-CX-EXACT-SOURCE-RECEPTION-R1.json');assert.equal(hash(raw),'e81693a11bd57a3334f1a3d9b576852c63d25260c8574245e5843cf03e30758e','ACCEPTED_CX_RECORD_DRIFT');
+const raw=fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/HOME-BOOKS-CX-EXACT-SOURCE-RECEPTION-R1.json');assert.equal(hash(raw),'8d55c4af6073d73f2ff2a0d9bdd5514fb5b4603d4483ada3991104b5d0127963','ACCEPTED_CX_RECORD_DRIFT');
 const record=JSON.parse(raw);assert.equal(record.authorityGranted,false);assert.equal(record.baselineCommit,'cef8d76971349229558ee280bc9aec7b9f31dc30');
 for(const row of record.rows)assert.equal(hash(fs.readFileSync(row.path)),row.afterSHA256,'ACCEPTED_CX_SOURCE_DRIFT:'+row.path);
 for(const row of record.knowledgePins)assert.equal(hash(fs.readFileSync(row.path)),row.sha256,'ACCEPTED_CX_KNOWLEDGE_BODY_DRIFT:'+row.path);
@@ -15,8 +15,8 @@ export function validateAcceptedCustomerCx(){
  return {sourceFiles:record.rows.length,unchangedKnowledgeBodies:record.knowledgePins.length,authorityGranted:false};}
 
 export function acceptedCxVerifiedPhysicalInput(path,bytes){const row=record.rows.find(r=>r.path===path);if(row)assert.equal(hash(bytes),row.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return acceptedCxHistoricalInput(path,bytes);}
-export function paidAcademyPriorInput(path,bytes){const row=record.paidAcademySuccessor?.rows.find(x=>x.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
-export function validatePaidAcademyPhysicalSource(){const s=record.paidAcademySuccessor;assert.equal(s.ownerDecision,'OWNER_ACADEMY_PAID_VIDEO_COMMERCIAL_INTEGRATION_R1_20261216');assert.equal(s.checkoutOpened,false);assert.equal(s.languageRightsAssumed,false);for(const r of s.rows)assert.equal(hash(fs.readFileSync(r.path)),r.afterSHA256,'ACADEMY_PAID_SOURCE_DRIFT:'+r.path);}
+export function paidAcademyPriorInput(path,bytes){bytes=sixPerspectivesPriorInput(path,bytes);const row=record.paidAcademySuccessor?.rows.find(x=>x.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
+export function validatePaidAcademyPhysicalSource(){const s=record.paidAcademySuccessor;assert.equal(s.ownerDecision,'OWNER_ACADEMY_PAID_VIDEO_COMMERCIAL_INTEGRATION_R1_20261216');assert.equal(s.checkoutOpened,false);assert.equal(s.languageRightsAssumed,false);for(const r of s.rows)assert.equal(hash(sixPerspectivesPriorInput(r.path,fs.readFileSync(r.path))),r.afterSHA256,'ACADEMY_PAID_SOURCE_DRIFT:'+r.path);}
 export function validateAcademyLearningCx(){
  validatePaidAcademyPhysicalSource();
  const scope=record.academySuccessor;assert.equal(scope.ownerDecision,'OWNER_ACADEMY_LEARNING_CX_R2_20261215');assert.equal(scope.mainBaseline,'cef8d76971349229558ee280bc9aec7b9f31dc30');assert.equal(scope.authorityGranted,false);assert.equal(scope.checkoutOpened,false);assert.equal(scope.languagePurchaseRightsExpanded,false);assert.equal(scope.paths.length,7);
@@ -30,3 +30,6 @@ export function validateAcademyLearningCx(){
  const controller=fs.readFileSync('assets/customer-ui/js/surfaces/academy-video-catalog-r1.js','utf8');for(const marker of ['expectedR2ObjectKey','local-fallback','/api/academy-navigation','navigator.clipboard.writeText','av-category-grid','av-hero','av-detail-card','salesAmountMinor'])assert(controller.includes(marker),'ACADEMY_R2_RUNTIME_BINDING_MISSING:'+marker);assert(!controller.includes("t('Proposed','建议价')"));assert(!controller.includes('/api/checkout'));
  const css=fs.readFileSync('assets/customer-ui/surfaces/academy-video-catalog-r1.css','utf8');assert(css.includes('aspect-ratio:16/9'));assert(css.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));return html;
 }
+
+export function sixPerspectivesPriorInput(path,bytes){const row=record.sixPerspectivesSuccessor?.rows.find(x=>x.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
+export function validateSixPerspectivesPhysicalSource(){const s=record.sixPerspectivesSuccessor;assert.equal(s.ownerDecision,'OWNER_SIX_PERSPECTIVES_CX_R2_20261216');assert.equal(s.runtimePermissionsExpanded,false);assert.equal(s.newPrivateSystem,false);assert.equal(s.commercialActivation,false);for(const row of s.rows)assert.equal(hash(fs.readFileSync(row.path)),row.afterSHA256,'SIX_PERSPECTIVES_SOURCE_DRIFT:'+row.path);assert.equal(hash(fs.readFileSync('data/institution/public-network.json')),s.networkDataSHA256,'INSTITUTION_DATA_CHANGED');return s;}

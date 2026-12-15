@@ -16,7 +16,9 @@ const bindings=new WeakMap(),norm=q=>q.trim().replace(/\s+/g,' '),fail=(code,sta
 const registryBeforeWillRetirement='e2b5a96a77c175bb4a7b4be53b8e946ab8dd41a6277e983b02551351ffe3a394';
 const registryAfterWillRetirement='043cb89604deaf26002f8fb766af99235c03afdbae45e926f208b58109d07a04';
 export async function assertIsolatedCommerceRegistry(){
- const rows=STRIPE_PRODUCT_REGISTRY;
+ const academy=STRIPE_PRODUCT_REGISTRY.filter(row=>row.category==='ACADEMY');
+ if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='5a5e6926a1ee4202f512650d37445c7fc2388fb6f1cdc81ccac9e0db1859e912'||academy.length!==9||academy.some(p=>p.catalogVisible!==false||p.checkoutBlockedReason!=='ACADEMY_VIDEO_RELEASE_REQUIRED'||p.qaProductId!==null||p.qaPriceId!==null))fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const rows=STRIPE_PRODUCT_REGISTRY.filter(row=>row.category!=='ACADEMY');
  if(await sha256Hex(JSON.stringify(rows))!==registryAfterWillRetirement)fail('QA_COMMERCE_REGISTRY_DRIFT');
  const previous=rows.map(row=>{
   if(row.productId!=='COM-WILL-WRITING')return row;

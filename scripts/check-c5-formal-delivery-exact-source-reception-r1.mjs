@@ -12,3 +12,6 @@ const titleRule=readFormalC5Reception().academyProgressiveTitleSuccessor,titleRa
 await import('./check-academy-cx-r2.mjs');
 
 await import('./check-academy-paid-video-r1.mjs');
+
+await import('./check-academy-qa-registry-successor-r1.mjs');
+await import('./check-six-perspectives-cx-r2.mjs');
