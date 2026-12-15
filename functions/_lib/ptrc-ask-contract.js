@@ -45,7 +45,7 @@ export function classifyPtrcIntent(question,locale='zh-Hans'){
   }
   if(/\b(calculate|how much|compound|interest rate|cash flow|net worth|retirement|afford|ratio|budget)\b/.test(q))return 'CALCULATE';
   if(/\b(report|export|generate a report|will report|estate report)\b/.test(q))return 'REPORT';
-  if(/\b(compare|difference|different|versus|vs\.?|contrast)\b/.test(q))return 'COMPARE';
+  if(/\b(compare|difference|different|differ|versus|vs\.?|contrast)\b/.test(q))return 'COMPARE';
   if(/\b(trace|timeline|evolve|evolution|history of|development of|from .+ to|how did .+ form)\b/.test(q))return 'TRACE';
   if(/\b(where do i|which page|open|take me|navigate|next step|what should i do|how should i)\b/.test(q))return 'NAVIGATE';
   if(/\b(what is|what are|define|meaning of|what does .+ mean)\b/.test(q))return 'DEFINE';

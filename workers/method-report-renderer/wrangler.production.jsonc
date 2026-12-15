@@ -1,10 +1,64 @@
 {
- "name":"phios-method-report-renderer-production",
- "main":"production.js",
- "compatibility_date":"2026-10-01",
- "compatibility_flags":["nodejs_compat"],
- "workers_dev":false,
- "preview_urls":false,
- "browser":{"binding":"BROWSER"},
- "vars":{"PHIOS_ENVIRONMENT":"production","PHIOS_P9_RENDERER_ENABLED":"false","BAZI_RENDER_ASSET_ORIGIN":"https://phios-github.pages.dev"}
+  "name": "phios-method-report-renderer-production",
+  "main": "production.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "browser": {
+    "binding": "BROWSER"
+  },
+  "vars": {
+    "PHIOS_ENVIRONMENT": "production",
+    "PHIOS_P9_RENDERER_ENABLED": "false",
+    "BAZI_RENDER_ASSET_ORIGIN": "https://phios-github.pages.dev",
+    "PHIOS_BOOK_PUBLICATION_ROLE": "BOOK_PUBLICATION_WORKER",
+    "PHIOS_D1_MAINTENANCE_MODE": "READ_ONLY",
+    "STRIPE_ENVIRONMENT": "LIVE",
+    "PHIOS_BOOK_PUBLICATION_DATABASE_ID": "073639fa-01e4-4868-af10-6ed032637dab",
+    "PHIOS_PUBLIC_ORIGIN": "https://publication.getphios.com",
+    "BOOK_PUBLICATION_GATEWAY_ORIGIN": "https://publication.getphios.com",
+    "PHIOS_BOOK_PUBLICATION_BROWSER_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_GATEWAY_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_COMPLETION_ENABLED": "false",
+    "PHIOS_BAZI_PUBLICATION_ENABLED": "false",
+    "PHIOS_REPORT_PUBLIC_RELEASE_ENABLED": "false",
+    "PHIOS_SHARED_PAID_REPORT_ENABLED": "true"
+  },
+  "d1_databases": [
+    {
+      "binding": "RUNTIME_DB",
+      "database_id": "073639fa-01e4-4868-af10-6ed032637dab",
+      "database_name": "phios-runtime-production"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "BOOKS",
+      "bucket_name": "phios-private-reports"
+    },
+    {
+      "binding": "MANUSCRIPTS",
+      "bucket_name": "phios-private-manuscripts"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "publication.getphios.com",
+      "custom_domain": true
+    }
+  ],
+  "queues": {
+    "consumers": [
+      {
+        "queue": "phios-book-publication-production",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 0,
+        "max_concurrency": 1
+      }
+    ]
+  }
 }

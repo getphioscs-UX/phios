@@ -1,3 +1,4 @@
+import {publicKnowledgeQuestionTerms} from './public-knowledge-api.js';
 const QUALITY_SCHEMA='PHI-OS-PTRC-KNOWLEDGE-QUALITY-v1.0.0';
 const THRESHOLD_VERSION='PTRC-W4-THRESHOLDS-v1.0.0';
 const OUTCOMES=new Set(['SUFFICIENT','PARTIAL','AMBIGUOUS','CONTRADICTORY','INSUFFICIENT']);
@@ -7,7 +8,7 @@ const STOP=new Set(['what','why','how','who','when','where','which','the','and',
 function freeze(v){if(v&&typeof v==='object'&&!Object.isFrozen(v)){Object.freeze(v);for(const x of Object.values(v))freeze(x)}return v;}
 function terms(value){const text=clean(value).toLocaleLowerCase();const latin=text.match(/[a-z0-9-]{3,}/g)||[];const runs=text.match(/[\u3400-\u9fff]+/g)||[];const cjk=runs.flatMap(run=>run.length<=4?[run]:Array.from({length:Math.min(run.length-1,20)},(_,i)=>run.slice(i,i+2)));return unique([...latin,...cjk]).filter(x=>!STOP.has(x));}
 function languageScore(text,locale){const cjk=/[\u3400-\u9fff]/.test(clean(text));return locale==='zh-Hans'?(cjk?1:.7):(cjk ? .65 : 1);}
-function relevanceScore(question,source){const q=terms(question);if(!q.length)return 0;const corpus=clean(source?.text).toLocaleLowerCase();const matched=q.filter(x=>corpus.includes(x));const scoped=source?.scopeMatch===true;return Math.min(1,Number(((matched.length/q.length)+(scoped?.35:0)).toFixed(3)));}
+function relevanceScore(question,source){const publicArticle=source?.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&source?.bookCode!=='BOOK-7';const q=publicArticle?publicKnowledgeQuestionTerms(question):terms(question);if(!q.length)return 0;const corpus=clean(source?.text).toLocaleLowerCase(),sourceTerms=publicArticle?new Set(publicKnowledgeQuestionTerms(corpus)):null;const matched=q.filter(x=>publicArticle?sourceTerms.has(x):corpus.includes(x));const scoped=source?.scopeMatch===true;return Math.min(1,Number(((matched.length/q.length)+(scoped?.35:0)).toFixed(3)));}
 function sourceStateScore(source){if(source?.sourceType==='PUBLISHED_CANONICAL_ARTICLE')return 1;if(source?.sourceType==='CIVILIZATION_ATLAS_EVIDENCE')return .95;if(source?.sourceType==='CIVILIZATION_ATLAS_ENTITY')return .9;if(source?.sourceType==='COMPLETED_MANUSCRIPT')return .78;return .65;}
 function sourceStage(source){if(source?.sourceType==='CIVILIZATION_ATLAS_ENTITY')return 'ATLAS_ENTITY';if(source?.sourceType==='CIVILIZATION_ATLAS_EVIDENCE')return 'ATLAS_EVIDENCE';if(source?.bookCode==='BOOK-5'&&source?.partCode==='PART-12')return 'PART_12';return 'BROADER_KNOWLEDGE';}
 function explicitContradiction(source){return source?.contradiction===true||source?.contradictory===true||String(source?.authorityClass||'').toUpperCase()==='CONTRADICTORY';}

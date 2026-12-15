@@ -11,8 +11,14 @@ import {
 } from './runtime-migration-loader.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const { migrations } = loadRuntimeMigrations(root);
-const [command = '--check', databasePath] = process.argv.slice(2);
+const args=process.argv.slice(2),selector=args.filter(x=>x.startsWith('--profile='));
+if(selector.length>1)throw Error('RUNTIME_MIGRATION_PROFILE_DUPLICATE');
+const profile=selector[0]?.slice('--profile='.length);
+if(selector.length&& !profile)throw Error('RUNTIME_MIGRATION_PROFILE_REQUIRED');
+const positional=args.filter(x=>!x.startsWith('--profile='));
+if(positional.length>2)throw Error('RUNTIME_MIGRATION_ARGUMENTS_INVALID');
+const { migrations } = loadRuntimeMigrations(root,profile===undefined?{}:{profile});
+const [command = '--check', databasePath] = positional;
 
 if (command === '--check') {
   await verifyMigrationChecksums(migrations);
@@ -25,7 +31,7 @@ if (command === '--check') {
 if (command !== '--apply-local') {
   throw new Error(
     'Usage: node scripts/run-runtime-migrations.mjs ' +
-    '[--check | --apply-local <sqlite-file>]'
+    '[--check | --apply-local <sqlite-file>] [--profile=production-membership-22]'
   );
 }
 if (!databasePath) {

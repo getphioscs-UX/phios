@@ -42,6 +42,24 @@ jobs:
           node scripts/prepare-main096-immutable-ci-inputs-r1.mjs --self-test
           node scripts/prepare-main096-immutable-ci-inputs-r1.mjs
       - run: npm ci
+      - name: Symbolic paid reading subject and dispatch boundary
+        env:
+          REPORT_PROVIDER_LIVE_ALLOWED: 'false'
+          REPORT_ZERO_COST_REPLAY: 'true'
+        run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-symbolic-paid-owner-routing-r1.mjs
+      - name: Approved Qian Kun special-use source and output contracts
+        run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-iching-special-use-r1.mjs
+      - name: Customer commerce and model readiness
+        env:
+          REPORT_PROVIDER_LIVE_ALLOWED: 'false'
+          REPORT_ZERO_COST_REPLAY: 'true'
+        run: |
+          node scripts/check-pr26-final-ci-audit-successor-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-membership-checkout-readiness-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-book-checkout-readiness-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-free-ask-current-pricing-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-commerce-live-selection-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-public-composition-guided-compatibility-r2.mjs
       - name: Global fraud R5 current rules, real handlers, DOM and version boundaries
         env:
           REPORT_PROVIDER_LIVE_ALLOWED: 'false'
@@ -53,7 +71,7 @@ jobs:
       - run: git diff --exit-code
 
       - name: Seal same-source Pages artifact for isolated acceptance
-        if: github.head_ref == 'codex/post-pr23-critical-runtime-r1'
+        if: github.head_ref == 'codex/post-pr23-critical-runtime-r1' || github.head_ref == 'codex/pr24-symbolic-paid-delivery-20261208'
         uses: actions/upload-artifact@v4
         with:
           name: isolated-pages-${{ github.event.pull_request.head.sha }}

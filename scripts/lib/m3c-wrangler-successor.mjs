@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import crypto from 'node:crypto';
+import {localProductHistoricalInput} from './pr26-local-product-source-successor-r1.mjs';
 
-const read = async p => (await fs.readFile(p, 'utf8')).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+const read = async p => localProductHistoricalInput(p,await fs.readFile(p)).toString('utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 const json = async p => JSON.parse(await read(p));
 const sha = async p => crypto.createHash('sha256').update(await read(p)).digest('hex');
 

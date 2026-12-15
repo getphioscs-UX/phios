@@ -1,3 +1,4 @@
+import {commercialReportsEnabled,requireCommercialReportRelease} from './report-commercial-admission-r1.js';
 import {qaReportPurchaseAdapter,qaReportPurchaseDescriptor} from './qa-report-purchase-scope-r1.js';
 import profiles from '../../content/reports/method-publication-profiles-v1.json';
 import {PAID_REPORT_METHODS} from './paid-report-method-registry.js';
@@ -30,7 +31,8 @@ export function requireFiveMethodReportSetup(productId,env,registry=PAID_REPORT_
  const capability=fiveMethodReportCapability(productId,env,registry);
  // Final public-site release grants no new Full Report commercial admission.
  // Existing purchased delivery uses its Account/entitlement owners independently.
- if(capability&&env.STRIPE_ENVIRONMENT==='LIVE')throw Object.assign(Error('REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED'),{code:'REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED',status:409});
+ if(capability&&env.STRIPE_ENVIRONMENT==='LIVE'&&commercialReportsEnabled(env)){const p=requireCommercialReportRelease(env,productId,{generation:true});if(p.product.adapterVersion!==registry[p.product.methodCode]?.version)throw Object.assign(Error('REPORT_RELEASE_ADAPTER_VERSION_REQUIRED'),{code:'REPORT_RELEASE_ADAPTER_VERSION_REQUIRED',status:409});}
+ if(capability&&env.STRIPE_ENVIRONMENT==='LIVE'&&!commercialReportsEnabled(env))throw Object.assign(Error('REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED'),{code:'REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED',status:409});
  if(capability&&!capability.setupAvailable)throw Object.assign(Error(capability.blockedReason),{code:capability.blockedReason,status:409});
  return capability;
 }

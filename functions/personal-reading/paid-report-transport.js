@@ -28,18 +28,25 @@ export function meterReportProviderUsage(response,model){
 }
 // Bind AFTER existing Commerce has verified payment/entitlement and person use.
 // No constructor in this module verifies a browser's claim of payment.
-export function createPaidReportTransport({store,key,binding,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit=null}){
+export function createPaidReportTransport({store,key,binding,request,model,validateProviderOutput,productCostAuthority,noDispatchAudit=null,beforeProviderDispatch=null}){
  const policy=reportEconomics(binding?.productId);
  if(!productCostAuthority?.reserve||!productCostAuthority.settle||!binding?.purchaseId||['ownerAccountId','purchaseId','productId'].some(k=>productCostAuthority[k]!==binding[k]))throw Error('PAID_REPORT_SHARED_COST_AUTHORITY_REQUIRED');
  if(typeof validateProviderOutput!=='function')throw Error('PAID_REPORT_DOMAIN_VALIDATOR_REQUIRED');
  if(model?.pricingVerified!==true||!['inputPricePerMillion','cachedInputPricePerMillion','outputPricePerMillion'].every(k=>Number.isFinite(model[k])&&model[k]>=0))throw Error('PAID_REPORT_VERIFIED_MODEL_PRICING_REQUIRED');
+ if(beforeProviderDispatch!==null&&(typeof beforeProviderDispatch!=='function'||typeof productCostAuthority.settleNotDispatched!=='function'))throw Error('PAID_REPORT_AUTHORITY_GUARD_REQUIRED');
  const parsedProviderResults=new WeakSet();
  const diagnosticFailures=new WeakMap();
  const rejectedBeforeDispatch=new WeakSet();
  const usageCost=response=>rejectedBeforeDispatch.has(response)?0:parsedProviderResults.has(response)?meterReportProviderUsage(response,model):null;
  return Object.freeze({purpose:'PAID_UNLOCKED_REPORT',productId:policy.productId,async invokeBudgeted(invoke){
   const result=await runBudgetedReportCall({store,key,binding,request,usageCost,noDispatchAudit,
-   invoke:async()=>{let reservation;try{reservation=await productCostAuthority.reserve(request);}catch(error){if(error&&(typeof error==='object'||typeof error==='function'))rejectedBeforeDispatch.add(error);throw error;}if(!reservation.newReservation)throw Error('REPORT_SHARED_COST_RECONCILIATION_REQUIRED');
+   invoke:async()=>{let reservation;try{if(beforeProviderDispatch)await beforeProviderDispatch({phase:'BEFORE_RESERVE'});reservation=await productCostAuthority.reserve(request);}catch(error){if(error&&(typeof error==='object'||typeof error==='function'))rejectedBeforeDispatch.add(error);throw error;}if(!reservation.newReservation)throw Error('REPORT_SHARED_COST_RECONCILIATION_REQUIRED');
+    if(beforeProviderDispatch)try{await beforeProviderDispatch({phase:'BEFORE_DISPATCH'});}catch(caught){
+     // Only this invocation's new reservation can be settled as proven zero.
+     // No Provider callback has been entered; old UNKNOWN/HELD is never released.
+     try{await productCostAuthority.settleNotDispatched(request,reservation);}catch{throw Object.assign(Error('REPORT_PREDISPATCH_SETTLEMENT_PENDING'),{code:'REPORT_PREDISPATCH_SETTLEMENT_PENDING'});}
+     const error=caught&&typeof caught==='object'?caught:Error('REPORT_AUTHORITY_CHECK_REJECTED');rejectedBeforeDispatch.add(error);throw error;
+    }
     let result;try{result=await observeReportProviderAttempt({store,request,invoke});parsedProviderResults.add(result);}catch(error){try{await productCostAuthority.settle(request,null);}catch{}throw error;}
     try{await productCostAuthority.settle(request,usageCost(result));}catch(error){try{await persistProviderObservation(store,request,result.attemptObservation,'SETTLEMENT_UNKNOWN',{usageState:'USAGE_UNKNOWN'});}catch{}throw error;}
     // Money is settled. Let the invocation-owned branded result meter the lifecycle

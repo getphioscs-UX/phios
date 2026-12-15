@@ -1,3 +1,21 @@
+import {tarotCardNameZh} from './tarot-card-names-zh-r1.js';
+const escapeReading=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Same R2 card art and spread classes as the public Tarot surface. This pure
+// projection also serves the private immutable reading; it never draws cards.
+export function renderSavedTarotSpread(projection,artRegistry,locale='en',spreadRegistry=null){
+ const cards=projection?.cards,zh=locale==='zh-Hans';
+ if(!Array.isArray(cards)||!cards.length||new Set(cards.map(c=>c.cardId)).size!==cards.length)throw Error('SAVED_TAROT_SPREAD_REQUIRED');
+ const art=new Map((artRegistry?.cards||[]).map(c=>[c.cardId,c.url]));
+ return '<div class="sp-card-grid sp-card-grid--reading" data-saved-tarot-spread>'+cards.map((c,i)=>{
+  const src=art.get(c.cardId);
+  if(c.position?.order!==i+1||!['UPRIGHT','REVERSED'].includes(c.orientation)||!src?.startsWith(artRegistry.publicR2Base+'/'))throw Error('SAVED_TAROT_ART_OR_POSITION_MISMATCH');
+  const spread=spreadRegistry?.entries?.find(s=>s.spreadId===c.position.spreadId&&s.spreadVersion===c.position.spreadVersion);
+  const slot=spread?.positions?.find(p=>p.positionId===c.position.positionId&&p.order===c.position.order)||c.position;
+  const name=zh?tarotCardNameZh(c):c.canonicalTitle,position=zh?slot.labelZhHans:slot.labelEn;
+  if(!position)throw Error('SAVED_TAROT_POSITION_LABEL_REQUIRED');
+  return `<article class="sp-card" data-card-id="${escapeReading(c.cardId)}" data-order="${i+1}" data-orientation="${c.orientation}"><div class="sp-card__art"><img src="${escapeReading(src)}" alt="${escapeReading(name)}" width="400" height="680" ${c.orientation==='REVERSED'?'style="transform:rotate(180deg)"':''}></div><div class="sp-card__body"><p>${i+1}. ${escapeReading(position)}</p><h3>${escapeReading(name)}</h3><p>${zh?(c.orientation==='UPRIGHT'?'正位':'逆位'):(c.orientation==='UPRIGHT'?'Upright':'Reversed')}</p></div></article>`;
+ }).join('')+'</div>';
+}
 const headings = {
   "TAROT": [
     [

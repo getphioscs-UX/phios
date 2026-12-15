@@ -1,0 +1,5 @@
+import fs from'node:fs';import path from'node:path';import{createHash}from'node:crypto';import{build}from'esbuild';
+const root=process.cwd(),entry='functions/commerce/book-watermark-pdf-core.mjs',output='workers/method-report-renderer/book-watermark-browser.generated.js';
+const result=await build({entryPoints:[entry],bundle:true,platform:'browser',format:'iife',globalName:'PHIOSBookWatermarkCore',write:false,minify:true,metafile:true,target:'chrome120'}),source=result.outputFiles[0].text;
+fs.writeFileSync(output,'// Generated from the existing Book PDF stage; no order or grant authority.\nexport const BOOK_WATERMARK_BROWSER_VERSION="PHIOS_BOOK_PRIVATE_WATERMARK_R1";\nexport const BOOK_WATERMARK_BROWSER_SOURCE='+JSON.stringify(source)+';\n');
+const pins=Object.keys(result.metafile.inputs).map(file=>({path:file.split(path.sep).join('/'),sha256:createHash('sha256').update(fs.readFileSync(file)).digest('hex')}));console.log(JSON.stringify({entry,output,browserCodeBytes:Buffer.byteLength(source),outputSha256:createHash('sha256').update(fs.readFileSync(output)).digest('hex'),sourceFiles:pins.length,privatePublicationStageOnly:true}));

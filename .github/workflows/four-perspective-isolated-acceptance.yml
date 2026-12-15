@@ -5,7 +5,7 @@ permissions:
   contents: read
 jobs:
   current-customer-contracts:
-    if: github.head_ref == 'codex/post-pr23-critical-runtime-r1'
+    if: github.head_ref == 'codex/post-pr23-critical-runtime-r1' || github.head_ref == 'codex/pr24-symbolic-paid-delivery-20261208'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

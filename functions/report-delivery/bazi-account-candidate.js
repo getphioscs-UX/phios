@@ -1,3 +1,4 @@
+import {commercialReportsEnabled,requireCommercialReportRelease,resolveCommercialReportWorkerOwner} from './report-commercial-admission-r1.js';
 import {assertQaReportPaidJobAdmission} from './qa-report-purchase-scope-r1.js';
 import {assertPaidReportWorkerFence} from './paid-report-worker-fence.js';
 import {personIdentity,loadCanonicalPersonSubject} from '../account/canonical-person-store.js';
@@ -72,7 +73,7 @@ export async function resolveBaziPaidOperationOwner(context,references={}){
  // no downgrade from a wrong browser identity to a privileged service role.
  if(context.data?.symbolicAccountIdentity!=null)return personIdentity(context).userId;
  const saved=frozenBaziSources.get(context.env?.RUNTIME_DB);
- if(!saved)return personIdentity(context).userId;
+ if(!saved){if(commercialReportsEnabled(context.env))return resolveCommercialReportWorkerOwner(context,references);return personIdentity(context).userId;}
  return (await verifyBaziPaidServiceOwner(context,saved,references)).ownerAccountId;
 }
 
@@ -103,7 +104,7 @@ export async function readBaziFrozenPreparedInputs(context,prepared){
 // registration is added. Existing Commerce and person owners remain mandatory.
 export async function prepareAccountBaziCandidate(context,selection){
  const owner=await resolveBaziPaidOperationOwner(context,{personId:selection?.personId});
- if(!['local','qa','preview'].includes(context.env?.PHIOS_ENVIRONMENT))requireP9Owner(context.env,owner,{allowExpired:true});
+ if(!['local','qa','preview'].includes(context.env?.PHIOS_ENVIRONMENT)){if(commercialReportsEnabled(context.env))requireCommercialReportRelease(context.env,'COM-REPORT-BAZI-FULL');else requireP9Owner(context.env,owner,{allowExpired:true});}
  if(!selection||Object.keys(selection).some(k=>k!=='personId')||typeof selection.personId!=='string'||!selection.personId)fail('BAZI_SUBJECT_SELECTION_REQUIRED',400);
  const fence=await assertPaidReportWorkerFence(context.env);let purchaseId=null;if(fence){const job=await context.env.RUNTIME_DB.prepare("SELECT purchase_id FROM paid_report_jobs WHERE job_id=? AND owner_account_id=? AND method_code='BZR' AND product_id='COM-REPORT-BAZI-FULL'").bind(fence.jobId,owner).first();if(!job)fail('BAZI_JOB_PURCHASE_REQUIRED',403);purchaseId=job.purchase_id;}
  const right=await ownedReportPresentation(context.env,owner,'COM-REPORT-BAZI-FULL',Date.now,{purchaseId});
@@ -115,7 +116,7 @@ export async function prepareAccountBaziCandidate(context,selection){
  const execution=frozen?Object.freeze({canonicalProjection:frozen.nativeMaterial.calculationSnapshot}):await executeAndProjectMcd5CurrentRequest(request);
  const projection=execution.canonicalProjection;
  if(!projection||projection.method?.publicMethodCode!=='BAZI_PROJECTION')fail('BAZI_CALCULATION_UNAVAILABLE',409);
- const candidate=Object.freeze({schemaVersion:'PHI-OS-BAZI-ACCOUNT-CANDIDATE-v1',scope:'LOCAL_QA_PREPARATION_ONLY',customerId:owner,personId:subject.person.personId,personVersion:subject.personVersion,birthSourceRef:subject.birthSourceRef,purchaseId:right.purchase_id,presentation:right.reportPresentation,canonicalBirthInputFingerprint:await reportBirthInputFingerprint(subject.canonicalBirthInput),calculationDigest:await sha256Stable(projection),execution,
+ const candidate=Object.freeze({schemaVersion:'PHI-OS-BAZI-ACCOUNT-CANDIDATE-v1',scope:commercialReportsEnabled(context.env)?'COMMERCIAL_CURRENT_SUBJECT_PREPARATION':'LOCAL_QA_PREPARATION_ONLY',customerId:owner,personId:subject.person.personId,personVersion:subject.personVersion,birthSourceRef:subject.birthSourceRef,purchaseId:right.purchase_id,presentation:right.reportPresentation,canonicalBirthInputFingerprint:await reportBirthInputFingerprint(subject.canonicalBirthInput),calculationDigest:await sha256Stable(projection),execution,
   state:projection.calculation?.status==='COMPLETE'?'RELEASE_PENDING':'INPUT_REQUIRED',
   downstream:{composition:'SUBJECT_BOUND_ADMITTED_SNAPSHOT_REQUIRED',verification:'BAZI_METHOD_RENDER_ADAPTER_NOT_ADMITTED',release:'BLOCKED',accountVisibility:'NO_RELEASE_CREATED',download:'DENIED_WITHOUT_NATIVE_RELEASE',versionHistory:'NATIVE_IMMUTABLE_RELEASE_STORE_REQUIRED'},
   providerCalls:0,productionAdmitted:false,released:false});

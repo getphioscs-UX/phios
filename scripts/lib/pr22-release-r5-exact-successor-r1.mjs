@@ -39,6 +39,7 @@ export function validateR5HdrIntroduction({readCurrent=p=>fs.readFileSync(p)}={}
  label.remove();assertPublicHdrVocabulary({text:home.toString(),restrictedTerms:json(R5_HDR_PATHS.vocabulary).restrictedTerms});return true;
 }
 export function r5HdrVocabularyPredecessor(file,bytes,{readCurrent=p=>fs.readFileSync(p)}={}){
+ bytes=post38dCurrentInputPredecessor(file,bytes,{readPhysical:readCurrent});
  if(file!=='index.html')return bytes;
  validateR5HdrIntroduction({readCurrent});const row=TRUSTED_RELEASE.rows.find(x=>x.path===file);assert.equal(sha(bytes),row.afterSHA256,'R5_W24_INPUT_DRIFT');const historical=releaseR5Predecessor(file,bytes,{readCurrent});assert.equal(sha(historical),row.beforeSHA256,'R5_W24_PREDECESSOR_DRIFT');assertPublicHdrVocabulary({text:historical.toString(),restrictedTerms:JSON.parse(readCurrent(R5_HDR_PATHS.vocabulary)).restrictedTerms});return historical;
 }

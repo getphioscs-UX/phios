@@ -1,3 +1,14 @@
+import {bindPurchasedSymbolicReportOwner,assertPurchasedSymbolicReportOwner,loadSymbolicPaidReleaseAdmission,assertSymbolicProviderDispatch,symbolicCurrentOwnerScope,readSymbolicQaBodyApproval} from './symbolic-paid-report-owner-r1.js';
+import {createCustomerReportArtifact,verifyCustomerReportArtifact} from '../report-delivery/customer-report-artifact.js';
+import {preparePurchasedSymbolicProviderData,validatePurchasedSymbolicProviderBody} from '../interpretation-runtime/purchased-symbolic-provider-data.js';
+import {selectIChingDepthInterpretation,composeIChingDepthReadingSupplement} from '../interpretation-runtime/iching-depth-editorial-runtime-v2.js';
+import ichingDepthCorpus from '../../content/interpretation/iching/corpus/iching-depth-admitted-editorial-corpus-v2.json';
+import editorialQualityStandard from '../../content/production/symbolic-method/c5-r3-editorial-quality-standard-v1.json';
+import {renderSymbolicOnlineCustomerReading} from '../report-delivery/symbolic-online-reading-renderer-r1.js';
+import {createServerPaidReportContext} from '../personal-reading/paid-report-context.js';
+import {createReportGenerationStore} from '../personal-reading/report-generation-store.js';
+import {commerceEnvironment} from '../commerce/commerce-environment.js';
+import {readReportQuestionHistory} from './report-followup-store.js';
 import {personIdentity} from './canonical-person-store.js';
 import {readPurchasedSymbolicContext} from '../report-context/report-context-store.js';
 import {preparePurchasedSymbolicReportReview} from '../interpretation-runtime/symbolic-commercial-report-review-r1.js';
@@ -117,19 +128,19 @@ export async function openSymbolicOnlineReport(context,reportId){
  return {row,artifact,html,format:'ONLINE',summary:onlineSummary(row)};
 }
 export async function listSymbolicOnlineReports(context){
- if(!onlineFixture(context))return [];
+ if(!onlineFixture(context)&&context.env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED!=='true')return [];
  const owner=personIdentity(context).userId;
  const {results}=await context.env.RUNTIME_DB.prepare("SELECT report_id FROM account_method_report_materials WHERE owner_account_id=? AND method_code IN ('TAROT','I_CHING') ORDER BY released_at DESC LIMIT 100").bind(owner).all();
  const summaries=[];
  for(const {report_id} of results||[]){
-  try{summaries.push((await openSymbolicOnlineReport(context,report_id)).summary);}
+  try{const row=await onlineRow(context,owner,report_id);summaries.push((await (isSymbolicPaidOnlineRow(row)?openSymbolicPaidOnlineReport(context,report_id):openSymbolicOnlineReport(context,report_id))).summary);}
   catch(error){if(![403,404,409,410].includes(error.status))throw error;}
  }
  return summaries;
 }
 export async function generateSymbolicOnlineAccountReport(context,{methodCode,selection,reference}={}){
  const fixture=onlineFixture(context);
- if(!fixture)onlineError('SYMBOLIC_ONLINE_RELEASE_NOT_ADMITTED');
+ if(!fixture)return generatePaidSymbolicOnlineAccountReport(context,{methodCode,selection,reference});
  if(!onlineMethods.has(methodCode))onlineError('SYMBOLIC_ONLINE_METHOD_REQUIRED',422);
  const owner=personIdentity(context).userId;
  const input=await readPurchasedSymbolicContext(context,{selection,reference});
@@ -154,7 +165,7 @@ export async function generateSymbolicOnlineAccountReport(context,{methodCode,se
  const artifact={reportId,format:'ONLINE',status:onlineFixtureStatus,publicationAllowed:false,sections,sourceDigest,contentDigest,reviewDigest:review.reviewDigest};
  const materialText=JSON.stringify(artifact),materialDigest=await digest(materialText);
  const materialKey=`customer-artifacts/${reportId}/${materialDigest}.json`;
- const html=await fixture.renderOnline({review,draft,methodCode,status:onlineFixtureStatus});
+ const html=await fixture.renderOnline({review,draft,methodCode,reportId,status:onlineFixtureStatus});
  if(typeof html!=='string'||html.length>2000000||!html.includes(onlineFixtureStatus))onlineError('SYMBOLIC_ONLINE_FIXTURE_LABEL_REQUIRED',422);
  const outputDigest=await digest(html),objectKey=`released-method/${reportId}/${outputDigest}.html`;
  const receipt={format:'ONLINE',status:onlineFixtureStatus,publicationAllowed:false,selection,
@@ -180,4 +191,161 @@ export async function openSymbolicOnlineQuestionFixture(context,reportId){
  const opened=await openSymbolicOnlineReport(context,reportId);
  const receipt=JSON.parse(opened.row.verifier_receipt);
  return {opened,receipt,replayQuestion:fixture.replayQuestion};
+}
+
+const paidOnlineStatus='PRIVATE_ONLINE_RELEASED',paidOnlineTestStatus='LOCAL_CODE_PATH_QA_NOT_CUSTOMER_RELEASE',paidOnlineQaStatus='QA_VALIDATION_PRIVATE_COPY_NOT_CUSTOMER_RELEASE';
+export function isSymbolicPaidOnlineRow(row){
+ if(!row||!onlineMethods.has(row.method_code))return false;
+ try{const r=JSON.parse(row.verifier_receipt);return r.kind==='SYMBOLIC_PAID_ONLINE'&&[paidOnlineStatus,paidOnlineTestStatus,paidOnlineQaStatus].includes(r.status);}catch{return false;}
+}
+async function symbolicDepthForSavedReading(input){
+ const reading=input.savedRecord.reading,projection=reading.projection,locale=input.paidContextGrant.reportPresentation.reportLocale;
+ const selection=selectIChingDepthInterpretation({hexagramId:projection.primary.hexagramId,changingLines:projection.changingLines,locale,admittedCorpus:ichingDepthCorpus});
+ // This existing composition port consumes only the verified structural projection;
+ // no draw, line value or canonical calculation is regenerated.
+ return composeIChingDepthReadingSupplement({readingIr:{schemaVersion:'PHI-OS-ICHING-READING-IR-v1.0.0',methodCode:'I_CHING',structuralProjection:projection},selection});
+}
+function symbolicGeneratedSections(review,draft){
+ const refs=[...new Set(review.snapshot.sourceUnits.map(u=>u.evidenceRef))];
+ return review.sections.map(section=>{
+  const model=draft.sections.find(s=>s.id===section.id);
+  const body=model?.body||(['T01','I01'].includes(section.id)?review.context.confirmedQuestion+'\n'+review.context.originalQuestion:
+   ['T02','I02'].includes(section.id)?review.context.userFacts.map(f=>f.id+': '+f.text).join('\n'):
+   ['T04','I04'].includes(section.id)?'Immutable original reading; see calculationSnapshot.':
+   ['T11','I13'].includes(section.id)?review.snapshot.sourceUnits.map(u=>u.sourceText||u.ownerCommercialKnowledge?.symbolicMeaning||'').filter(Boolean).join('\n'):
+   'Four included questions about this same frozen reading; original order and rights remain required.');
+  return {sectionId:section.id,title:section.title,body,authorityRefs:model?.evidenceRefs?.length?model.evidenceRefs:refs,factRefs:model?.factRefs||[]};
+ });
+}
+async function assertSymbolicGeneratedQuality(review,draft,policy){
+ validateSymbolicReportDraft(review,draft);
+ const contentDigest=await onlineDigest(draft.sections);
+ if(editorialQualityStandard.referenceBodies.some(reference=>reference.sectionsDigest===contentDigest))onlineError('SYMBOLIC_EDITORIAL_REFERENCE_NOT_LIVE_OUTPUT',409);
+ const seen=new Set();
+ for(const section of draft.sections){
+  if(!section.evidenceRefs.length)onlineError('SYMBOLIC_GENERATED_SOURCE_REQUIRED',422);
+  const body=section.body.replace(/\s+/g,' ').trim();
+  if(seen.has(body))onlineError('SYMBOLIC_GENERATED_DUPLICATE_DUTY',422);seen.add(body);
+  if(['T03','T09','T10','I03','I09','I11','I12'].includes(section.id)&&review.context.userFacts.length&&!section.factRefs.length)onlineError('SYMBOLIC_GENERATED_CONTEXT_BINDING_REQUIRED',422);
+ }
+ return {version:'C5_R3_GENERATED_REVIEW_V1',contentDigest,editorialStandardApprovalRef:editorialQualityStandard.approvalRef,
+  releaseAdmissionDigest:policy.receiptDigest,liveQualityAcceptanceRef:policy.liveQualityAcceptance.ownerApprovalRef||null,
+  checks:['STRICT_11_OR_14_SCHEMA','SOURCE_REFS','CONTEXT_REFS','NO_IDENTICAL_CHAPTER_BODIES','NOT_REFERENCE_BODY'],
+  semanticQualityMeasured:false,codePathTest:policy.codePathTest===true};
+}
+async function loadPaidSymbolicMaterial(context,row,{requireCommitted=true}={}){
+ if(!isSymbolicPaidOnlineRow(row))fail();
+ const owner=personIdentity(context).userId,receipt=JSON.parse(row.verifier_receipt);
+ const input=await readPurchasedSymbolicContext(context,{selection:receipt.selection,reference:receipt.reference}),g=input.paidContextGrant;
+ const policy=await loadSymbolicPaidReleaseAdmission(context,g.methodCode,g.reportPresentation.reportLocale);
+ const scoped=await bindPurchasedSymbolicReportOwner(context,{selection:receipt.selection,reference:receipt.reference});
+ try{
+  await assertPurchasedSymbolicReportOwner(scoped.context.env,scoped.binding,{phase:'PRIMARY',requestId:scoped.primaryRequestId});
+  if(scoped.binding.reportId!==row.report_id||g.ownerAccountId!==owner||!matchingOrder(g,receipt)||
+     receipt.expiresAt!==g.retention.expiresAt||(receipt.releaseIdentityDigest?receipt.releaseIdentityDigest!==policy.releaseIdentityDigest:receipt.releasePolicyDigest!==policy.receiptDigest)||
+     receipt.status!==(policy.qaValidation?paidOnlineQaStatus:policy.codePathTest?paidOnlineTestStatus:paidOnlineStatus)||
+     row.person_id!==g.readingId||row.method_code!==g.methodCode||row.locale!==g.reportPresentation.reportLocale||
+     row.snapshot_id!==receipt.sourceDigest||row.output_digest!==receipt.outputDigest||
+     row.object_key!==`released-method/${row.report_id}/${row.output_digest}.html`||
+     receipt.materialKey!==`customer-artifacts/${row.report_id}/${receipt.materialDigest}.json`)fail();
+  const raw=await readOnlineObject(context,receipt.materialKey,receipt.materialDigest),stored=JSON.parse(raw);
+  const artifact=await verifyCustomerReportArtifact(stored.artifact,{customerId:owner,reportArtifactId:row.report_id});
+  const candidate=stored.candidate;
+  if(artifact.artifactDigest!==receipt.artifactDigest||artifact.contentDigest!==receipt.contentDigest||
+     candidate.customerId!==owner||candidate.purchaseId!==g.purchaseId||candidate.locale!==row.locale||
+     candidate.snapshot.semanticSnapshotId!==row.snapshot_id||candidate.snapshot.semanticContent.authorityDigest!==g.authorityDigest||
+     canonicalJson(candidate.snapshot.semanticContent.visualReportIr.sections)!==canonicalJson(artifact.generatedCopy)||
+     canonicalJson(candidate.paidReportBinding)!==canonicalJson(scoped.binding)||
+     artifact.subject.orderSnapshotDigest!==g.snapshotBindingDigest||
+     canonicalJson(artifact.inputSnapshot.paidContextReference)!==canonicalJson(g.contextReference))fail();
+  const html=await readOnlineObject(context,row.object_key,row.output_digest);
+  const qaBodyReviewPending=policy.qaValidation&&!await readSymbolicQaBodyApproval(context,policy,receipt);
+  if(requireCommitted&&!qaBodyReviewPending){
+   const store=await createReportGenerationStore(context.env,{...scoped.binding,environment:commerceEnvironment(context.env)});
+   const ledger=await store.inspectState('lifecycle');if(!ledger?.delivered||ledger.authorityDigest!==g.authorityDigest)fail();
+   const history=await readReportQuestionHistory(context.env,{ownerAccountId:owner,reportId:row.report_id});
+   if(history.grant.purchase_id!==g.purchaseId||history.grant.product_id!==g.productId||history.grant.snapshot_id!==row.snapshot_id||history.grant.material_digest!==row.output_digest)fail();
+  }
+  return {row,artifact,candidate,html,format:'ONLINE',receipt,releasePolicy:policy,qaBodyReviewPending,
+   symbolicPaidSelection:{selection:receipt.selection,reference:receipt.reference},
+   summary:{reportId:row.report_id,method:row.method_code,personId:null,subjectKind:'SYMBOLIC_READING',locale:row.locale,format:'ONLINE',status:receipt.status,releasedAt:row.released_at,publicationAllowed:!policy.codePathTest&&!policy.qaValidation,qaBodyReviewPending}};
+ }finally{scoped.close();}
+}
+export async function openSymbolicPaidOnlineReport(context,reportId){
+ const row=await onlineRow(context,personIdentity(context).userId,reportId);return loadPaidSymbolicMaterial(context,row);
+}
+async function commitSymbolicOnlineDelivery(context,opened){
+ const {row,candidate,receipt}=opened;
+ if(opened.releasePolicy.qaValidation&&!await readSymbolicQaBodyApproval(context,opened.releasePolicy,receipt))return {qaBodyReviewPending:true};
+ await assertPurchasedSymbolicReportOwner(context.env,candidate.paidReportBinding,{phase:'PRIMARY',requestId:symbolicCurrentOwnerScope(context.env).primaryRequestId});
+ await closeReleasedReportBudget(context,{candidate,release:{reportId:row.report_id},receipt:{passed:true,outputDigest:row.output_digest}});
+ await grantDeliveredReportFollowups(context.env,{reportId:row.report_id,ownerAccountId:candidate.customerId,purchaseId:candidate.purchaseId,methodCode:row.method_code});
+ return receipt;
+}
+async function generatePaidSymbolicOnlineAccountReport(context,{methodCode,selection,reference}){
+ if(context.env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED!=='true')onlineError('SYMBOLIC_ONLINE_RELEASE_NOT_ADMITTED');
+ if(!onlineMethods.has(methodCode))onlineError('SYMBOLIC_ONLINE_METHOD_REQUIRED',422);
+ const scoped=await bindPurchasedSymbolicReportOwner(context,{selection,reference});
+ context=scoped.context;
+ try{
+  const {input,binding,primaryRequestId}=scoped,g=input.paidContextGrant;
+  if(g.methodCode!==methodCode)fail();
+  const policy=await loadSymbolicPaidReleaseAdmission(context,methodCode,g.reportPresentation.reportLocale,{generation:true});
+  if(!policy.codePathTest){
+   const order=await context.env.RUNTIME_DB.prepare('SELECT context_json FROM commerce_checkout_attempts WHERE checkout_attempt_id=? AND customer_id=?').bind(g.orderId,g.ownerAccountId).first();
+   const proof=JSON.parse(order?.context_json||'{}').symbolicReleaseAdmission;
+   if(policy.qaValidation){if(proof?.qaScopeId!==policy.qa.scopeId||!policy.qa.prepaymentCases?.some(c=>c.caseId===proof.qaCaseId&&c.readingId===g.readingId&&c.productId===g.productId&&c.locale===g.reportPresentation.reportLocale))onlineError('SYMBOLIC_QA_PURCHASE_SCOPE_MISMATCH');}
+   else if(!policy.historicalPurchaseIds?.includes(g.purchaseId)&&(proof?.sourceRegisterDigest!==policy.sourceRegisterDigest||proof?.editorialStandardDigest!==policy.editorialStandardDigest||proof?.qualityReceiptDigest!==policy.liveQualityAcceptance.receiptDigest))onlineError('SYMBOLIC_PURCHASE_RELEASE_PROOF_REQUIRED');
+  }
+
+  const delivery=await createReportGenerationStore(context.env,{...binding,environment:commerceEnvironment(context.env)},{scope:'delivery'});
+  return await delivery.withLock('private-online-issue',async()=>{
+   const prior=await onlineRow(context,binding.ownerAccountId,binding.reportId);
+   if(prior){const opened=await loadPaidSymbolicMaterial(context,prior,{requireCommitted:false});await commitSymbolicOnlineDelivery(context,opened);return (await openSymbolicPaidOnlineReport(context,binding.reportId)).summary;}
+   const depth=methodCode==='I_CHING'?await symbolicDepthForSavedReading(input):null;
+   const model=policy.modelProfile;
+   const data=await preparePurchasedSymbolicProviderData({...input,trustedDepthSupplement:depth},{model:model?.modelId,maxOutputTokens:model?.maxOutputTokens},{excludeLicensedCourses:true});
+   const {review}=data.prepared;
+   const {preflightReportQuestionCost}=await import('./paid-report-question-generation.js');
+   const cost=preflightReportQuestionCost(model,data.payload,Date.now(),10000);
+   const fetcher=await assertSymbolicProviderDispatch(context),wire=JSON.stringify(data.payload);
+   let draft,providerBody;
+   const paid=await createServerPaidReportContext({env:context.env,binding,request:{requestId:primaryRequestId,phase:'PRIMARY',projectedMaximumUsd:cost.projectedMaximumUsd},model:cost.model,
+    validateProviderOutput:async raw=>{providerBody=raw;const text=raw.output_text||raw.output?.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');draft=validatePurchasedSymbolicProviderBody(data.prepared,text).draft;await assertSymbolicGeneratedQuality(review,draft,policy);}});
+   const response=await paid.transport.invokeBudgeted(async()=>{
+    await loadSymbolicPaidReleaseAdmission(context,methodCode,g.reportPresentation.reportLocale,{generation:true});
+    return fetcher('https://api.openai.com/v1/responses',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+(context.env.OPENAI_API_KEY||'local-unusable')},body:wire,signal:AbortSignal.timeout(90000)});
+   });
+   if(!draft){providerBody=await response.json();const text=providerBody.output_text||providerBody.output?.filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');draft=validatePurchasedSymbolicProviderBody(data.prepared,text).draft;}
+   const quality=await assertSymbolicGeneratedQuality(review,draft,policy);
+   const html=renderSymbolicOnlineCustomerReading({review,draft,reportId:binding.reportId,synthetic:policy.codePathTest===true});
+   const outputDigest=await digest(html),objectKey=`released-method/${binding.reportId}/${outputDigest}.html`,sections=symbolicGeneratedSections(review,draft);
+   const inputSnapshot={readingSnapshot:input.verifiedSnapshot,paidContextReference:g.contextReference,confirmedContext:review.context};
+   const artifact=await createCustomerReportArtifact({reportArtifactId:binding.reportId,customerId:g.ownerAccountId,
+    subject:{kind:'SYMBOLIC_READING',readingId:g.readingId,readingArtifactId:g.artifactId,orderSnapshotDigest:g.snapshotBindingDigest},
+    methodCode,productCode:g.productId,entitlementId:g.authorityRef,locale:g.reportPresentation.reportLocale,
+    inputSnapshot,inputDigest:await onlineDigest(inputSnapshot),calculationSnapshot:{methodCode,readingId:g.readingId,evidenceDigest:input.verifiedSnapshot.evidenceDigest,projection:review.snapshot.confirmedProjection,...(review.snapshot.specialUseRule?{specialUseRule:review.snapshot.specialUseRule}:{})},
+    publicationIR:{version:'SYMBOLIC_ONLINE_PUBLICATION_V1',sections},generatedSections:sections,
+    authorityPackVersion:g.authorityDigest,reportContentVersion:editorialQualityStandard.schemaVersion,rendererVersion:'SYMBOLIC_ONLINE_READING_R1',
+    htmlSnapshotOrRenderState:{objectKey,outputDigest},publicationAllowed:!policy.codePathTest&&!policy.qaValidation});
+   const sourceDigest=await onlineDigest(review.snapshot);
+   const candidate={customerId:g.ownerAccountId,purchaseId:g.purchaseId,subject:artifact.subject,locale:g.reportPresentation.reportLocale,
+    paidReportBinding:binding,snapshot:{methodId:methodCode,semanticSnapshotId:sourceDigest,semanticContent:{authorityDigest:g.authorityDigest,visualReportIr:{sections}}}};
+   const materialText=JSON.stringify({artifact,candidate}),materialDigest=await digest(materialText),materialKey=`customer-artifacts/${binding.reportId}/${materialDigest}.json`;
+   const receipt={kind:'SYMBOLIC_PAID_ONLINE',format:'ONLINE',status:policy.qaValidation?paidOnlineQaStatus:policy.codePathTest?paidOnlineTestStatus:paidOnlineStatus,publicationAllowed:!policy.codePathTest&&!policy.qaValidation,
+    reportId:binding.reportId,selection,reference:g.contextReference,readingId:g.readingId,artifactId:g.artifactId,locale:g.reportPresentation.reportLocale,
+    snapshotBindingDigest:g.snapshotBindingDigest,authorityDigest:g.authorityDigest,expiresAt:g.retention.expiresAt,
+    sourceDigest,contentDigest:artifact.contentDigest,artifactDigest:artifact.artifactDigest,materialKey,materialDigest,outputDigest,
+    releasePolicyDigest:policy.receiptDigest,releaseIdentityDigest:policy.releaseIdentityDigest,qualityVerification:quality,providerRequestId:primaryRequestId,wireDigest:await digest(wire)};
+   await assertPurchasedSymbolicReportOwner(context.env,binding,{phase:'PRIMARY',requestId:primaryRequestId});
+   await context.env.PRIVATE_REPORTS.put(materialKey,materialText,{httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'}});
+   await context.env.PRIVATE_REPORTS.put(objectKey,html,{httpMetadata:{contentType:'text/html; charset=utf-8',cacheControl:'private, no-store'}});
+   await context.env.RUNTIME_DB.prepare('INSERT INTO account_method_report_materials(report_id,owner_account_id,person_id,method_code,locale,snapshot_id,object_key,output_digest,released_at,verifier_receipt) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(report_id) DO NOTHING')
+    .bind(binding.reportId,g.ownerAccountId,g.readingId,methodCode,receipt.locale,sourceDigest,objectKey,outputDigest,new Date().toISOString(),JSON.stringify(receipt)).run();
+   const opened=await loadPaidSymbolicMaterial(context,await onlineRow(context,g.ownerAccountId,binding.reportId),{requireCommitted:false});
+   if(opened.artifact.artifactDigest!==artifact.artifactDigest)onlineError('SYMBOLIC_ONLINE_ORDER_ALREADY_BOUND',409);
+   await commitSymbolicOnlineDelivery(context,opened);
+   return (await openSymbolicPaidOnlineReport(context,binding.reportId)).summary;
+  });
+ }finally{scoped.close();}
 }

@@ -201,8 +201,11 @@ async function manuscriptProjection({ env, query, locale, bookCode, experimentAc
 
 function groundingFrom(published, manuscript) {
   const sources = [];
-  for (const fragment of published?.projection?.fragments || []) {
+  for (const [rank,fragment] of (published?.projection?.fragments || []).entries()) {
+    if(fragment.kind==='heading'&&fragment.bookId!=='BOOK-7')continue;
+    const owner=(published.results||[]).find(r=>r.nodeCode===(fragment.nodeCode||published.projection.nodeCode));
     sources.push({
+      ...(fragment.bookId!=='BOOK-7'?{selected:true,selectedRelevanceRank:rank,title:owner?.title||null,href:fragment.href||owner?.href||null,sourceVersion:fragment.sourceVersion||null}:{}),
       sourceType: 'PUBLISHED_CANONICAL_ARTICLE',
       nodeCode: published.projection.nodeCode,
       fragmentCode: fragment.fragmentCode,
@@ -252,7 +255,8 @@ function groundingFrom(published, manuscript) {
   };
 }
 
-function splitSentences(text) {
+function splitSentences(text,{publicEnglish=false}={}) {
+  if(publicEnglish){const prose=String(text||'').replace(/\s+/g,' ').trim();return [...new Intl.Segmenter('en',{granularity:'sentence'}).segment(prose)].map(x=>x.segment.trim()).filter(x=>/[\p{L}\p{N}]/u.test(x)&&/[.!?]$/u.test(x));}
   return String(text || '')
     .replace(/([\u3400-\u9fff])\s+(?=[\u3400-\u9fff])/g, '$1')
     .replace(/\s+/g, ' ')
@@ -343,7 +347,7 @@ export function deterministicGroundedAnswer(query, grounding, locale) {
         sourceReferences:[sourceId], authorityNotice:'Contiguous source prose; retrieval alone does not prove question fit.'
       };
     }
-    for (const sentence of splitSentences(prose)) {
+    for (const sentence of splitSentences(prose,{publicEnglish:source.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&locale==='en'})) {
       if (/^…|…$/.test(sentence)) continue;
       const normalized = sentence.toLocaleLowerCase();
       let score = source.sourceType === 'PUBLISHED_CANONICAL_ARTICLE' ? 2 : 0;

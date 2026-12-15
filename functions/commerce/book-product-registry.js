@@ -1,3 +1,4 @@
+import {requireBookPublicationTransportReadiness} from './book-publication-transport-r1.js';
 import {
   DEFAULT_PRODUCT_DEFINITIONS
 } from '../pws/registry/product-offer-registry.js';
@@ -79,9 +80,18 @@ export async function requireBookPdfReadiness(env,productId){
   const metadata=head?.customMetadata;
   const metadataVerified=metadata?.sourceSha256===source.sourceSha256&&metadata.bookCode===source.bookCode&&metadata.language===source.language&&metadata.edition===source.edition&&Number(metadata.pageCount)===source.pageCount;
   const ownerVerified=verifiedBookSourceHead(productId,source,head);
-  if(env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED!=='true'||!head||Number(head.size)!==source.byteSize||(Object.hasOwn(verifiedLanguageSources,productId)?!ownerVerified:!metadataVerified)||!env.BOOKS?.get||!env.BOOKS?.head||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||!env.BOOK_WATERMARK_SERVICE_URL||!env.BOOK_WATERMARK_SERVICE_TOKEN)throw Object.assign(Error('Private PDF delivery is not ready.'),{status:503,code:'book_pdf_delivery_not_ready'});
+  if(env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED!=='true'||!head||Number(head.size)!==source.byteSize||(Object.hasOwn(verifiedLanguageSources,productId)?!ownerVerified:!metadataVerified)||!env.BOOKS?.get||!env.BOOKS?.head||String(env.BOOK_ACCESS_TOKEN_SECRET||'').length<32||(!env.BOOK_WATERMARK_SERVICE_URL&&env.PHIOS_BOOK_PUBLICATION_TRANSPORT!=='QUEUE_BROWSER_R1')||(!env.BOOK_WATERMARK_SERVICE_TOKEN&&env.PHIOS_BOOK_PUBLICATION_TRANSPORT!=='QUEUE_BROWSER_R1'))throw Object.assign(Error('Private PDF delivery is not ready.'),{status:503,code:'book_pdf_delivery_not_ready'});
+ await requireBookPublicationTransportReadiness(env);
  return ownerVerified?{...source,sourceETag:verifiedLanguageSources[productId].sourceETag,sourceAdmissionReceipt:VERIFIED_BOOK_SOURCE_RECEIPT}:source;
 }
+// The existing post-payment preparation uses these same private bindings.
+// Check them before payment as well; do not create an order for a missing file
+// or watermark/download service. Historical entitlements/readers are unchanged.
+export async function requireCommerceBookDeliveryReadiness(env,productId){
+ if(bookLanguageIdentity(productId))return requireBookPdfReadiness(env,productId);
+ throw Object.assign(Error('An admitted independent language edition is required for new purchases.'),{status:503,code:'BOOK_LANGUAGE_VERSION_REQUIRED'});
+}
+
 export function orderBookPdfSource(order){
  const identity=bookLanguageIdentity(order?.product_id);if(!identity)return null;
  let source;try{source=JSON.parse(order.context_json||'{}').bookPdf;}catch{}

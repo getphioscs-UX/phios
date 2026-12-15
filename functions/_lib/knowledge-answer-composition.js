@@ -1,3 +1,5 @@
+import {isVerifiedPublicKnowledgeFollowUp} from './client-knowledge-ask.js';
+import {publicKnowledgeQuestionTerms,publicComparisonSubjects} from './public-knowledge-api.js';
 import {createFreeAskPublicProvider,freeAskPublicSources} from '../public/free-ask-provider-consumer-r1.js';
 import {safeSources,safeGroundingBundle,customerSourceLabel,customerText,NO_SUPPORT_COPY} from './knowledge-source-eligibility.js';
 import {deriveEpistemicReading,isBookViiManuscriptRequest,excludeProtectedBookViiSources} from './knowledge-epistemic-reading.js';
@@ -74,11 +76,25 @@ function sourcePriority(source) {
 }
 
 function groundedSentences(bundle) {
-  return (bundle?.sources || [])
-    .slice()
-    .sort((a, b) => (a.retrievalTier??3)-(b.retrievalTier??3) || (a.selected===true&&b.selected===true ? a.selectedRelevanceRank-b.selectedRelevanceRank : 0) || sourcePriority(a) - sourcePriority(b) || String(a.sourceId).localeCompare(String(b.sourceId)))
-    .filter(source => !/^#{1,6}\s+/.test(canonicalText(source.text)))
-    .flatMap(source => splitSentences(source.text).map(text => ({ text, source })));
+  const questionTerms=new Set(publicKnowledgeQuestionTerms(bundle?.question?.text||''));
+  const subjects=publicComparisonSubjects(bundle?.question?.text||'');
+  const sources=(bundle?.sources || []).slice().sort((a,b)=>(a.retrievalTier??3)-(b.retrievalTier??3) || (a.selected===true&&b.selected===true?a.selectedRelevanceRank-b.selectedRelevanceRank:0) || sourcePriority(a)-sourcePriority(b) || String(a.sourceId).localeCompare(String(b.sourceId)));
+  const groups=sources.filter(source=>!/^#{1,6}\s+/.test(canonicalText(source.text))).map(source=>{
+    const sentences=splitSentences(source.text).map((text,ordinal)=>({text,source,ordinal}));
+    if(source.sourceType!=='PUBLISHED_CANONICAL_ARTICLE'||source.scopeMatch)return {sentences,score:null};
+    const score=item=>{const terms=new Set(publicKnowledgeQuestionTerms(item.text)),prose=item.text.toLocaleLowerCase();return [...questionTerms].filter(term=>terms.has(term)).length+8*subjects.filter(t=>prose.includes(t)).length;};
+    // Select a contiguous passage rather than reorder statements and detach a
+    // conclusion from its preceding condition, negation or qualification.
+    let best=0,bestScore=-1;
+    for(let i=0;i<sentences.length;i++){
+      const window=sentences.slice(i,i+3),terms=new Set(window.flatMap(x=>publicKnowledgeQuestionTerms(x.text)));
+      const relevance=[...questionTerms].filter(t=>terms.has(t)).length+window.reduce((n,x)=>n+score(x),0)/Math.max(1,window.length);
+      if(relevance>bestScore){bestScore=relevance;best=i;}
+    }
+    return {sentences:[...sentences.slice(best,best+3),...sentences.slice(0,best),...sentences.slice(best+3)],score:bestScore};
+  });
+  if(groups.every(g=>g.score!==null))groups.sort((a,b)=>b.score-a.score);
+  return groups.flatMap(g=>g.sentences);
 }
 
 function facetBackedSentences(bundle, allSentences) {
@@ -234,7 +250,8 @@ export function composeDeterministicKapAnswer({ bundle, coverageDecision, depth 
   const copy = localeCopy(locale);
   const manuscriptDenied = isBookViiManuscriptRequest(bundle.question?.text);
   const all = manuscriptDenied ? [] : groundedSentences(bundle);
-  const direct = all.slice(0, profile.directSentences);
+  const publicExtract=all[0]?.source?.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&!all[0].source.scopeMatch&&!bundle.normalization?.hints?.containsPersonalContextHint;
+  const direct = all.slice(0, publicExtract&&normalizedDepth!=='QUICK'?Math.max(2,profile.directSentences):profile.directSentences);
   const directTexts = new Set(direct.map(item => item.text));
   const mechanismPool = unique([
     ...facetBackedSentences(bundle, all).map(item => item.text),
@@ -391,7 +408,7 @@ export async function runAskPhiosPipeline({ input, request, env = {}, depth = DE
   const executionPolicy=publicAskExecutionPolicy({env});
   let publicProvider=null;
   if(executionPolicy.providerAllowed&&relevanceEstablished){try{
-    publicProvider=await createFreeAskPublicProvider({env,transportActor:freeAskTransportActor,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,sourceNativeAnswered:acceptedSourceNativeUnit});
+    publicProvider=await createFreeAskPublicProvider({env,publicFollowUpContext:isVerifiedPublicKnowledgeFollowUp(input?.publicFollowUpContext)?input.publicFollowUpContext:null,transportActor:freeAskTransportActor,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,sourceNativeAnswered:acceptedSourceNativeUnit});
   }catch{/* Account/policy/ledger failure preserves the original deterministic answer. */}}
   const kir = publicProvider ? await runKirR2ProductionProjection({
     question: input?.question || grounding.groundingBundle?.question?.text || '',

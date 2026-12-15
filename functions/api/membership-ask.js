@@ -12,6 +12,7 @@ import {approvedCrossLocaleSearch} from '../knowledge-runtime/approved-terminolo
 import {answerOutcome} from '../personal-reading/continuity/membership-answer-outcome.js';
 import {offlineAutomaticDeliveryAvailable,executeOfflineAutomaticDelivery} from '../personal-reading/continuity/membership-auto-delivery-candidate.js';
 import {requireMembershipStorage} from '../personal-reading/continuity/membership-storage-contract.js';
+import {membershipProviderReady} from '../personal-reading/continuity/membership-production-gate.js';
 import {requireCurrentMembershipArticleSources} from '../personal-reading/continuity/membership-saved-source-policy.js';
 import {readMembershipCountryBoundary,readMembershipReportQuestionRoute} from '../personal-reading/continuity/membership-context-sources.js';
 const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow','X-Content-Type-Options':'nosniff'};
@@ -33,7 +34,7 @@ export async function onRequest(context){
     const sourceId=new URL(context.request.url).searchParams.get('sourceId');
     if(sourceId){const source=customerAnswer?.sourceBinding?.bindings.find(b=>b.shortId===sourceId);if(!source)return Response.json({ok:false,code:'SAVED_SOURCE_NOT_FOUND',providerCalls:0},{status:404,headers});return Response.json({ok:true,source,sourceState:'SAVED_PERMISSION_BOUND_REFERENCE_NOT_FULL_TEXT',providerCalls:0},{headers});}
     return Response.json({ok:true,task:{taskId:row.task_id,state:row.state,answerCompleteness:answerOutcome(answer,row.state),customerChargeMicroUSD:row.customer_charge_micro_usd,answer:customerAnswer}},{headers});}
-   return Response.json({ok:true,balance:await readCreditBalance(context.env,owner),executionAvailable:offlineAutomaticDeliveryAvailable(context.env)||productionKnowledgeReady(context.env),executionScope:offlineAutomaticDeliveryAvailable(context.env)?'OFFLINE_REPLAY_ONLY':productionKnowledgeReady(context.env)?'KNOWLEDGE_ONLY':'CLOSED'},{headers});
+   return Response.json({ok:true,balance:await readCreditBalance(context.env,owner),executionAvailable:offlineAutomaticDeliveryAvailable(context.env)||await membershipProviderReady(context.env),executionScope:offlineAutomaticDeliveryAvailable(context.env)?'OFFLINE_REPLAY_ONLY':await membershipProviderReady(context.env)?'KNOWLEDGE_ONLY':'CLOSED'},{headers});
   }
   if(context.request.method!=='POST')return Response.json({ok:false,code:'METHOD_NOT_ALLOWED'},{status:405,headers});
   requireSameOrigin(context.request);
@@ -80,7 +81,7 @@ export async function onRequest(context){
    const institution=article?.publicationScope==='INSTITUTION_INDEPENDENT_RESEARCH';
    if(!article?.sourceVersion||institution!==(body.mode==='INSTITUTION'))return Response.json({ok:false,code:'ARTICLE_CONTEXT_UNAVAILABLE',providerCalls:0},{status:404,headers});
    const {slug,title,href,sourceVersion,publicationScope}=article;
-   return Response.json({ok:true,pack:{slug,title,href,locale,sourceVersion,publicationScope},articleExecutionAvailable:offlineAutomaticDeliveryAvailable(context.env)||productionArticleReady(context.env),providerCalls:0,creditsReserved:0,modelAnswerQuality:'NOT_RUN'},{headers});
+   return Response.json({ok:true,pack:{slug,title,href,locale,sourceVersion,publicationScope},articleExecutionAvailable:offlineAutomaticDeliveryAvailable(context.env)||productionArticleReady(context.env)&&await membershipProviderReady(context.env),providerCalls:0,creditsReserved:0,modelAnswerQuality:'NOT_RUN'},{headers});
   }
   if(body.mode==='OWNED_MATERIAL'){
    const pack=await buildOwnedMaterialMembershipPack(context,{family:body.family,objectId:body.objectId,question:body.question,locale:body.locale||'zh-Hans',processingConsent:body.processingConsent,expectedSourceVersion:body.expectedSourceVersion});

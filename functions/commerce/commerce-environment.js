@@ -1,3 +1,4 @@
+import {maintenanceMode} from '../_lib/d1-maintenance-guard.js';
 export const STRIPE_LIVE_ACCOUNT='acct_1Pkdz8B2F823WiPt';
 export function commerceEnvironment(env={}){return env.STRIPE_ENVIRONMENT==='LIVE'?'LIVE':'QA';}
 export function commerceStripeProduct(product,environment){
@@ -14,5 +15,12 @@ export function requireStripeCommerce(env={}){
  return environment;
 }
 export function commerceCheckoutAvailable(env={}){
- try{const mode=requireStripeCommerce(env);return mode==='LIVE'?env.PHIOS_COMMERCE_LIVE_ENABLED==='true':env.PHIOS_COMMERCE_QA_ENABLED==='true';}catch{return false;}
+ try{const mode=requireStripeCommerce(env);return mode==='LIVE'?env.PHIOS_COMMERCE_LIVE_ENABLED==='true'&&maintenanceMode(env.PHIOS_D1_MAINTENANCE_MODE)==='OFF':env.PHIOS_COMMERCE_QA_ENABLED==='true';}catch{return false;}
+}
+// A deployment's sale selection is not a customer entitlement. Keep new sales
+// closed by default in LIVE, while existing order, webhook, library and portal
+// paths retain their original persistent permissions. No wildcard activation.
+export function liveCommerceProductAvailable(env,productId){
+ if(commerceEnvironment(env)!=='LIVE')return true;
+ try{const raw=env.PHIOS_COMMERCE_LIVE_PRODUCTS_JSON;if(typeof raw!=='string'||raw.length>8192)return false;const ids=JSON.parse(raw);return Array.isArray(ids)&&ids.length<=64&&new Set(ids).size===ids.length&&ids.every(id=>typeof id==='string'&&/^COM-[A-Z0-9-]{1,120}$/.test(id))&&ids.includes(productId);}catch{return false;}
 }

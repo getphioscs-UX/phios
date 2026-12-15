@@ -119,6 +119,7 @@ async function execute(context, payload) {
   const result = await runAskPhiosPipeline({
     input: {
       question: retrievalQuestion,
+      publicFollowUpContext:context.data?.publicKnowledgeFollowUp,
       locale: input.locale,
       surfaceContext: {
         surfaceType: 'ASK_PHIOS',

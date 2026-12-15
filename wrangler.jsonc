@@ -22,16 +22,46 @@
     {
       "binding": "PRIVATE_REPORTS",
       "bucket_name": "phios-private-reports"
+    },
+    {
+      "binding": "BOOKS",
+      "bucket_name": "phios-private-reports"
     }
   ],
   "compatibility_flags": [
     "nodejs_compat"
   ],
-  "services": [{"binding":"METHOD_REPORT_RENDERER","service":"phios-method-report-renderer-production"}],
-  "vars": {"PHIOS_D1_MAINTENANCE_MODE":"READ_ONLY","PHIOS_ENVIRONMENT":"production","STRIPE_ENVIRONMENT":"LIVE","PHIOS_SHARED_PAID_REPORT_ENABLED":"true","PHIOS_P9_CANARY_ENABLED":"false","PHIOS_P9_CHECKOUT_ENABLED":"false","PHIOS_P9_REFUND_ENABLED":"false","REPORT_PROVIDER_LIVE_ALLOWED":"false"},
+  "services": [
+    {
+      "binding": "METHOD_REPORT_RENDERER",
+      "service": "phios-method-report-renderer-production"
+    }
+  ],
+  "vars": {
+    "PHIOS_D1_MAINTENANCE_MODE": "READ_ONLY",
+    "PHIOS_ENVIRONMENT": "production",
+    "STRIPE_ENVIRONMENT": "LIVE",
+    "PHIOS_SHARED_PAID_REPORT_ENABLED": "true",
+    "PHIOS_P9_CANARY_ENABLED": "false",
+    "PHIOS_P9_CHECKOUT_ENABLED": "false",
+    "PHIOS_P9_REFUND_ENABLED": "false",
+    "REPORT_PROVIDER_LIVE_ALLOWED": "false",
+    "PHIOS_BOOK_PUBLICATION_TRANSPORT": "QUEUE_BROWSER_R1",
+    "PHIOS_BOOK_PUBLICATION_GATEWAY_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_COMPLETION_ENABLED": "false",
+    "PHIOS_BOOK_PUBLICATION_DATABASE_ID": "073639fa-01e4-4868-af10-6ed032637dab",
+    "BOOK_PUBLICATION_GATEWAY_ORIGIN": "https://publication.getphios.com",
+    "PHIOS_REPORT_PUBLIC_RELEASE_ENABLED": "false",
+    "PHIOS_COMMERCIAL_REPORT_WATCHDOG_ENABLED": "false"
+  },
   "env": {
     "preview": {
-      "services": [{"binding":"METHOD_REPORT_RENDERER","service":"phios-method-report-renderer-qa"}],
+      "services": [
+        {
+          "binding": "METHOD_REPORT_RENDERER",
+          "service": "phios-method-report-renderer-qa"
+        }
+      ],
       "ai": {
         "binding": "AI"
       },
@@ -51,6 +81,10 @@
         {
           "binding": "PRIVATE_REPORTS",
           "bucket_name": "phios-private-reports-sandbox"
+        },
+        {
+          "binding": "MANUSCRIPTS",
+          "bucket_name": "phios-private-books-sandbox"
         }
       ],
       "vars": {
@@ -66,8 +100,30 @@
         "AUTH_CLIENT_ID": "eSmR58lhvWkRCTyo7RdMxTuQzLM85Axr",
         "AUTH_CALLBACK_URL": "https://qa.phios-github.pages.dev/api/auth/callback",
         "BOOK_ONE_SOURCE_KEY": "books/book-one/PHI-OS-Book-I-v2",
-        "PHIOS_BOOK_ONE_SALES_ENABLED": "false"
+        "PHIOS_BOOK_ONE_SALES_ENABLED": "false",
+        "PHIOS_BOOK_PUBLICATION_TRANSPORT": "QUEUE_BROWSER_R1",
+        "PHIOS_BOOK_PUBLICATION_GATEWAY_ENABLED": "false",
+        "PHIOS_BOOK_PUBLICATION_COMPLETION_ENABLED": "false",
+        "PHIOS_BOOK_PUBLICATION_DATABASE_ID": "c2c6e313-9bc8-4fd4-89b1-36f3d764dad8",
+        "BOOK_PUBLICATION_GATEWAY_ORIGIN": "https://publication-qa.getphios.com",
+        "PHIOS_REPORT_PUBLIC_RELEASE_ENABLED": "false"
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "BOOK_PUBLICATION_QUEUE",
+            "queue": "phios-book-publication-qa"
+          }
+        ]
       }
     }
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "BOOK_PUBLICATION_QUEUE",
+        "queue": "phios-book-publication-production"
+      }
+    ]
   }
 }

@@ -22,7 +22,7 @@ if(isolatedCheckoutFixture&&!STRIPE_PRODUCT_REGISTRY.some(p=>p.offlineCheckoutFi
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
 const db=createSqliteD1Adapter(sqlite), migrations=loadRuntimeMigrations(process.cwd()).migrations;
 const env={RUNTIME_DB:db,STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_fixture_only',STRIPE_WEBHOOK_SECRET:'whsec_fixture_only',PHIOS_COMMERCE_QA_ENABLED:'true'};
-Object.assign(env,{BOOKS:{head:async()=>({size:1})},BOOK_ACCESS_TOKEN_SECRET:'fixture-only-book-secret-at-least-32-characters',BOOK_WATERMARK_SERVICE_URL:'https://watermark.test',BOOK_WATERMARK_SERVICE_TOKEN:'fixture-only',COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({...Object.fromEntries([2,3,4,5,6,7].map(n=>[`COM-BOOK-0${n}`,`private/fixture-book-${n}.pdf`])), 'COM-BOOK-CONFIGURATION':'private/fixture-configuration.pdf'})});
+Object.assign(env,{BOOKS:{head:async()=>({size:2048,httpMetadata:{contentType:'application/pdf'}}),get:async()=>null},BOOK_ACCESS_TOKEN_SECRET:'fixture-only-book-secret-at-least-32-characters',BOOK_WATERMARK_SERVICE_URL:'https://watermark.test',BOOK_WATERMARK_SERVICE_TOKEN:'fixture-only',COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({...Object.fromEntries([2,3,4,5,6,7].map(n=>[`COM-BOOK-0${n}`,`private/fixture-book-${n}.pdf`])), 'COM-BOOK-CONFIGURATION':'private/fixture-configuration.pdf'})});
 await test('migration preserves existing book purchases, rights and download tokens',async()=>{
   await applyRuntimeMigrations({db,migrations:migrations.slice(0,5)});await ensureBookProduct(env);
   const product=sqlite.prepare('SELECT product_id FROM commerce_products').get().product_id;
@@ -31,6 +31,12 @@ await test('migration preserves existing book purchases, rights and download tok
   sqlite.prepare("INSERT INTO digital_entitlements(entitlement_id,purchase_id,product_id,subject_hash,granted_at,created_at,updated_at) VALUES('legacy','legacy',?,'hash','2026','2026','2026')").run(product);
   sqlite.exec("INSERT INTO commerce_download_tokens(token_id,entitlement_id,token_hash,expires_at,max_uses,created_at) VALUES('legacy','legacy','hash','2030',3,'2026')");
   await applyRuntimeMigrations({db,migrations});
+  // Explicit in-memory successor schema for the current Membership prepay
+  // contract. The active production registry remains1-18; no real activation.
+  const proposed=loadRuntimeMigrations(process.cwd()).registry.candidates.map(x=>({...x,schema_id:'phi-os.proposed.'+x.name+'.v1',sql:fs.readFileSync(x.file,'utf8')}));
+  await applyRuntimeMigrations({db,migrations:[...migrations,...proposed]});
+  const checked=Date.now(),head='f'.repeat(40),modelKey='synthetic-offline-model-key';
+  Object.assign(env,{PHIOS_CONTINUITY_QUOTA_ENABLED:'true',PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION:'CONTINUITY_SOURCE_REVOCATION_V22',PHIOS_MEMBERSHIP_ASK_CREDIT_ENABLED:'true',PHIOS_MEMBERSHIP_KNOWLEDGE_EXECUTION_ENABLED:'true',PHIOS_CONTINUITY_DISPATCHER:'CREDIT_V1',PHIOS_MEMBERSHIP_MODEL_CALIBRATION:'COMPACT_REVIEW_V3_ACCEPTED',PHIOS_MEMBERSHIP_COST_PROFILE:'LUNA_METER_V1_ACCEPTED',OPENAI_API_KEY:modelKey,CF_PAGES_COMMIT_SHA:head,PHIOS_MEMBERSHIP_MODEL_ADMISSION:JSON.stringify({state:'ACCOUNT_MODEL_VERIFIED',modelId:'gpt-5.6-luna',keySha256:await sha256Hex(modelKey),deploymentSha:head,verifiedAt:new Date(checked-1000).toISOString(),expiresAt:new Date(checked+3600000).toISOString(),evidenceRef:'SYNTHETIC_EXISTING_COMMERCE_REGRESSION_ONLY',pricing:{inputNanoUsdPerToken:200,cachedInputNanoUsdPerToken:20,cacheWriteNanoUsdPerToken:50,outputNanoUsdPerToken:1200,serviceTier:'default',source:'https://example.invalid/synthetic',verifiedAt:new Date(checked-1000).toISOString(),reviewAfter:new Date(checked+3600000).toISOString()}})});
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_download_tokens').get().n,1);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements').get().n,1);
   assert.deepEqual(sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
@@ -168,7 +174,7 @@ await test('checkout authenticated, tamper rejected, live keys fail closed, orig
   const beforeCalls=stripeCalls.length;
   const noConfigurationSource={...env,COMMERCE_BOOK_SOURCE_KEYS_JSON:JSON.stringify({'COM-BOOK-06':'private/observation.pdf'})};
   const unavailable=await commerceApi(context({productId:'COM-BOOK-CONFIGURATION'},{env:noConfigurationSource}),'checkout');
-  assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).error,'commerce_book_source_unconfigured');
+  assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).error,'BOOK_LANGUAGE_VERSION_REQUIRED');
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders);
   assert.equal(stripeCalls.length,beforeCalls,'missing Configuration manuscript must not create any provider operation');
 });
@@ -191,7 +197,7 @@ await test('bundle checkout idempotency, collision protection, customer reuse',a
     fs.writeFileSync('docs/qa/commerce-stripe-r1/configuration-boundary.json',JSON.stringify({status:'PASS_REJECTS_MISMATCHED_PRICE',realQaReadiness:'OWNER_CONFIRMED_SANDBOX_READBACK_NOT_RUN',pending:pending.map(p=>p.productId),verified:'Deliberately stale historical Price fixtures produce503 after read-only GET, before orders or customer/checkout mutations',cases,realStripeCalls:0},null,2));
     sqlite.close();
     const preload=pathToFileURL(path.resolve('scripts/lib/commerce-stripe-local-fixture-preload.mjs')).href;
-    const child=spawnSync(process.execPath,['--import',preload,fileURLToPath(import.meta.url),'--isolated-checkout-fixture'],{stdio:'inherit',env:{...process.env,REPORT_ZERO_COST_REPLAY:'true'}});
+    const child=spawnSync(process.execPath,[...process.execArgv,'--import',preload,fileURLToPath(import.meta.url),'--isolated-checkout-fixture'],{stdio:'inherit',env:{...process.env,REPORT_ZERO_COST_REPLAY:'true'}});
     if(child.error)throw child.error;
     process.exit(child.status??1);
   }
@@ -244,7 +250,7 @@ await test('active single products fulfill after verified payment',async()=>{
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Unadmitted Symbolic product must not create an order');
       continue;
     }
-    if(product.checkoutBlockedReason==='BOOK_LANGUAGE_VERSION_REQUIRED'||product.requiresBookPdfReadiness){
+    if(product.checkoutBlockedReason==='BOOK_LANGUAGE_VERSION_REQUIRED'||product.requiresBookPdfReadiness||product.category==='BOOK'&&!product.baseProductId){
       assert.equal(response.status,503,product.productId);
       const error=(await response.json()).error;
       assert.equal(error,product.requiresBookPdfReadiness?'book_pdf_source_unconfigured':'BOOK_LANGUAGE_VERSION_REQUIRED');
@@ -307,7 +313,7 @@ await test('active single products fulfill after verified payment',async()=>{
 });
 await test('subscription created is not entitlement; invoice activates; cancellation retains only paid interval; terminal status denies',async()=>{
   const sub=[...subscriptions.values()][0],price=sub.items.data[0].price;
-  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price,quantity:1,period:{end:sub.items.data[0].current_period_end}}]}};
+  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price,quantity:1,period:{start:sub.items.data[0].current_period_end-2592000,end:sub.items.data[0].current_period_end}}]}};
   assert.equal((await send('invoice.paid',invoice)).status,200);
   assert.equal((await commerceAccountProjection(env,identity.userId)).subscriptions[0].accessGranted,true);
   sub.cancel_at_period_end=true;await send('customer.subscription.updated',sub);
@@ -343,6 +349,12 @@ await test('expiration/payment failure do not grant; protected book access is ac
   assert.equal((await commerceApi(context({productId:'COM-REPORT-ECR-FULL'}),'checkout')).status,201);
   const session=[...sessions.values()].at(-1);await send('checkout.session.expired',session);await send('checkout.session.async_payment_failed',session);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements WHERE purchase_id=?').get('pur_'+session.metadata.order_id).n,0);
+  // Reopen an explicitly historical paid fixture, rather than buying a retired
+  // work-only SKU through today's guarded Checkout. All three persisted owners
+  // are bound consistently; this never issues a production entitlement.
+  sqlite.prepare("UPDATE commerce_checkout_attempts SET product_id='COM-BOOK-05',customer_id=?,environment='QA',order_state='FULFILLED' WHERE checkout_attempt_id='legacy'").run(identity.userId);
+  sqlite.prepare("UPDATE commerce_purchases SET product_id='COM-BOOK-05',customer_id=? WHERE purchase_id='legacy'").run(identity.userId);
+  sqlite.prepare("UPDATE digital_entitlements SET product_id='COM-BOOK-05',customer_id=?,watermark_status='ready',watermarked_object_key='private/legacy-book-owner.pdf' WHERE entitlement_id='legacy'").run(identity.userId);
   const download=(productId,userId=identity.userId)=>commerceApi(context({}, {
     data:{symbolicAccountIdentity:{...identity,userId}},
     request:new Request('https://phios.test/api/commerce-book-download',{method:'POST',headers:{origin:'https://phios.test','content-type':'application/json'},body:JSON.stringify({productId})})

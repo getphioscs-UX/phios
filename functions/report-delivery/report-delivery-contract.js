@@ -18,4 +18,4 @@ export const REPORT_DELIVERY_METHODS=Object.freeze(REPORT_COMMERCE_CONTRACT.prod
  commerceProductId:STRIPE_PRODUCT_REGISTRY.find(c=>(c.category==='REPORT'||c.productId==='COM-WILL-WRITING')&&reportContractId(c.productId)===p.productId)?.productId,
  pilot:p.methodId==='BZR',productionActive:false,humanAccepted:false,referenceGovernedComposerRequired:REPORT_PRO_COMPOSER_R1_REQUIRED
 })));
-export function reportDeliveryMethod(methodId){return REPORT_DELIVERY_METHODS.find(p=>p.methodId===methodId)||null;}
+export function reportDeliveryMethod(methodId){return REPORT_DELIVERY_METHODS.find(p=>p.methodId===(methodId==='I_CHING'?'ICHING':methodId))||null;}

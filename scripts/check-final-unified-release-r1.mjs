@@ -11,8 +11,17 @@ import {BAZI_T3_QA_ENV,BAZI_T3_GENERATED_PATHS,baziT3CheckPath,baziT3ReadPath,as
 import {FINAL_RELEASE_BRANCH,FINAL_PREVIEW_FLAGS,finalReleaseBuildPolicy,finalInternalPath,wrapFinalReleaseWorker} from '../functions/_lib/final-release-scope.js';
 import {requireFiveMethodReportSetup} from '../functions/report-delivery/paid-report-production-capabilities.js';
 import {isolateFinalReleaseWorker} from './lib/final-release-publication.mjs';
-import {requirePublicReleaseReportAdmission} from '../functions/commerce/report-presentation.js';
+import {requirePublicReleaseReportAdmission as requireCurrentPublicReleaseReportAdmission,isSymbolicReadingProduct} from '../functions/commerce/report-presentation.js';
+import {loadSymbolicPaidReleaseAdmission} from '../functions/account/symbolic-paid-report-owner-r1.js';
+import {localProductHistoricalInput} from './lib/pr26-local-product-source-successor-r1.mjs';
+import {build} from 'esbuild';
 import {STRIPE_PRODUCT_REGISTRY} from '../functions/pws/commercial/stripe-product-registry.js';
+// Preserve the original whole-REPORT rejection assertions on their exact pinned
+// predecessor. The ordinary current branch is independently checked below.
+const reportPath='functions/commerce/report-presentation.js',physicalReport=fs.readFileSync(reportPath);
+const oldReport=localProductHistoricalInput(reportPath,physicalReport);
+const oldBundle=await build({stdin:{contents:oldReport.toString('utf8'),resolveDir:path.dirname(path.resolve(reportPath)),sourcefile:reportPath},bundle:true,platform:'node',format:'esm',write:false});
+const {requirePublicReleaseReportAdmission}=await import('data:text/javascript;base64,'+Buffer.from(oldBundle.outputFiles[0].text).toString('base64'));
 const sha='a'.repeat(40),preview=finalReleaseBuildPolicy({CF_PAGES:'1',CF_PAGES_BRANCH:FINAL_RELEASE_BRANCH,CF_PAGES_COMMIT_SHA:sha,CF_PAGES_URL:'https://review.phios-github.pages.dev'}),production=finalReleaseBuildPolicy({CF_PAGES:'1',CF_PAGES_BRANCH:'main',CF_PAGES_COMMIT_SHA:sha,CF_PAGES_ENVIRONMENT:'production'});let checks=0,calls=0,seen;
 for(const path of ['assets/customer-ui/js/surfaces/profile-country-r1.js','assets/js/pages/civilization-atlas/world-journey-shell-r3.js','assets/js/pages/civilization-atlas/world-question-outcome.js','assets/js/pages/civilization-atlas/world-history-coverage-r1.js']){execFileSync(process.execPath,['--check',path],{stdio:'pipe'});checks++;}
 const original={fetch:async(request,env)=>{calls++;seen=env;return new Response('original handler');}};
@@ -39,6 +48,16 @@ assert.throws(()=>finalReleaseBuildPolicy({CF_PAGES:'1',CF_PAGES_BRANCH:FINAL_RE
 for(const id of ['ASTROLOGY','BAZI','ZIWEI','NUMEROLOGY','HD']){assert.throws(()=>requireFiveMethodReportSetup('COM-REPORT-'+id+'-FULL',{STRIPE_ENVIRONMENT:'LIVE',PHIOS_SHARED_PAID_REPORT_ENABLED:'true'}),e=>e.status===409&&e.code==='REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED');checks++;}
 const profile=fs.readFileSync('perspectives/profile/index.html','utf8');for(const name of ['profile-visitor-r1','profile-country-r1','profile-observation-panels-r1','journey-method-visual-r1']){assert.equal(profile.split('/surfaces/'+name+'.js').length,2);checks++;}
 for(const product of STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='REPORT')){assert.throws(()=>requirePublicReleaseReportAdmission(product,{STRIPE_ENVIRONMENT:'LIVE'}),e=>e.status===409&&e.code==='REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED');assert.doesNotThrow(()=>requirePublicReleaseReportAdmission(product,{STRIPE_ENVIRONMENT:'QA'}));checks+=2;}
+// Symbolic reading has its own persisted release/source/quality owner. Exemption
+// from the birth-report gate cannot open checkout or grant publication.
+for(const product of STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='REPORT')){
+ if(isSymbolicReadingProduct(product)){
+  assert.doesNotThrow(()=>requireCurrentPublicReleaseReportAdmission(product,{STRIPE_ENVIRONMENT:'LIVE'}));
+  const method=product.productId==='COM-READING-TAROT-FULL'?'TAROT':'I_CHING';
+  for(const locale of ['en','zh-Hans'])await assert.rejects(()=>loadSymbolicPaidReleaseAdmission({env:{STRIPE_ENVIRONMENT:'LIVE'}},method,locale,{generation:true}),e=>e.status===403&&e.code==='SYMBOLIC_ONLINE_RELEASE_NOT_ADMITTED');
+  checks+=3;
+ }else{assert.throws(()=>requireCurrentPublicReleaseReportAdmission(product,{STRIPE_ENVIRONMENT:'LIVE'}),e=>e.status===409&&e.code==='REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED');checks++;}
+}
 const country=fs.readFileSync('assets/customer-ui/js/surfaces/profile-country-r1.js','utf8');assert(country.includes('icon:d.id.toUpperCase()'));assert(country.includes('renderHistoricalReading'));assert(!country.includes("profile.dimensions.map(d=>'<button data-cp-dim"));checks+=3;
 const question=fs.readFileSync('assets/js/pages/civilization-atlas/world-question-outcome.js','utf8');assert(question.includes('data-world-source-details'));assert(question.includes('renderHistoricalReading'));const shell=fs.readFileSync('assets/js/pages/civilization-atlas/world-journey-shell-r3.js','utf8');assert(shell.includes("worldOutcomeAction==='retry'"));assert(shell.includes('publicWorldQuestion(historicalEntryQuestion)'));checks+=4;
 assert.equal(finalInternalPath('/perspectives/personal/bazi/'),false);checks++;

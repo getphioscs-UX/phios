@@ -1,4 +1,4 @@
-import {isSymbolicOnlineFixtureRow,openSymbolicOnlineReport,listSymbolicOnlineReports} from './method-report-material.js';
+import {isSymbolicPaidOnlineRow,openSymbolicPaidOnlineReport,isSymbolicOnlineFixtureRow,openSymbolicOnlineReport,listSymbolicOnlineReports} from './method-report-material.js';
 import {isAstFullPublisherQaRow,openAccountAstFullPublisherQa} from './ast-full-publisher-account-qa.js';
 import {isBaziP4QaRow,openAccountBaziP4Qa} from './bazi-p4-qa-account-r2.js';
 import {PAID_REPORT_METHODS,resolvePaidReportMethod} from '../report-delivery/paid-report-method-registry.js';
@@ -6,6 +6,7 @@ import {nativeQaAccountEnabled,isNativeQaRow,openAccountNativeQaMaterial} from '
 export async function openOwnedMethodReport(context,reportId){
  const {personIdentity}=await import('./canonical-person-store.js');const owner=personIdentity(context).userId;
  const row=await context.env.RUNTIME_DB.prepare('SELECT method_code,verifier_receipt FROM account_method_report_materials WHERE owner_account_id=? AND report_id=?').bind(owner,reportId).first();
+ if(isSymbolicPaidOnlineRow(row))return openSymbolicPaidOnlineReport(context,reportId);
  if(isSymbolicOnlineFixtureRow(row))return openSymbolicOnlineReport(context,reportId);
  if(nativeQaAccountEnabled(context)&&context.env.REPORT_ZERO_COST_REPLAY==='true'&&isBaziP4QaRow(row))return openAccountBaziP4Qa(context,reportId);
  if(nativeQaAccountEnabled(context)&&isNativeQaRow(row))return openAccountNativeQaMaterial(context,reportId);

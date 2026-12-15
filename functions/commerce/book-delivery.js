@@ -1,9 +1,16 @@
+import {enqueueBookPublication} from './book-publication-transport-r1.js';
 import { BOOK_ONE_PRODUCT } from './book-product-registry.js';
 import {
   decryptSensitive,
+  sha256Hex,
   hmacHex
 } from './commerce-crypto.js';
 import {
+  currentBookWatermarkJob,
+  ownedCommerceBook,
+  readOwnedBookWatermarkJob,
+  privateBookWatermarkOutputMatches,
+  bookWatermarkDispatchPayload,
   deliveryRecordForPurchase,
   issueDownloadToken,
   markWatermarkFailed,
@@ -54,29 +61,39 @@ export async function dispatchWatermark({
   const job = await watermarkJobForPurchase(env, purchaseId);
   if (!job) throw new Error('Watermark job was not created.');
   if (job.job_status === 'completed') return { status: 'completed', job };
-  if (job.job_status === 'processing') return { status: 'processing', job };
+  if (job.job_status === 'processing') {
+    // A completed private object may survive a lost service response or process
+    // restart. Recover only this persisted, still-entitled purchase; never
+    // re-render, issue another purchase or guess that unfinished work succeeded.
+    const current=await currentBookWatermarkJob(env,job.watermark_job_id,clock);
+    if(current){const watermark=JSON.parse(await decryptSensitive(current.watermark_payload_ciphertext,env.BOOK_ACCESS_TOKEN_SECRET)),b=watermark.bookPdf;
+      if(b){const head=await env.BOOKS?.head?.(current.destination_object_key),m=head?.customMetadata||{};
+        if(head?.httpMetadata?.contentType==='application/pdf'&&m.productId===b.productId&&m.language===b.language&&m.sourceSha256===b.sourceSha256&&m.purchaseId===current.purchase_id&&Number(m.pageCount)===b.pageCount&&m.watermarkVersion==='PHIOS_BOOK_PRIVATE_WATERMARK_R1'&&m.ownerBindingDigest===await sha256Hex(current.customer_id)&&/^[a-f0-9]{64}$/.test(m.contentSha256||'')){
+          await markWatermarkReady({env,watermarkJobId:job.watermark_job_id,destinationObjectKey:current.destination_object_key,clock});return {status:'completed',job,recoveredPrivateObject:true};
+        }
+      }
+    }
+    return { status: 'processing', job };
+  }
 
-  await markWatermarkProcessing(env, job.watermark_job_id, clock);
+  const claimed=await markWatermarkProcessing(env, job.watermark_job_id, clock);
+  if(!claimed)return {status:'processing',job};
   const watermark = JSON.parse(await decryptSensitive(
     job.watermark_payload_ciphertext,
     env.BOOK_ACCESS_TOKEN_SECRET
   ));
+
+  if(env.PHIOS_BOOK_PUBLICATION_TRANSPORT==='QUEUE_BROWSER_R1'&&watermark.bookPdf){
+    try{return await enqueueBookPublication(env,job.watermark_job_id);}
+    catch(error){await markWatermarkFailed({env,watermarkJobId:job.watermark_job_id,errorCode:error.code||'BOOK_PUBLICATION_ENQUEUE_FAILED',clock});throw error;}
+  }
 
   let response;
   try {
     response = await signedServiceRequest({
       env,
       path: '/jobs',
-      payload: {
-        jobId: job.watermark_job_id,
-        sourceObjectKey: job.source_object_key,
-        ...(watermark.bookPdf?{sourceBinding:watermark.bookPdf.binding,sourceSha256:watermark.bookPdf.sourceSha256,expectedPageCount:watermark.bookPdf.pageCount,bookCode:watermark.bookPdf.bookCode,language:watermark.bookPdf.language}:{}),
-        destinationObjectKey: job.destination_object_key,
-        watermark,
-        callbackUrl: `${String(
-          env.PHIOS_PUBLIC_ORIGIN || origin || ''
-        ).replace(/\/+$/, '')}/api/book-one-watermark-complete`
-      },
+      payload: bookWatermarkDispatchPayload({job,watermark},env.PHIOS_PUBLIC_ORIGIN||origin),
       fetcher
     });
   } catch (error) {
@@ -123,6 +140,37 @@ export async function dispatchWatermark({
     return { status: 'completed', job: { ...job, destination_object_key: destination } };
   }
   return { status: 'processing', job };
+}
+
+// Customer-initiated recovery uses the original paid purchase, job and private
+// rendition. It never creates an order, renews an entitlement or resets money.
+export async function checkOwnedBookDelivery({env,customerId,productId,origin,clock=Date.now}) {
+ const fail=(code,status=409)=>{throw Object.assign(Error(code),{code,status});};
+ const owned=await ownedCommerceBook(env,customerId,productId);if(!owned)fail('book_access_required',403);
+ if(owned.watermark_status==='ready'&&owned.watermarked_object_key)return{status:'completed'};
+ if(env.PHIOS_D1_MAINTENANCE_MODE!=='OFF'||env.PHIOS_BOOK_PUBLICATION_TRANSPORT!=='QUEUE_BROWSER_R1')fail('BOOK_DELIVERY_RECOVERY_UNAVAILABLE',503);
+ const row=await env.RUNTIME_DB.prepare('SELECT watermark_job_id FROM commerce_watermark_jobs WHERE entitlement_id=?1 LIMIT 1').bind(owned.entitlement_id).first();
+ const current=await readOwnedBookWatermarkJob(env,row?.watermark_job_id,clock),job=current.job;
+ if(job.customer_id!==customerId||job.product_id!==productId||job.entitlement_id!==owned.entitlement_id)fail('book_access_required',403);
+ const object=await env.BOOKS.head(job.destination_object_key),checksum=object?.checksums?.sha256;
+ const hash=typeof checksum==='string'?checksum.toLowerCase():checksum?[...new Uint8Array(checksum)].map(x=>x.toString(16).padStart(2,'0')).join(''):null;
+ if(privateBookWatermarkOutputMatches(object,current)&&hash===object.customMetadata.contentSha256){
+  const still=await readOwnedBookWatermarkJob(env,job.watermark_job_id,clock);if(still.job.customer_id!==customerId)fail('book_access_required',403);
+  await markWatermarkReady({env,watermarkJobId:job.watermark_job_id,destinationObjectKey:job.destination_object_key,clock});return{status:'completed',recoveredPrivateObject:true};
+ }
+ if(job.job_status==='completed')fail('BOOK_DELIVERY_PRIVATE_FILE_UNAVAILABLE',503);
+ const now=clock(),age=now-Date.parse(job.updated_at);if(!Number.isFinite(age)||age<60000)return{status:'processing'};
+ const lockObject=await env.BOOKS.get('private/books/jobs/'+job.watermark_job_id+'/publication-lock.json'),lock=lockObject?await lockObject.json():null;
+ if(lock?.phase==='OPEN'&&Number(lock.expiresAt)>now)return{status:'processing'};
+ if(job.attempt_count>=3)fail('BOOK_DELIVERY_SUPPORT_REQUIRED',503);
+ if(job.job_status==='processing'){
+  if(age<300000)return{status:'processing'};
+  const result=await env.RUNTIME_DB.prepare("UPDATE commerce_watermark_jobs SET job_status='failed',last_error_code='CUSTOMER_REQUESTED_EXPIRED_JOB_RECOVERY',updated_at=?3 WHERE watermark_job_id=?1 AND job_status='processing' AND updated_at=?2 AND attempt_count<3").bind(job.watermark_job_id,job.updated_at,new Date(now).toISOString()).run();
+  if(!(result.meta?.changes??result.changes))return{status:'processing'};
+ }
+ // This dispatcher performs the existing atomic pending/failed claim. Concurrent
+ // clicks cannot schedule a second render; the Worker also holds an R2 lease.
+ return dispatchWatermark({env,purchaseId:job.purchase_id,origin,clock});
 }
 
 function receiptEmail({ receipt, downloadUrl, name }) {

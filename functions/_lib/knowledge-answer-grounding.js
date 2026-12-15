@@ -1,3 +1,4 @@
+import {publicKnowledgeQuestionTerms} from './public-knowledge-api.js';
 import {safeSources,safeGroundingBundle,customerSourceLabel,customerText,NO_SUPPORT_COPY} from './knowledge-source-eligibility.js';
 import {resolveSelectedArticle} from '../contextual-ask/contextual-ask-runtime.js';
 import { handleKnowledgeAccessRequest } from './knowledge-access-api.js';
@@ -32,11 +33,13 @@ function relevanceTerms(tokens = []) {
 }
 export function evaluateKapQuestionSourceRelevance(bundle = {}) {
   const sources = Array.isArray(bundle?.sources) ? bundle.sources : [];
-  const terms = relevanceTerms(bundle?.normalization?.tokens || []);
+  const publicOnly=sources.length>0&&sources.every(s=>s.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&s.bookId!=='BOOK-7');
+  const terms = publicOnly?publicKnowledgeQuestionTerms(bundle?.question?.text||''):relevanceTerms(bundle?.normalization?.tokens || []);
   if (!sources.length) return Object.freeze({state:'NO_SOURCES',established:false,informativeTerms:terms,matchedTerms:[]});
   if (!terms.length) return Object.freeze({state:'NOT_ENOUGH_QUERY_TERMS_TO_GATE',established:false,informativeTerms:[],matchedTerms:[],matchRatio:0});
   const corpus = sources.map(source => searchText((source?.text || '')+(source.sourceScopeAdmissionDigest?' '+(source.sourceConceptAliases||[]).join(' '):''))).join('\n');
-  const matched = terms.filter(term => corpus.includes(term));
+  const corpusTerms=publicOnly?new Set(publicKnowledgeQuestionTerms(corpus)):null;
+  const matched = terms.filter(term => publicOnly?corpusTerms.has(term):corpus.includes(term));
   const scoped = sources.some(source=>source?.scopeMatch===true);
   // Two independent lexical anchors are required outside an explicit retrieval scope.
   // CJK tokenization emits overlapping bigrams, so percentage thresholds otherwise

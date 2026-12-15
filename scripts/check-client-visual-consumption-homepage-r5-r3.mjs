@@ -1,3 +1,4 @@
+import {customerUiPhysicalRoute} from './lib/pr26-customer-ui-exact-source-reception-r1.mjs';
 import {retiredResearchTopicPath,wrapFinalReleaseWorker} from '../functions/_lib/final-release-scope.js';
 import {onRequest as currentRootRequest} from '../functions/_middleware.js';
 import {currentFounderPositioningPredecessor,currentR5ProtectedCheckerPredecessor} from './lib/pr22-release-r5-exact-successor-r1.mjs';
@@ -149,6 +150,7 @@ for (const record of frontend.records) {
 
 // A consumer map is not enough: every mapped production route must have an executable bootstrap path to H.5.
 function routeFiles(route,seen=new Set()) {
+  route=customerUiPhysicalRoute(route);
   assert(!seen.has(route),'H5_REDIRECT_CYCLE:'+route);seen.add(route);const match=text('_redirects').split(/\r?\n/).map(x=>x.trim().split(/\s+/)).find(x=>(x[0]===route||x[0]===route+'/')&&x[1]?.startsWith('/')&&x[1].split('#')[0]!==route);if(match)return routeFiles(match[1].split('#')[0],seen);
   const value = String(route || '');
   if (value.includes('*')) {

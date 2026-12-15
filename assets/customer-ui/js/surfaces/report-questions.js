@@ -8,18 +8,20 @@ export function installReportQuestions(host){
   const reportId=new URL(link.href,location.href).searchParams.get('reportId');if(!reportId)continue;
   const button=document.createElement('button');button.type='button';button.className='cx-button cx-button--secondary';button.dataset.reportQuestions='';button.textContent=tr('Report questions','报告追问');card.append(button);
   const panel=document.createElement('section');panel.className='cx-stack';panel.hidden=true;card.append(panel);
+  panel.id='report-questions-'+reportId;
   const status=paragraph(panel,'');status.setAttribute('role','status');
   button.addEventListener('click',async()=>{
    if(!panel.hidden){panel.hidden=true;return;}
    panel.hidden=false;button.disabled=true;status.textContent=tr('Loading your saved questions…','正在读取已保存的追问…');
    try{await load();}catch{status.textContent=tr('Your saved questions are temporarily unavailable. Please try again later.','暂时无法读取已保存的追问，请稍后重试。');}finally{button.disabled=false;}
   });
+  if(location.hash==='#'+panel.id)queueMicrotask(()=>button.click());
   async function load(){
    const data=await accountRequest('/api/account-report-questions?reportId='+encodeURIComponent(reportId));
    panel.replaceChildren(status);status.textContent=tr(`${data.includedRemaining} included questions remaining.`,`还可使用 ${data.includedRemaining} 次报告追问。`);
    for(const item of data.items||[]){
     const entry=document.createElement('article');panel.append(entry);paragraph(entry,item.question);
-    if(item.answer){paragraph(entry,item.answer.zhHans||item.answer.answer||'');if(item.answer.en)paragraph(entry,item.answer.en);}
+    if(item.answer){if(typeof item.answer.text==='string')paragraph(entry,item.answer.text);else{paragraph(entry,item.answer.zhHans||item.answer.answer||'');if(item.answer.en)paragraph(entry,item.answer.en);}}
     else paragraph(entry,tr('An answer has not been saved for this question.','这条问题尚未保存回答。'));
    }
    if(data.includedRemaining<1){
