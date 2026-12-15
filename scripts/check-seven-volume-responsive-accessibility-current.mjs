@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {parseHTML} from 'linkedom';
+import {acceptedCxHistoricalInput} from './lib/home-books-cx-exact-source-reception-r1.mjs';
 import {historicalPisBytes} from './lib/page-consolidation-successor-r1.mjs';
 import {assertCurrentVisualSuccessor} from './lib/check-pis-visual-successor.mjs';
 const read=p=>fs.readFileSync(p,'utf8');
@@ -20,7 +21,18 @@ for(const [slug,id] of routes){
   assert.equal(manifest.content_status,'architecture-only');
   assert.ok(html.includes('Not for public sale')&&html.includes('不对外出售'),`${path}:internal-volume boundary`);
   assert.ok(!html.includes('/assets/js/pages/book-volume-seven.js'),`${path}:no public full-text renderer`);
-  assert.ok(html.includes('/assets/js/public-shell.js'),`${path}:public identity shell`);
+  // Preserve the original public-shell assertion against the digest-verified
+  // predecessor; the accepted shared customer shell is checked on actual bytes.
+  const identityShellHtml=acceptedCxHistoricalInput(path,Buffer.from(html)).toString('utf8');
+  assert.ok(identityShellHtml.includes('/assets/js/public-shell.js'),`${path}:public identity shell`);
+  if(!html.includes('/assets/js/public-shell.js')){
+   const {document}=parseHTML(html);
+   assert.equal(document.querySelectorAll('script[src="/assets/customer-ui/js/shell.js"]').length,1,`${path}:one existing shared customer shell`);
+   assert.equal(document.querySelectorAll('[data-cx-header]').length,1,`${path}:shared header`);
+   assert.equal(document.querySelectorAll('[data-cx-footer]').length,1,`${path}:shared footer`);
+   for(const locale of ['EN','ZH'])assert.equal(document.querySelectorAll(`[data-cx-seven-volume-asset="BOOK-8-COVER-${locale}"]`).length,1,`${path}:existing language cover ${locale}`);
+   assert.equal(document.querySelectorAll('[data-wpr-book-volume],[data-book-preview-controls],[data-book-private-reading]').length,0,`${path}:no full-text or private reader admission`);
+  }
  }else assert.ok(html.includes('/assets/js/pages/book-volume-seven.js'),`${path}:seven-renderer`);
 }
 for(const path of ['index.html','books/index.html','knowledge/index.html']){
