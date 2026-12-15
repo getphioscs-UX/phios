@@ -1,3 +1,4 @@
+import {acceptedCxHistoricalInput} from './home-books-cx-exact-source-reception-r1.mjs';
 import {consolidatedCommerceHistoricalInput} from './pr26-consolidated-commerce-source-successor-r1.mjs';
 import {academyTitleHistoricalInput} from './c5-formal-delivery-exact-source-reception-r1.mjs';
 import {parseHTML} from 'linkedom';
@@ -13,11 +14,11 @@ export function readCustomerUiReception(read=p=>fs.readFileSync(p)){
  for(const x of r.rows)assert.equal(hash(Buffer.from(x.beforeBytesBase64,'base64')),x.beforeSHA256,'CUSTOMER_UI_PRIOR_BYTES_DRIFT');return r;
 }
 const rows=new Map(readCustomerUiReception().rows.map(x=>[x.path,Object.freeze(x)]));
-export function customerUiVerifiedPhysicalPredecessor(path,bytes){bytes=consolidatedCommerceHistoricalInput(path,bytes,{diagnostic:'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT'});bytes=academyTitleHistoricalInput(path,bytes);const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
-export function customerUiHistoricalInput(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){bytes=consolidatedCommerceHistoricalInput(path,bytes,{readPhysical,diagnostic:'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT'});bytes=academyTitleHistoricalInput(path,bytes,{readPhysical});const x=rows.get(path);if(!x)return bytes;customerUiVerifiedPhysicalPredecessor(path,readPhysical(path));return hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
+export function customerUiVerifiedPhysicalPredecessor(path,bytes){bytes=acceptedCxHistoricalInput(path,bytes);bytes=consolidatedCommerceHistoricalInput(path,bytes,{diagnostic:'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT'});bytes=academyTitleHistoricalInput(path,bytes);const x=rows.get(path);if(!x)return bytes;assert.equal(hash(bytes),x.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return Buffer.from(x.beforeBytesBase64,'base64');}
+export function customerUiHistoricalInput(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){bytes=acceptedCxHistoricalInput(path,bytes);bytes=consolidatedCommerceHistoricalInput(path,bytes,{readPhysical,diagnostic:'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT'});bytes=academyTitleHistoricalInput(path,bytes,{readPhysical});const x=rows.get(path);if(!x)return bytes;customerUiVerifiedPhysicalPredecessor(path,readPhysical(path));return hash(bytes)===x.afterSHA256?Buffer.from(x.beforeBytesBase64,'base64'):bytes;}
 
 export function assertCurrentCustomerUiHomeAndReturnOriginalHero(home){
- const current=Buffer.from(home),before=customerUiVerifiedPhysicalPredecessor('index.html',current),d=parseHTML(home).document,b=parseHTML(before.toString()).document;
+ const current=Buffer.from(acceptedCxHistoricalInput('index.html',Buffer.from(home)));home=current.toString();const before=customerUiVerifiedPhysicalPredecessor('index.html',current),d=parseHTML(home).document,b=parseHTML(before.toString()).document;
  assert.equal(d.querySelectorAll('main h1').length,1,'CUSTOMER_UI_ONE_HOME_TITLE');const hero=d.querySelector('.r3-home-hero'),original=b.querySelector('.r3-home-hero');assert(hero&&original,'CUSTOMER_UI_ORIGINAL_HERO_REQUIRED');
  const media=n=>[...n.querySelectorAll('img,source')].map(x=>({tag:x.tagName,src:x.getAttribute('src'),srcset:x.getAttribute('srcset'),width:x.getAttribute('width'),height:x.getAttribute('height')}));assert.deepEqual(media(hero),media(original),'CUSTOMER_UI_ORIGINAL_HERO_ASSETS_CHANGED');
  assert.equal(hero.querySelector('.home-r4-primary')?.getAttribute('href'),'/knowledge/ask/','CUSTOMER_UI_REAL_ASK_DESTINATION');for(const id of ['r3-continue','r3-support','six-perspectives'])assert(d.getElementById(id),'CUSTOMER_UI_LEGACY_FRAGMENT_MISSING');assert(!d.querySelector('main a[href*="checkout"],main form[action*="checkout"]'),'CUSTOMER_UI_UNADMITTED_CHECKOUT');

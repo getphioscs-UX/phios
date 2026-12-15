@@ -1,3 +1,4 @@
+import {acceptedCxHistoricalInput} from './home-books-cx-exact-source-reception-r1.mjs';
 import {post38dCurrentInputPredecessor,post38dSourcePredecessor} from './pr24-post38d-exact-source-reception-r1.mjs';
 import {postPr26CurrentSourcePredecessor} from './post-pr26-publication-visual-audit-input-r1.mjs';
 import {execFileSync} from 'node:child_process';
@@ -36,7 +37,7 @@ export function assertR5HdrPublicPolicy({catalog,methodRegistry,hdrFreeze,hdrMan
 export function validateR5HdrIntroduction({readCurrent=p=>fs.readFileSync(p)}={}){
  const record=validateReleaseR5({readCurrent}),scope=record.r5HdrVocabularySuccessor,row=record.rows.find(x=>x.path==='index.html');assert.equal(scope.sourceAfterSHA256,row.afterSHA256);assert.equal(scope.predecessorSHA256,row.beforeSHA256);assert.equal(scope.entryRoute,'/perspectives/personal/human-design/');assert.equal(scope.internalHdrActivationGranted,false);assert.equal(scope.publicBirthCalculationGranted,false);assert.equal(scope.rightsOrLicenseGranted,false);
  const json=p=>JSON.parse(readCurrent(p));assertR5HdrPublicPolicy({catalog:json(R5_HDR_PATHS.catalog),methodRegistry:json(R5_HDR_PATHS.methods),hdrFreeze:json(R5_HDR_PATHS.freeze),hdrManifest:json(R5_HDR_PATHS.manifest)});
- const home=parseHTML(readCurrent('index.html').toString()).document,labels=[...home.querySelectorAll('[data-cx-home-section="H06"] h3')].filter(x=>x.getAttribute('data-cx-en')==='Human Design');assert.equal(labels.length,1,'R5_HDR_ONE_REGISTERED_INTRODUCTION');const label=labels[0];assert.equal(label.getAttribute('data-cx-zh'),'人类图');const card=label.closest('article.r5-card');assert(card,'R5_HDR_REGISTERED_CARD_REQUIRED');const links=card.querySelectorAll('a');assert.equal(links.length,1);assert.equal(links[0].getAttribute('href'),scope.entryRoute,'R5_HDR_REGISTERED_TARGET_ONLY');assert(readCurrent(R5_HDR_PATHS.target).length>0,'R5_HDR_REAL_TARGET_REQUIRED');
+ const home=parseHTML(acceptedCxHistoricalInput('index.html',readCurrent('index.html')).toString()).document,labels=[...home.querySelectorAll('[data-cx-home-section="H06"] h3')].filter(x=>x.getAttribute('data-cx-en')==='Human Design');assert.equal(labels.length,1,'R5_HDR_ONE_REGISTERED_INTRODUCTION');const label=labels[0];assert.equal(label.getAttribute('data-cx-zh'),'人类图');const card=label.closest('article.r5-card');assert(card,'R5_HDR_REGISTERED_CARD_REQUIRED');const links=card.querySelectorAll('a');assert.equal(links.length,1);assert.equal(links[0].getAttribute('href'),scope.entryRoute,'R5_HDR_REGISTERED_TARGET_ONLY');assert(readCurrent(R5_HDR_PATHS.target).length>0,'R5_HDR_REAL_TARGET_REQUIRED');
  label.remove();assertPublicHdrVocabulary({text:home.toString(),restrictedTerms:json(R5_HDR_PATHS.vocabulary).restrictedTerms});return true;
 }
 export function r5HdrVocabularyPredecessor(file,bytes,{readCurrent=p=>fs.readFileSync(p)}={}){
@@ -53,6 +54,7 @@ export function bookR5PublicAssetsPredecessor(file,bytes,{readCurrent=p=>fs.read
 // Current pure-request checker reception: exact memory-only inverse for the
 // protected checker file. Product Home/Hero/router checks remain unchanged.
 export function currentR5ProtectedCheckerPredecessor(file,bytes){
+ bytes=acceptedCxHistoricalInput(file,bytes);
  bytes=post38dCurrentInputPredecessor(file,bytes);
  bytes=currentFourPerspectiveMainView(file,bytes);
  bytes=receivedMethodValidationView(file,bytes);
