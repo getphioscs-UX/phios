@@ -1,7 +1,7 @@
 // Audit-only exact predecessor view. No product imports or runtime authority.
 import {parseHTML} from 'linkedom';import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 const hash=b=>createHash('sha256').update(b).digest('hex');
-const raw=fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/HOME-BOOKS-CX-EXACT-SOURCE-RECEPTION-R1.json');assert.equal(hash(raw),'ab0c32503dbf86a932512db06be55d362ced80cc9584379b4adc083e4370a82f','ACCEPTED_CX_RECORD_DRIFT');
+const raw=fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/HOME-BOOKS-CX-EXACT-SOURCE-RECEPTION-R1.json');assert.equal(hash(raw),'a63a30410565e5211bd27e1be25cbe6977f70a724eb47257d1a3d4e38bc6661c','ACCEPTED_CX_RECORD_DRIFT');
 const record=JSON.parse(raw);assert.equal(record.authorityGranted,false);assert.equal(record.baselineCommit,'cef8d76971349229558ee280bc9aec7b9f31dc30');
 for(const row of record.rows)assert.equal(hash(fs.readFileSync(row.path)),row.afterSHA256,'ACCEPTED_CX_SOURCE_DRIFT:'+row.path);
 for(const row of record.knowledgePins)assert.equal(hash(fs.readFileSync(row.path)),row.sha256,'ACCEPTED_CX_KNOWLEDGE_BODY_DRIFT:'+row.path);

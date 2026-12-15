@@ -1,12 +1,15 @@
 import {applyBookPublicationMetadata} from '../knowledge/book-publication-identity.js';
 import {renderBookPublicSamples} from '../knowledge/book-public-samples.js';
 import {englishPreviewForBook} from '../knowledge/book-english-preview-assets.js';
-import { getLocale, onLocaleChange, t } from '../i18n.js';
+import { getLocale, onLocaleChange, t, initializeI18n } from '../i18n.js';
 import {bookRoute,canonicalPartsForBook,loadSevenVolumeBooks,loadSevenVolumeParts,resolveSevenVolumeBookCover,resolveSevenVolumeBookHero} from '../web-production/public-surface-data-seven.js';
 import { buildCkaEntryHref, ckaEntryLabel } from '../knowledge/cka-entry-links.js';
 import {loadBook5PublicationMetadata,loadBook6PublicationMetadata} from '../knowledge/published-content.js';
 import {readBookArticleProgress} from '../knowledge/reading-progress.js';
 import {atlasStateFromUrl} from './civilization-atlas/atlas-url-state.js';
+
+initializeI18n({locale:document.documentElement.lang,persist:false});
+window.addEventListener('phios:localechange',event=>{initializeI18n({locale:event.detail?.locale||document.documentElement.lang,persist:false});});
 
 const root = document.querySelector('[data-wpr-book-volume]');
 const bookId = document.body.dataset.bookId || root?.dataset.bookId || 'book-7';
@@ -67,7 +70,8 @@ async function mountPublicBookPreview(host, locale, generation) {
   const actions = host.querySelector('.knowledge-actions');
   const link = document.createElement('a'); link.className='knowledge-action'; link.dataset.bookPreviewEntry=bookId;
   link.href=useEnglish?'#free-english-preview':'#free-samples';
-  link.textContent=useEnglish?(locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`):(sample.previewPages?.length?(locale==='zh-Hans'?'免费阅读预览':'Read Free Preview'):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
+  const selectedPageCount=sample.editions?.[useEnglish?'en':'zh-Hans']?.pages?.length||sample.previewPages?.length||0;
+  link.textContent=useEnglish?(locale==='zh-Hans'?`免费试读 · 英文 · ${selectedPageCount}页`:`Read Free Preview · English · ${selectedPageCount} pages`):(selectedPageCount?(locale==='zh-Hans'?`免费试读 · 简体中文 · ${selectedPageCount}页`:`Read Free Preview · Simplified Chinese · ${selectedPageCount} pages`):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
   if (useEnglish) { link.dataset.bookEnglishPreviewEntry=bookId; link.addEventListener('click',()=>requestAnimationFrame(()=>maintainInitialPreviewAnchor(host))); }
   actions?.append(link);
   if (english && !useEnglish) { const choice=document.createElement('a'); choice.className='knowledge-action'; choice.dataset.bookEnglishPreviewEntry=bookId; choice.href=location.pathname+'?locale=en&preview=en#free-english-preview'; choice.textContent=locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`; actions?.append(choice); }
