@@ -53,3 +53,7 @@
 .fw-navigation figure{margin:16px 0}.fw-navigation figure img{display:block;max-width:100%;max-height:260px;margin:auto}.fw-navigation figcaption{font-size:.8em;color:#526573}
 
 .fw-dashboard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:24px 0}.fw-dashboard>div{padding:18px;background:#f0f4f5;border:1px solid #d3dcdf;border-radius:8px;overflow-wrap:anywhere}.fw-dashboard strong{display:block;font-size:1.15em;margin-top:8px}@media(max-width:650px){.fw-dashboard{grid-template-columns:1fr}}
+
+/* Keep Financial mobile grid children within their own columns. */
+[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav button,[data-cx-surface="FINANCIAL_REALITY"] .cx-card{min-width:0}
+@media(max-width:700px){[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
