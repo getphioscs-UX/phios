@@ -42,7 +42,7 @@ export async function createCommerceOrder({env,customerId,productId,selectedProd
   // Future-order boundary only. Historical order/read/webhook owners stay readable.
   if(productId==='COM-REPORT-PROFILE-FULL')throw Object.assign(Error(commerceProduct(productId).checkoutBlockedReason),{code:commerceProduct(productId).checkoutBlockedReason,status:409});
   await ensureCommerceProducts(env,clock);
-  const p=commerceStripeProduct(continuityRefillProduct(commerceProduct(productId),context),commerceEnvironment(env),currency), db=dbFrom(env), now=nowIso(clock);
+  const p=commerceStripeProduct(continuityRefillProduct(commerceProduct(productId),context),commerceEnvironment(env),currency,{locale:context.academyAccess?.purchasedLocale}), db=dbFrom(env), now=nowIso(clock);
   await db.prepare(`INSERT OR IGNORE INTO commerce_checkout_attempts
     (checkout_attempt_id,product_id,idempotency_key_hash,status,locale,created_at,updated_at,customer_id,selected_products_json,order_state,amount_minor,currency,qa_price_id,request_hash,environment,context_json)
     VALUES (?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,${p.currency==='USD'?'?13':"'MYR'"},?9,?10,?12,?11)`)

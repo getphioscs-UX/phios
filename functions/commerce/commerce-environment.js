@@ -9,11 +9,20 @@ export async function requireSalesCurrencyStorage(env,currency){
  // This is storage readiness, not a replacement for product/price/entitlement gates.
  if(!/CHECK\s*\(\s*currency\s+IN\s*\(\s*'MYR'\s*,\s*'USD'\s*\)\s*\)/i.test(schema?.sql||''))throw Object.assign(Error('USD_SALES_STORAGE_MIGRATION_REQUIRED'),{code:'USD_SALES_STORAGE_MIGRATION_REQUIRED',status:503});
 }
-export function commerceStripeProduct(product,environment,currency=product.currency||'MYR'){
+export function commerceStripeProduct(product,environment,currency=product.currency||'MYR',{locale=product.purchasedCourseLocale,priceId}={}){
  salesCurrency(currency);
- if(currency==='USD'){
+ if(product.category==='ACADEMY'&&locale!==undefined){
   const canonical={...product,currency:'MYR',amountMinor:product.baseMyrAmountMinor??product.amountMinor,qaProductId:product.canonicalQaProductId??product.qaProductId};
-  const slot=product.fulfillmentType==='CONTINUITY_QUOTA_REFILL'?'USD_REFILL':'USD',binding=canonical.currencyPriceBindings?.[environment]?.[slot];
+  const registered=canonical.courseLocalePriceBindings?.[environment]?.[locale]?.[currency],entries=Array.isArray(registered)?registered:registered?[registered]:[],candidates=entries.filter(b=>priceId?b.priceId===priceId:b.activeForNewPurchases===true);
+  if(!['en','zh-Hans'].includes(locale)||candidates.length!==1||candidates[0].courseId!==product.courseId||candidates[0].purchasedLocale!==locale||candidates[0].languagePolicyVersion!=='MULTILINGUAL-COMMERCIAL-ENTITLEMENT-R1')throw Object.assign(Error('ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED'),{code:'ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED',status:503});
+  const bound=validateGlobalPriceBinding(canonical,candidates[0],{currency,environment});
+  return {...product,currency,amountMinor:bound.amountMinor,qaProductId:bound.stripeProductId,qaPriceId:bound.priceId,baseMyrAmountMinor:canonical.amountMinor,canonicalQaProductId:canonical.qaProductId,canonicalQaPriceId:product.canonicalQaPriceId??product.qaPriceId,purchasedCourseLocale:locale,salesPricingVersion:GLOBAL_PRICING_VERSION};
+ }
+ if(currency==='USD'){
+
+  const canonical={...product,currency:'MYR',amountMinor:product.baseMyrAmountMinor??product.amountMinor,qaProductId:product.canonicalQaProductId??product.qaProductId};
+  const slot=product.fulfillmentType==='CONTINUITY_QUOTA_REFILL'?'USD_REFILL':'USD',registered=canonical.currencyPriceBindings?.[environment]?.[slot],entries=Array.isArray(registered)?registered:registered?[registered]:[],matches=entries.filter(b=>priceId?b.priceId===priceId:b.activeForNewPurchases!==false);
+  if(matches.length!==1)throw Object.assign(Error('SALES_CURRENCY_PRICE_NOT_BOUND'),{code:'SALES_CURRENCY_PRICE_NOT_BOUND',status:503});const binding=matches[0];
   const verified=validateGlobalPriceBinding(canonical,binding,{currency,environment});
   return {...product,currency,amountMinor:verified.amountMinor,qaProductId:verified.stripeProductId,qaPriceId:verified.priceId,baseMyrAmountMinor:canonical.amountMinor,canonicalQaProductId:canonical.qaProductId,canonicalQaPriceId:product.canonicalQaPriceId??product.qaPriceId,salesPricingVersion:GLOBAL_PRICING_VERSION};
  }

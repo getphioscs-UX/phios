@@ -18,7 +18,8 @@ export async function readCreditBalance(env,ownerAccountId,clock=Date.now){
  if(rows.some(r=>r.available<0))fail('CREDIT_RECONCILIATION_REQUIRED');
  const micro=rows.reduce((n,r)=>n+r.available,0);integerCost(micro);let active=true;try{await activeContinuitySubscription(env,ownerAccountId,null,clock);}catch(error){if(error.code!=='CONTINUITY_ACTIVE_SUBSCRIPTION_REQUIRED')throw error;active=false;}
  let monthlyBudget=null;if(active){try{monthlyBudget=await readMembershipPeriodBudget(env,ownerAccountId,clock);}catch(error){if(!['MEMBERSHIP_VERIFIED_BILLING_PERIOD_REQUIRED','MEMBERSHIP_OVERLAPPING_PERIODS_REQUIRE_RECONCILIATION'].includes(error.code))throw error;monthlyBudget={state:'UNVERIFIED',maximumMicroUSD:3000000,remainingMicroUSD:0,reconciliationRequired:true,reasonCode:error.code};}}
- return {availableMicroUSD:micro,credits:formatCredits(micro),active,monthlyBudget,executionAvailableMicroUSD:active&&!monthlyBudget.reconciliationRequired?Math.min(micro,monthlyBudget.remainingMicroUSD):0,modelCallsAllowed:active&&!monthlyBudget.reconciliationRequired&&monthlyBudget.remainingMicroUSD>0,units:rows};
+ const executionAvailableMicroUSD=active&&!monthlyBudget.reconciliationRequired?Math.min(micro,monthlyBudget.remainingMicroUSD):0;
+ return {availableMicroUSD:micro,credits:formatCredits(micro),active,monthlyBudget,executionAvailableMicroUSD,executionAvailableCredits:formatCredits(executionAvailableMicroUSD),modelCallsAllowed:active&&!monthlyBudget.reconciliationRequired&&monthlyBudget.remainingMicroUSD>0,units:rows};
 }
 export async function reserveCreditTask(env,{ownerAccountId,taskId,requestDigest,contextDigest,mode,depth,...budget},clock=Date.now){
  const revocationAdmitted=await sourceRevocationAdmitted(env),availableSql=revocationAdmitted?AVAILABLE_CREDIT_SQL.replace('WHERE q.owner_account_id','WHERE q.revoked_at IS NULL AND q.owner_account_id'):AVAILABLE_CREDIT_SQL;

@@ -38,6 +38,11 @@ export async function commerceApi(context,action){
   try{
     const requestedCurrency=action==='catalog'?salesCurrency(new URL(request.url).searchParams.get('currency')||'MYR'):null;
     let currencyStorageBlock=null;if(requestedCurrency==='USD')try{await requireSalesCurrencyStorage(env,'USD');}catch(error){currencyStorageBlock=error.code||'USD_SALES_STORAGE_MIGRATION_REQUIRED';}
+    const academyCatalog=new Map();
+    if(action==='catalog')for(const p of STRIPE_PRODUCT_REGISTRY.filter(p=>p.active&&p.category==='ACADEMY')){
+      const offers=[];for(const locale of ['en','zh-Hans']){let sale,reason=null;try{sale=commerceStripeProduct(p,commerceEnvironment(env),requestedCurrency,{locale});await requireSalesCurrencyStorage(env,requestedCurrency);await academyCheckoutBinding(env,p.courseId,locale,{currency:requestedCurrency});}catch(error){reason=error.code||'ACADEMY_VIDEO_RELEASE_REQUIRED';}
+      offers.push({courseId:p.courseId,purchasedLocale:locale,currency:requestedCurrency,amountMinor:sale?.amountMinor??p.currencyPrices?.[requestedCurrency]??null,checkoutAvailable:!reason&&commerceCheckoutAvailable(env)&&liveCommerceProductAvailable(env,p.productId),blockedReason:reason});}academyCatalog.set(p.productId,offers);
+    }
     const symbolicCatalog=new Map();
     const memberReady=action==='catalog'?await membershipCheckoutReady(env):null;
     const bookReady=new Map();
@@ -53,10 +58,11 @@ export async function commerceApi(context,action){
       const {qaPriceId,qaProductId,livePriceId,liveProductId,currencyPriceBindings,...publicProduct}=registered;
       let currencyBlock=null,selected=registered;
       if(requestedCurrency==='USD')try{selected=commerceStripeProduct(registered,commerceEnvironment(env),'USD');}catch(error){currencyBlock=error.code||'SALES_CURRENCY_PRICE_NOT_BOUND';selected={...registered,currency:'USD',amountMinor:registered.currencyPrices?.USD??null};}
+      const academyLanguageOffers=academyCatalog.get(registered.productId);if(academyLanguageOffers)currencyBlock=academyLanguageOffers.some(o=>o.checkoutAvailable)?null:academyLanguageOffers[0]?.blockedReason;
       currencyBlock=currencyBlock||currencyStorageBlock;
       const p={...publicProduct,currency:selected.currency,amountMinor:selected.amountMinor};
       let reportPresentationOptions=null,reportPurchaseState=null;
-      const symbolicLocales=symbolicCatalog.get(p.productId),originalBlock=p.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED'&&symbolicLocales?null:p.checkoutBlockedReason;
+      const symbolicLocales=symbolicCatalog.get(p.productId),originalBlock=p.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED'&&symbolicLocales||p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'&&academyLanguageOffers?.some(o=>o.checkoutAvailable)?null:p.checkoutBlockedReason;
       let publicReportBlock=null;try{requirePublicReleaseReportAdmission(p,env);}catch(error){publicReportBlock=error.code;}
       const effectiveBlock=originalBlock||publicReportBlock||currencyBlock||(!liveCommerceProductAvailable(env,p.productId)?'COMMERCE_PRODUCT_NOT_OPEN':p.productId==='COM-SUBSCRIPTION-MONTHLY'&&!memberReady?'MEMBERSHIP_SERVICE_NOT_READY':p.category==='BOOK'&&!bookReady.get(p.productId)?'BOOK_DELIVERY_NOT_READY':null);
       if(isLanguageReport(p)){
@@ -72,7 +78,7 @@ export async function commerceApi(context,action){
       }
       const setup=env.PHIOS_SHARED_PAID_REPORT_ENABLED==='true'&&requiresPersonReportSetup(p)&&!p.productId.includes('BUNDLE')?{methodCode:paidReportMethodForProduct(p.productId)?.methodCode||null,admitted:paidReportMethodForProduct(p.productId)?.p8Admitted===true}:null;
       const fullReportCapability=fiveMethodReportCapability(p.productId,env);
-      return {...p,checkoutBlockedReason:effectiveBlock,paidReportSetup:setup,fullReportCapability,checkoutAvailable:(!fullReportCapability||fullReportCapability.setupAvailable)&&!effectiveBlock&&(!p.requiresBookPdfReadiness||env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED==='true')&&commerceCheckoutAvailable(env)&&!(commerceEnvironment(env)==='QA'&&p.qaPriceRebindRequired)&&(commerceEnvironment(env)!=='LIVE'||Boolean(requestedCurrency==='USD'?selected.qaPriceId&&selected.qaProductId&&!currencyBlock:livePriceId&&liveProductId)),...(p.productId==='COM-SUBSCRIPTION-MONTHLY'?{continuityTerms:{amountMinor:p.amountMinor,currency:p.currency,unitMaximumMicroUSD:3000000,defaultModel:'gpt-5.6-luna',fullReportRegeneration:false},refillCheckoutAvailable:false,refillReviewRequired:'R12_MONTHLY_PROVIDER_CAP_RECONCILIATION'}:{}),reportPresentationOptions,reportPurchaseState};
+      return {...p,...(academyLanguageOffers?{academyLanguageOffers}:{}),checkoutBlockedReason:effectiveBlock,paidReportSetup:setup,fullReportCapability,checkoutAvailable:(!fullReportCapability||fullReportCapability.setupAvailable)&&!effectiveBlock&&(!p.requiresBookPdfReadiness||env.PHIOS_BOOK_PDF_CHECKOUT_ENABLED==='true')&&commerceCheckoutAvailable(env)&&!(commerceEnvironment(env)==='QA'&&p.qaPriceRebindRequired&&!academyLanguageOffers?.some(o=>o.checkoutAvailable))&&(commerceEnvironment(env)!=='LIVE'||Boolean(academyLanguageOffers?academyLanguageOffers.some(o=>o.checkoutAvailable):requestedCurrency==='USD'?selected.qaPriceId&&selected.qaProductId&&!currencyBlock:livePriceId&&liveProductId)),...(p.productId==='COM-SUBSCRIPTION-MONTHLY'?{continuityTerms:{amountMinor:p.amountMinor,currency:p.currency,unitMaximumMicroUSD:3000000,defaultModel:'gpt-5.6-luna',fullReportRegeneration:false},refillCheckoutAvailable:false,refillReviewRequired:'R12_MONTHLY_PROVIDER_CAP_RECONCILIATION'}:{}),reportPresentationOptions,reportPurchaseState};
     }),eligibleBundleProducts:standardBundleProducts()});
     const customerId=requireIdentity(context);
     if(action==='account') return json({success:true,...await commerceAccountProjection(env,customerId)});
@@ -106,9 +112,9 @@ export async function commerceApi(context,action){
     }
     // Client amount hints are ignored. Only the canonical product/language quote
     // below is persisted and sent to Stripe; unknown identity/price IDs still fail.
-    const allowed=new Set(['productId','selectedProducts','locale','context','acceptDigitalPolicy','reportLanguageMode','reportLocale','amount','surcharge','total','purchaseKind','subscriptionId','currency']);
+    const allowed=new Set(['productId','selectedProducts','locale','context','acceptDigitalPolicy','reportLanguageMode','reportLocale','amount','surcharge','total','purchaseKind','subscriptionId','currency','courseLocale']);
     if(Object.keys(body).some(k=>!allowed.has(k))) throw Object.assign(new Error('Only canonical product input is accepted.'),{status:422,code:'checkout_input_invalid'});
-    let product=commerceProduct(body.productId);const academyAccess=product.category==='ACADEMY'?await academyCheckoutBinding(env,product.courseId,localeFrom(body.locale)):null;const symbolicDeferred=isSymbolicReadingProduct(product)&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'&&product.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED';if(product.checkoutBlockedReason&&!symbolicDeferred)throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
+    let product=commerceProduct(body.productId);const academyAccess=product.category==='ACADEMY'?await academyCheckoutBinding(env,product.courseId,body.courseLocale,{currency:body.currency??'MYR'}):null;const symbolicDeferred=isSymbolicReadingProduct(product)&&env.PHIOS_SYMBOLIC_PAID_ONLINE_ENABLED==='true'&&product.checkoutBlockedReason==='SYMBOLIC_PAID_LLM_REVIEW_REQUIRED';if(product.checkoutBlockedReason&&!symbolicDeferred&&!(product.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'&&academyAccess))throw Object.assign(Error(product.checkoutBlockedReason),{status:product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503,code:product.checkoutBlockedReason});const selected=commerceSelection(product.productId,body.selectedProducts||[]);if(commerceEnvironment(env)==='QA'&&product.qaPriceRebindRequired&&!academyAccess)throw Object.assign(Error('QA price requires price-ID rebinding and verification.'),{status:503,code:'stripe_qa_price_rebinding_required'});
     if(!liveCommerceProductAvailable(env,product.productId))throw Object.assign(Error('This offering is not open for purchase.'),{status:503,code:'COMMERCE_PRODUCT_NOT_OPEN'});
     if(product.productId==='COM-SUBSCRIPTION-MONTHLY')await requireMembershipCheckoutReadiness(env);
     // A registered price does not establish that the private book can be delivered.
@@ -119,7 +125,8 @@ export async function commerceApi(context,action){
     // Context stores only an opaque existing report reference, never raw intake.
     const reference=body.context?.readingId;
     if(body.context&&(Object.keys(body.context).some(k=>!['readingId','reportIntentId'].includes(k))||(reference!==undefined&&(typeof reference!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(reference)))||(body.context.reportIntentId!==undefined&&(typeof body.context.reportIntentId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(body.context.reportIntentId))))) throw Object.assign(new Error('Invalid report reference.'),{status:422,code:'checkout_context_invalid'});
-    product=commerceStripeProduct(product,commerceEnvironment(env),body.currency??'MYR');
+    if(product.category!=='ACADEMY'&&body.courseLocale!==undefined)throw Object.assign(Error('ACADEMY_LANGUAGE_NOT_APPLICABLE'),{code:'ACADEMY_LANGUAGE_NOT_APPLICABLE',status:422});
+    product=commerceStripeProduct(product,commerceEnvironment(env),body.currency??'MYR',{locale:academyAccess?.purchasedLocale});
     await requireSalesCurrencyStorage(env,product.currency);
     const purchasedPresentation=isLanguageReport(product)?commerceReportQuote(product,body,selected):null;
     if(purchasedPresentation?.reportLanguageMode==='BILINGUAL'&&product.bilingualDeliveryReady===false)throw Object.assign(Error('REPORT_BILINGUAL_DELIVERY_ADMISSION_REQUIRED'),{code:'REPORT_BILINGUAL_DELIVERY_ADMISSION_REQUIRED',status:503});

@@ -72,6 +72,7 @@ export async function verifyCommerceQaPrice(env,product,fetcher){
  if(!/^price_[A-Za-z0-9]+$/.test(product?.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product?.qaProductId||''))throw Object.assign(Error('Sandbox price binding is required.'),{status:503,code:'stripe_qa_price_binding_required'});
  const p=await stripeRequest(env,`/prices/${encodeURIComponent(product.qaPriceId)}`,{fetcher});
  if(!['MYR','USD'].includes(product.currency)||p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!==product.currency.toLowerCase()||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(product.category==='ACADEMY'&&product.purchasedCourseLocale&&(p.metadata?.commerce_product_id!==product.productId||p.metadata?.course_id!==product.courseId||p.metadata?.purchased_locale!==product.purchasedCourseLocale))throw Object.assign(Error('ACADEMY_PRICE_LANGUAGE_MISMATCH'),{code:'ACADEMY_PRICE_LANGUAGE_MISMATCH',status:503});
  if(product.category==='BOOK'&&product.baseProductId&&(!p.metadata||p.metadata.commerce_product_id!==product.productId||p.metadata.language!==product.language||p.metadata.publication_book_code!=='BOOK-'+product.publicationVolume))throw Object.assign(Error('Sandbox book language identity does not match.'),{status:503,code:'stripe_qa_book_language_mismatch'});
  return{priceId:p.id,amountMinor:p.unit_amount,currency:p.currency,verified:true};
 }
@@ -151,6 +152,11 @@ export async function createCommerceCheckoutSession({env,product,order,customerI
   product=commerceStripeProduct(product,commerceEnvironment(env));
   const mode=product.billingType==='RECURRING'?'subscription':'payment';
   const metadata={order_id:order.checkout_attempt_id,commerce_product_id:product.productId,customer_id:order.customer_id,environment:commerceEnvironment(env),schema_version:'COM-STRIPE-R1',selected_reports:order.selected_products_json};
+  const academy=JSON.parse(order.context_json||'{}').academyAccess;
+  if(academy?.version==='ACADEMY_PURCHASE_ACCESS_V2'){
+   if(academy.courseId!==product.courseId||academy.purchasedLocale!==product.purchasedCourseLocale||academy.priceId!==product.qaPriceId||academy.stripeProductId!==product.qaProductId||academy.currency!==product.currency||academy.amountMinor!==product.amountMinor)throw Error('ACADEMY_ORDER_LANGUAGE_PRICE_MISMATCH');
+   Object.assign(metadata,{course_id:academy.courseId,purchased_locale:academy.purchasedLocale,academy_price_id:academy.priceId,language_policy_version:academy.languagePolicyVersion});
+  }
   const body=new URLSearchParams({mode,customer:customerId,'line_items[0][price]':product.qaPriceId,'line_items[0][quantity]':'1',success_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}`,cancel_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}&checkout=cancelled`,locale:locale==='zh-Hans'?'zh':'en'});
   // Fixed Owner prices must not be converted again by session-local Adaptive Pricing.
   body.set('adaptive_pricing[enabled]','false');
@@ -314,5 +320,6 @@ export async function verifyAcademyCommercePrice(env,product,fetcher){
  requireStripeCommerce(env);const selected=commerceStripeProduct(product,'LIVE');
  const price=await stripeRequest(env,'/prices/'+encodeURIComponent(selected.qaPriceId),{fetcher});
  if(price.id!==selected.qaPriceId||price.product!==selected.qaProductId||price.livemode!==true||price.active!==true||price.currency!==selected.currency.toLowerCase()||price.unit_amount!==selected.amountMinor||price.recurring||price.type&&price.type!=='one_time')throw Object.assign(Error('ACADEMY_LIVE_PRICE_MISMATCH'),{status:503,code:'ACADEMY_LIVE_PRICE_MISMATCH'});
+ if(selected.purchasedCourseLocale&&(price.metadata?.commerce_product_id!==selected.productId||price.metadata?.course_id!==selected.courseId||price.metadata?.purchased_locale!==selected.purchasedCourseLocale))throw Object.assign(Error('ACADEMY_PRICE_LANGUAGE_MISMATCH'),{code:'ACADEMY_PRICE_LANGUAGE_MISMATCH',status:503});
  return {priceId:price.id,amountMinor:price.unit_amount,currency:price.currency,verified:true};
 }

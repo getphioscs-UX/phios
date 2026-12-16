@@ -252,8 +252,8 @@ export function renderSymbolicReportPreview(host,{method,locale,reading,intake,f
   const add=(parent,tag,text)=>{const child=document.createElement(tag);child.textContent=text;parent.append(child);return child;};
   const tarot=method==='TAROT';
   add(node,'h2',tarot?t('PHI OS — Personalised Tarot Reading','PHI OS — 塔罗个性化解读'):t('PHI OS — Personalised I Ching Reading','PHI OS — 易经个性化解读'));
-  const price=tarot?'RM19':'RM39',count=headings[method].length;
-  add(node,'p',t(price+' · '+count+' Chapters · Private Online Reading · 4 Follow-up Questions',price+' · '+count+' 节 · 私人在线阅读 · 4 次追问'));
+  const count=headings[method].length,priceLine=add(node,'p',t('Reading price is loading…','正在读取阅读价格…'));state.catalogPriceDispose?.();
+  if(typeof window!=='undefined')import('../commerce-price-label.js').then(({installCatalogPriceLabel})=>{if(priceLine.isConnected)state.catalogPriceDispose=installCatalogPriceLabel(priceLine,tarot?'COM-READING-TAROT-FULL':'COM-READING-ICHING-FULL',{format:p=>{const price=new Intl.NumberFormat(zh?'zh-CN':'en',{style:'currency',currency:p.currency}).format(p.amountMinor/100);return t(price+' · '+count+' Chapters · Single-language base price · 4 Follow-up Questions',price+' · '+count+' 节 · 单语基础价 · 4 次追问');},unavailable:t('Current reading price is unavailable.','暂时无法读取当前阅读价格。')});});
   add(node,'p',t('The online basic reading uses your confirmed question and symbolic result. The full background is kept on this page and was not used to generate this reading.','在线基础阅读使用确认题与象征结果。完整背景只留在本页，未用于生成本次阅读。'));
   add(node,'p',tarot?t('Clarity, Comfort & Self-understanding','看清处境，理解自己，找到安定感'):t('Wisdom, Change & Inner Balance','理解变化，在进退中找回平衡'));
   add(node,'p',tarot?t('Explore how each card and the spread as a whole speak to your situation, your choices, and strengths you may have overlooked.','从逐牌解读与整体牌阵理解你的处境、可以做的选择，以及可能被你忽略的力量。'):t('Explore what the original hexagram and any moving lines and relating hexagram suggest about change, timing, and when to act or hold back.','从本卦、实际变爻及之卦（如有）理解变化与时机，体会何时行动、何时留有余地。'));

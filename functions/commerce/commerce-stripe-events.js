@@ -24,6 +24,7 @@ async function boundOrder(env,object){
   assert(binding&&id(object.customer)===binding.stripe_customer_id);
   let product;try{product=commerceOrderProduct(order);}catch{throw mismatch();}
   const bookPdf=orderBookPdfSource(order);if(bookPdf)assert(metadata.book_code===bookPdf.bookCode&&metadata.book_language===bookPdf.language&&metadata.book_source_sha256===bookPdf.sourceSha256);
+  const academy=JSON.parse(order.context_json||'{}').academyAccess;if(academy?.version==='ACADEMY_PURCHASE_ACCESS_V2')assert(metadata.course_id===academy.courseId&&metadata.purchased_locale===academy.purchasedLocale&&metadata.academy_price_id===academy.priceId&&metadata.language_policy_version===academy.languagePolicyVersion);
   const presentation=validateOrderReportPresentation(product,order);
   if(presentation)for(const key of ['reportLanguageMode','reportLocale','pricingVersion','modifierRule','surchargeAmountMinor'])assert(metadata[key]===String(presentation[key]));
   assert(order.amount_minor===(presentation?.amountMinor??product.amountMinor)&&order.currency===product.currency&&order.qa_price_id===product.qaPriceId);

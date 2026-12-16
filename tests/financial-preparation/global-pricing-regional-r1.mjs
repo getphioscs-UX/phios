@@ -32,14 +32,15 @@ test('candidate EU/US do not admit unverified global file processing',()=>{
 import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import {createSqliteD1Adapter,loadRuntimeMigrations} from '../../scripts/runtime-migration-loader.mjs';
-import {createCommerceOrder,fulfillCommerceOrder} from '../../functions/commerce/book-commerce-store.js';
+import {createCommerceOrder,fulfillCommerceOrder,refundCommerceOrder} from '../../functions/commerce/book-commerce-store.js';
 import {grantContinuityQuota,readContinuityQuota} from '../../functions/personal-reading/continuity/continuity-quota-d1.js';
 import {createCommerceCheckoutSession} from '../../functions/commerce/stripe-client.js';
 test('USD and legacy MYR purchases persist their own currency and same original period cap',async()=>{
  const sql=new DatabaseSync(':memory:');try{
  for(const m of loadRuntimeMigrations(process.cwd()).migrations)sql.exec(m.sql);
  sql.exec(fs.readFileSync('db/migration-candidates/0018_continuity_quota_units.sql','utf8'));
- const env={RUNTIME_DB:createSqliteD1Adapter(sql),STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_synthetic_no_network'};await assert.rejects(requireSalesCurrencyStorage(env,'USD'),/MIGRATION_REQUIRED/);await requireSalesCurrencyStorage(env,'MYR');const now=Date.now(),clock=()=>now,end=Math.floor(now/1000)+86400,start=end-90000,ts=new Date(now).toISOString();
+ sql.exec(fs.readFileSync('db/migration-candidates/0022_continuity_source_revocation.sql','utf8'));sql.prepare('INSERT INTO runtime_migration_history(version,name,file_name,checksum,applied_at) VALUES(?,?,?,?,?)').run(22,'continuity_source_revocation','db/migration-candidates/0022_continuity_source_revocation.sql','f226fc9f7243d95caf33051bff3f98a4c06f3c553d88f5aa725f20e44501c65d',new Date().toISOString());
+ const env={RUNTIME_DB:createSqliteD1Adapter(sql),STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_synthetic_no_network',PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION:'CONTINUITY_SOURCE_REVOCATION_V22'};await assert.rejects(requireSalesCurrencyStorage(env,'USD'),/MIGRATION_REQUIRED/);await requireSalesCurrencyStorage(env,'MYR');const now=Date.now(),clock=()=>now,end=Math.floor(now/1000)+86400,start=end-90000,ts=new Date(now).toISOString();
  for(const currency of ['MYR','USD']){
   if(currency==='USD'){sql.exec('BEGIN IMMEDIATE');try{sql.exec(fs.readFileSync('db/migration-candidates/0024_global_sales_currency_r1.sql','utf8'));sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);assert.equal(sql.prepare("SELECT COUNT(*) n FROM commerce_purchases WHERE currency='MYR'").get().n,1);await requireSalesCurrencyStorage(env,'USD');}
   const owner='owner-'+currency,canonical=commerceProduct('COM-SUBSCRIPTION-MONTHLY'),selected=commerceStripeProduct(canonical,'QA',currency);
@@ -54,6 +55,9 @@ test('USD and legacy MYR purchases persist their own currency and same original 
   const grant={ownerAccountId:owner,subscriptionId:'sub_'+currency,sourceId:'in_'+currency,kind:'INVOICE',purchaseId:purchase.purchase_id,periodStart:start,periodEnd:end};
   await grantContinuityQuota(env,grant,clock);await grantContinuityQuota(env,grant,clock);
   const quota=await readContinuityQuota(env,owner,clock);assert.equal(quota.units.length,1);assert.equal(quota.units[0].maximum_micro_usd,3000000);
+  const charge={id:'ch_'+currency,payment_intent:'pi_'+currency,invoice:'in_'+currency,customer:'cus_'+currency,currency:currency.toLowerCase(),amount:selected.amountMinor,amount_refunded:selected.amountMinor,refunded:true};
+  const refunded=await refundCommerceOrder(env,charge,{fetcher:async()=>{throw Error('UNEXPECTED_NETWORK');}});assert.equal(refunded.sourceRevoked,true);assert.equal((await readContinuityQuota(env,owner,clock)).units.length,0);assert.equal((await refundCommerceOrder(env,charge)).replay,true);
+
  }
  assert.equal(sql.prepare('SELECT COUNT(*) n FROM provider_product_cost_entries').get().n,0);
  }finally{sql.close();}
@@ -65,12 +69,14 @@ test('USD catalogue exposes fixed prices but preserves unready storage and produ
  const response=await commerceApi({request:new Request('https://getphios.com/api/commerce-catalog?currency=USD'),env:{STRIPE_ENVIRONMENT:'QA'}},'catalog');
  assert.equal(response.status,200);const data=await response.json();assert.equal(data.salesCurrency,'USD');
  const member=data.products.find(p=>p.productId==='COM-SUBSCRIPTION-MONTHLY');assert.equal(member.currency,'USD');assert.equal(member.amountMinor,500);assert.equal(member.checkoutAvailable,false);
- assert.equal(data.products.some(p=>Object.hasOwn(p,'currencyPriceBindings')),false);
+ assert.equal(data.products.some(p=>Object.hasOwn(p,'currencyPriceBindings')),false);assert.equal(data.products.filter(p=>p.category==='ACADEMY').length,9);for(const p of data.products.filter(p=>p.category==='ACADEMY')){assert.equal(p.academyLanguageOffers.length,2);assert(p.titleZh);assert.equal(p.academyLanguageOffers.every(o=>o.checkoutAvailable===false),true);}
  for(const p of data.products)assert.equal(p.checkoutAvailable,false);
 });
 import {commerceReportQuote,validateOrderReportPresentation} from '../../functions/commerce/report-presentation.js';
+import {quoteReportPresentation} from '../../functions/pws/commercial/report-successor-contract.js';
 test('Financial optional language quotes and exact Checkout wire: USD19/22 and MYR69/79',async()=>{
  const canonical=commerceProduct('COM-REPORT-FINANCIAL-FULL');
+ const legacy=quoteReportPresentation('FINANCIAL_FULL_REPORT',{reportLanguageMode:'BILINGUAL',reportLocale:'bilingual'},[],'FINANCE-RM69-2026-10-20',true);assert.equal(legacy.amountMinor,6900);assert.equal(legacy.reportLanguageMode,'BILINGUAL');assert.deepEqual(validateOrderReportPresentation(canonical,{currency:'MYR',amount_minor:6900,context_json:JSON.stringify({reportPresentation:legacy}),selected_products_json:'[]'}),legacy);
  for(const currency of ['USD','MYR'])for(const bilingual of [false,true]){
   const product=commerceStripeProduct(canonical,'LIVE',currency),input={currency,reportLocale:bilingual?'bilingual':'en',reportLanguageMode:bilingual?'BILINGUAL':'SINGLE'},quote=commerceReportQuote(product,input);
   const expected=currency==='USD'?(bilingual?2200:1900):(bilingual?7900:6900);assert.equal(quote.amountMinor,expected);assert.equal(quote.surchargeAmountMinor,bilingual?(currency==='USD'?300:1000):0);
@@ -78,5 +84,11 @@ test('Financial optional language quotes and exact Checkout wire: USD19/22 and M
   let wire;await createCommerceCheckoutSession({env:{STRIPE_ENVIRONMENT:'LIVE',STRIPE_SECRET_KEY:'sk_live_synthetic_no_network',PHIOS_COMMERCE_LIVE_ENABLED:'true',PHIOS_D1_MAINTENANCE_MODE:'OFF',PHIOS_COMMERCE_LIVE_PRODUCTS_JSON:JSON.stringify([canonical.productId])},product,order,customerId:'cus_synthetic',origin:'https://phios.test',locale:'en',idempotencyKey:'synthetic-'+currency+bilingual,fetcher:async(url,options)=>{wire=new URLSearchParams(options.body);return Response.json({id:'cs_synthetic',livemode:true});}});
   assert.equal(wire.get('line_items[0][price]'),product.qaPriceId);assert.equal(wire.get('line_items[1][price_data][unit_amount]'),bilingual?String(currency==='USD'?300:1000):null);assert.equal(wire.get('line_items[1][price_data][currency]'),bilingual?currency.toLowerCase():null);assert.equal(wire.get('adaptive_pricing[enabled]'),'false');
   assert.throws(()=>validateOrderReportPresentation(product,{...order,amount_minor:expected+1}),/mismatch/);
+ }
+});
+
+test('metadata-admitted Numerology and bundles add USD3 once, without folding the surcharge into the global base map',()=>{
+ for(const [id,base,selected] of [['COM-REPORT-NUMEROLOGY-FULL',1900,[]],['COM-REPORT-BUNDLE-2',3900,['COM-REPORT-BAZI-FULL','COM-REPORT-ZIWEI-FULL']],['COM-REPORT-BUNDLE-3',5900,['COM-REPORT-BAZI-FULL','COM-REPORT-ZIWEI-FULL','COM-REPORT-ASTROLOGY-FULL']]]){
+  const p=commerceProduct(id),q=commerceReportQuote(p,{currency:'USD',reportLanguageMode:'BILINGUAL',reportLocale:'bilingual'},selected);assert.equal(q.baseAmountMinor,base);assert.equal(q.surchargeAmountMinor,300);assert.equal(q.amountMinor,base+300);assert.equal(q.baseMyrPresentation.surchargeAmountMinor,1000);
  }
 });

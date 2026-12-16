@@ -27,10 +27,10 @@ export function normalizeReportPresentation(input={}) {
 }
 export function quoteReportPresentation(productId,input,selectedProductIds=[],pricingVersion=productId==='CROSS_FULL_REPORT'?CROSS_FULL_ECONOMICS_VERSION:productId==='FINANCIAL_FULL_REPORT'?'FINANCE-RM69-2026-10-20':['TAROT_FULL_REPORT','ICHING_FULL_REPORT'].includes(productId)?'PERSONAL-EVIDENCE-READING-R1.2':REPORT_LANGUAGE_PRICING_VERSION, historicalOrder=false) {
  if(pricingVersion==='MULTILINGUAL-COMMERCIAL-R1'){
-  const amounts={TAROT_FULL_REPORT:1900,ICHING_FULL_REPORT:3900,FINANCIAL_FULL_REPORT:6900};
-  if(!Object.hasOwn(amounts,productId)||selectedProductIds.length)throw Error('MULTILINGUAL_PRODUCT_NOT_ADMITTED');
+  const amounts={TAROT_FULL_REPORT:1900,ICHING_FULL_REPORT:3900,FINANCIAL_FULL_REPORT:6900,NUMEROLOGY_FULL_REPORT:5900,BUNDLE_2:15900,BUNDLE_3:21900};
+  if(!Object.hasOwn(amounts,productId))throw Error('MULTILINGUAL_PRODUCT_NOT_ADMITTED');const plan=mapReportEntitlements(productId,selectedProductIds);
   const presentation=normalizeReportPresentation(input),baseAmountMinor=amounts[productId],surchargeAmountMinor=presentation.reportLanguageMode==='BILINGUAL'?1000:0;
-  return freeze({...presentation,productId,currency:'MYR',baseAmountMinor,surchargeAmountMinor,amountMinor:baseAmountMinor+surchargeAmountMinor,pricingVersion,modifierRule:surchargeAmountMinor?'INDIVIDUAL_BILINGUAL':'SINGLE_NO_SURCHARGE',selectedProductIds:[productId]});
+  return freeze({...presentation,productId,currency:'MYR',baseAmountMinor,surchargeAmountMinor,amountMinor:baseAmountMinor+surchargeAmountMinor,pricingVersion,modifierRule:surchargeAmountMinor?'INDIVIDUAL_BILINGUAL':'SINGLE_NO_SURCHARGE',selectedProductIds:plan.selectedProductIds});
  }
  if(productId==='CROSS_FULL_REPORT'&&[CROSS_FULL_ECONOMICS_VERSION,REPORT_LANGUAGE_PRICING_VERSION].includes(pricingVersion)){
   const presentation=normalizeReportPresentation(input),plan=mapReportEntitlements(productId,selectedProductIds);
