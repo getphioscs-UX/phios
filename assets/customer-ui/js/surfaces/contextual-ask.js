@@ -20,6 +20,7 @@ const sourceClassLabel=value=>({
   OFFICIAL_REFERENCE:tr('Official reference','官方参考'),
   GOVERNED_KNOWLEDGE:tr('PHI OS knowledge','PHI OS 知识'),
   CURRENT_PUBLIC_FACT:tr('Current public information','当前公共信息'),
+  DATED_PUBLIC_REFERENCE:tr('Dated public source','注明时期的公共来源'),
   CURRENT_REALITY:tr('Current situation','当前处境'),
   SELF_REPORTED_CURRENT_REALITY:tr('Your current situation','你提供的当前处境'),
   SYMBOLIC_INTERPRETIVE:tr('Interpretive reading','解释性读取'),
@@ -158,6 +159,7 @@ function temporalCard(label,items,current=false){
 }
 
 function renderTemporal(){
+  if(view?.publicDatedObservations?.length){document.querySelector('[data-cx-current-vs-stable]').innerHTML='<div class="cx-p1-callout"><strong>'+esc(tr('Dated public observations','注明时期的公共观察'))+'</strong>'+view.publicDatedObservations.map(r=>'<p>'+esc(r.country)+' · '+esc(r.title)+' · '+esc(r.period)+'</p>').join('')+'<p>'+esc(tr('Statistical periods and source retrieval dates are different. These observations are not live quotes or personal findings.','统计期间与来源读取日期不同；这些观察不是实时报价或对个人的判断。'))+'</p></div>';const n=document.querySelector('[data-cx-current-facts-disclosure]');if(n)n.innerHTML='';return;}
   const temporal=view?.answerStructure?.currentVsStable||{};
   document.querySelector('[data-cx-current-vs-stable]').innerHTML=temporalCard(tr('Current / time-sensitive','当前／时间敏感'),temporal.current,true)+temporalCard(tr('Reference / generated earlier','参考／较早生成'),temporal.stable,false);
   const facts=view?.currentFacts||{};
