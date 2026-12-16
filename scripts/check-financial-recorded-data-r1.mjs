@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {validateRecordedData,recordedFinancialSnapshot} from '../functions/account/financial-recorded-data-r1.js';
 import {parseRecordedFinancialCsv,recordedFinancialCsv} from '../assets/customer-ui/js/surfaces/financial-recorded-csv.js';
+import {renderRecordedFinancialSnapshot} from '../assets/customer-ui/js/surfaces/financial-recorded-snapshot.js';
 const base={version:'FINANCIAL_RECORDED_DATA_R1',scope:'PERSONAL',currency:'MYR',period:'2026-12',entries:[],summaries:[],plans:[],balances:[],goals:[],reviewedPeriods:[]};
 const row=(id,kind,minor,extra={})=>({id,date:'2026-12-10',currency:'MYR',kind,minor,category:'OTHER',label:id,reviewed:false,...extra});
 const data=structuredClone(base);data.entries=[row('salary','INCOME',1200000),row('daily','EXPENSE',8000),row('housing','EXPENSE',792000),row('other','EXPENSE',200000),row('own-transfer','TRANSFER',999999)];
@@ -20,4 +21,5 @@ const imported=parseRecordedFinancialCsv(csv);assert.equal(imported[1].label,'Kn
 assert.throws(()=>parseRecordedFinancialCsv(csv+csv.split('\r\n')[1]+'\r\n'),/CSV_ROW/);assert.throws(()=>parseRecordedFinancialCsv(csv.replace('10000.00','-10000')),/CSV_ROW/);assert.throws(()=>parseRecordedFinancialCsv(csv.replace('2026-12-02','2026-02-30')),/CSV_ROW/);
 assert(recordedFinancialCsv([{...imported[0],label:'=HYPERLINK("untrusted")'}]).includes("'=HYPERLINK"));
 const expenseOnly=structuredClone(base);expenseOnly.entries=[row('only','EXPENSE',1)];assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).incomeMinor,null);expenseOnly.reviewedPeriods=['MYR:2026-12'];assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).reviewState,'PARTIAL');expenseOnly.entries[0].reviewed=true;assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).incomeMinor,0);
+globalThis.document={documentElement:{lang:'en'}};const cents=structuredClone(base);cents.entries=[row('one','INCOME',10000),row('two','EXPENSE',9999)];const rendered=renderRecordedFinancialSnapshot(recordedFinancialSnapshot(cents,{asOfDate:'2026-12-31'}),{version:1});assert(rendered.includes('99.99')&&rendered.includes('0.01'),'customer display must preserve actual minor units');delete globalThis.document;
 console.log('PASS recorded financial sources: RM10000 outflow, RM2000 surplus, dated RM30000 stock, transfer/plan/currency isolation, immutable prior view, unknowns, summary overlap, references and scope rejection. No storage or Provider calls.');
