@@ -63,3 +63,22 @@ same filename does not preserve approval.
 
 A ZIP, a GitHub file, a passing Cloudflare build or a reachable page is not
 evidence of editorial approval.
+
+## Publishing review levels for Articles, Academy and Books
+
+Owner decision 2026-12-16, Publishing Review and Release R1. Classify each item by its effect on meaning, evidence, visibility, reader action and access rights. Use the highest applicable level.
+
+| Level | Scope | Review |
+| --- | --- | --- |
+| L0 | Layout, accessibility, responsive images or player controls with the same meaning and access | Run the affected functional and visual checks. No per-item review. |
+| L1 | Unambiguous spelling and punctuation, equivalent wording or headings, subtitle timing, links to the same approved edition, ordering of already admitted recommendations | Standing editorial permission. Record the actual diff and verify meaning, attribution, locale, target and access. Apply the relevant existing admission controls. |
+| L2 | New article, chapter, video, course, translation, teaching example, substantive rewrite, new cover design or authorized-scope preview revision | Use the existing review entry to submit one batch with a summary, before/after, preview, sources and intended use. Preserve item exclusions and review only changed items or dependencies. |
+| L3 | Facts, evidence conclusions, definitions, professional advice, source or copyright rights, official editions and eISBN, private material, protected controls, price or entitlement | List each decision explicitly in the same review. Obtain the relevant owner, source owner, professional or platform maintainer decision where required. Keep pending items gated. |
+
+Record the stable identity, language or edition, existing approval reference, level and reason, precise before/after SHA, scope and affected dependencies in the existing review and release evidence. For Articles use Article ID and Locale. For Academy use Course/Video ID, locale, asset version and free/paid access. For Books use Volume ID, Language Edition ID, content version and preview/publication scope. Test each surface through its existing viewer, player or preview reader and its access checks where applicable.
+
+A rebuild, unrelated commit or CI retry with identical approved content, language, source rights and use inherits the recorded decision. A changed media object needs reliable version evidence even at the same URL. A replacement within a reviewed batch reopens that item and affected dependencies. Missing, revoked, expired or pending approval stays gated. Editorial authority and deployment authorization are separate. Human acceptance requires a real human decision bound to its exact scope and evidence.
+
+Spacing and caption timing are routine when the content is preserved. Clear spelling fixes can use standing L1 permission. New text and new translations go to one L2 batch. A changed negation, unit, factual conclusion, rights restriction or free-to-paid switch gets explicit review. A wrong language, private source, revoked item or arbitrary digest drift fails admission. An exact-byte gate continues to require its native evidence. If it lacks a supported L0/L1 successor, submit one L3 proposal for the smallest scoped extension with exact predecessor and new bytes, negative fixtures, and rollback. Preserve the prior record and refuse unrelated changes.
+
+Use the existing review entry for completed routine changes, batches awaiting a decision and named exceptions. Keep internal evidence separate from customer content. Existing excerpt, payment, preview, source and professional boundaries continue to apply.
