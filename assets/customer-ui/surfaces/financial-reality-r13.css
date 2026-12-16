@@ -57,3 +57,17 @@
 /* Keep Financial mobile grid children within their own columns. */
 [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav button,[data-cx-surface="FINANCIAL_REALITY"] .cx-card{min-width:0}
 @media(max-width:700px){[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* The recorded-data report is a full-width account workspace, not an intake
+   grid child. Keep its mobile reading measure inside the existing shell. */
+#financial-records [data-recorded-report]{min-width:0;gap:24px}
+#financial-records [data-recorded-report]>nav{display:flex;flex-wrap:wrap;gap:8px 16px;line-height:1.7}
+#financial-records [data-recorded-report]>section{min-width:0;scroll-margin-top:100px}
+#financial-records [data-recorded-report] h3{margin-top:0}
+#financial-records .cx-p1-financial-table{width:100%;overflow-wrap:anywhere}
+@media(max-width:700px){
+ #financial-records>.cx-container{padding:18px;width:calc(100% - 24px)}
+ #financial-records [data-recorded-report]>section{padding:16px}
+ #financial-records .cx-p1-fields{grid-template-columns:minmax(0,1fr)}
+ #financial-records [data-recorded-report]>nav{font-size:14px}
+}

@@ -23,6 +23,10 @@ export async function buildFinancialReportEvidence(context,{savedDraftRef,grantI
  if(!['en','zh-Hans'].includes(language)||!Number.isInteger(savedDraftRef?.version))fail('FINANCE_REPORT_SCOPE_INVALID');
  await requireFinancialGrant(context,{grantId,source:savedDraftRef,purpose:'REPORT',language,scopes:['people','incomeStreams','expenses','assets','liabilities','guarantees','policies','goals','assumptions']});
  const source=await loadOwnedDraft(context,{draftId:savedDraftRef.draftId,version:savedDraftRef.version,expectedRef:savedDraftRef,kind:'FINANCIAL'});
+ // Recorded-data snapshots use their server-derived source. Never fall back to
+ // older scalar/inventory inputs while the detailed publication adapter is
+ // being admitted; the free recorded snapshot remains independently usable.
+ if(source.payload.recordedData)fail('FINANCE_RECORDED_REPORT_SOURCE_ADAPTER_REQUIRED');
  const response=await context.env.ASSETS.fetch(new Request(new URL('/content/financial/analysis-runtime/policies/financial-analysis-policy-set-base-v1.json',context.request.url)));if(!response.ok)fail('FAR_POLICY_UNAVAILABLE');
  const enriched=publicationVersion===FINANCE_R31_VERSION;
  const safe=enriched?r31Source(source.payload,{admittedSubjectIds:context.env.PHIOS_ENVIRONMENT==='local-test'?(context.data?.syntheticAdmittedSubjectIds||[]):[]}):null;
