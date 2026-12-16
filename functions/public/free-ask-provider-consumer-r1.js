@@ -71,7 +71,8 @@ export async function createFreeAskPublicProvider({env={},question,locale='en',b
  let budget;try{budget=budgetFactory(env,{clock:()=>reserveTime??clock()});}catch{return null;}
  if(!budget||!['reserve','claim','settle','unknown','read'].every(k=>typeof budget[k]==='function'))return null;
  if(FREE_ASK_MONTHLY_POLICY.model!==FREE_ASK_MODEL||FREE_ASK_MONTHLY_POLICY.maximumMicroUSD!==10000000)return null;
- const admitted=freeAskPublicSources(bundle).map(s=>({...s,text:clean(s.text)}));
+ const publicSources=freeAskPublicSources(bundle),completeWorldSourceIds=new Set(publicSources.filter(isVerifiedWorldEvidenceSource).map(s=>s.sourceId));
+ const admitted=publicSources.map(s=>({...s,text:clean(s.text)}));
  const byId=new Map(admitted.map(s=>[s.sourceId,s]));
  let attempted=false,invoked=false,usageState='NOT_INVOKED';
  const budgetedFetch=async(url,init={})=>{
@@ -122,7 +123,9 @@ export async function createFreeAskPublicProvider({env={},question,locale='en',b
  const gateway=createKirR2ModelGateway({env:{OPENAI_API_KEY:env.OPENAI_API_KEY,PHIOS_KIR_R2_OPENAI_MODEL:FREE_ASK_MODEL},fetcher:budgetedFetch,forceProvider:'OPENAI_LUNA'});
  const provider=async({payload={}}={})=>{
   const rows=[...(payload.evidencePack?.primaryEvidence||[]),...(payload.evidencePack?.supportingEvidence||[])];
-  const selected=[...new Map(rows.filter(r=>{const trusted=byId.get(r.sourceId);return trusted&&clean(r.text).length>=6&&trusted.text.includes(clean(r.text));}).map(r=>[r.sourceId,byId.get(r.sourceId)])).values()];
+  // Ranked background must not remove the other country or period from the
+  // requested comparison. The original full-wire token/cost guard still runs.
+  const selected=[...new Map([...admitted.filter(s=>completeWorldSourceIds.has(s.sourceId)),...rows.filter(r=>{const trusted=byId.get(r.sourceId);return trusted&&clean(r.text).length>=6&&trusted.text.includes(clean(r.text));}).map(r=>byId.get(r.sourceId))].map(s=>[s.sourceId,s])).values()];
   if(selected.length<2)stop('FREE_ASK_INSUFFICIENT_ADMITTED_PUBLIC_EVIDENCE');
   // No private allowedContext or unverified profile expansion reaches the model.
   return gateway({model:'LUNA',payload:{question,locale,...(isVerifiedPublicKnowledgeFollowUp(publicFollowUpContext)?{publicConversation:{previousQuestion:publicFollowUpContext.question}}:{}),evidencePack:{primaryEvidence:selected.slice(0,2),supportingEvidence:selected.slice(2)},allowedContext:null,answerContract:{questionType:payload.answerContract?.questionType||'OTHER'}}});

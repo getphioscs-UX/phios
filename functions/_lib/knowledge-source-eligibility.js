@@ -1,6 +1,7 @@
 import {manuscriptMetadataRaw} from '../knowledge-runtime/current-manuscript-server-metadata.js';
 import {experimentAllows} from '../knowledge-runtime/manuscript-experiment-access.js';
 import {CURRENT_CHAPTER_ADMISSION_OWNER,admittedManuscriptScopes} from './manuscript-current-admission.js';
+import {isVerifiedWorldEvidenceSource} from './world-country-evidence.js';
 
 const denyStates=new Set(['NOT_ACTIVATED','WITHHELD','DENIED','UNKNOWN','REJECTED','STALE']);
 const kinds=/^(?:PUBLISHED_CANONICAL_ARTICLE|COMPLETED_MANUSCRIPT|REGISTERED_FIGURE_SEMANTICS|REGISTERED_CONCEPT|PUBLIC_CONTEXT|EXTERNAL_AUTHORITY|CURRENT_AUTHORITY|STRUCTURED_KNOWLEDGE_OBJECT|BOOK6_ACCEPTED_CURRENT_DOSSIER|BOOK6_VALIDATED_ADMITTED_PROVIDER_EVIDENCE|CIVILIZATION_ATLAS_[A-Z_]+)$/;
@@ -50,7 +51,10 @@ export function safeSources(input){
   // Distinct server-selected article sentences may share a paragraph anchor.
   // Keep their exact fragment identity; href-level dedupe otherwise drops facts.
   const selectedFragment=source.sourceType==='PUBLISHED_CANONICAL_ARTICLE'&&source.selected===true&&Number.isInteger(source.selectedRelevanceRank)&&clean(source.fragmentCode);
-  const key=source.sectionCode?source.sourceType+'|'+source.bookCode+'|'+source.sectionCode:source.sourceType+'|'+(selectedFragment?identity:(clean(source.href||source.sourceUrl)||identity));
+  // A bulk statistical URL can contain distinct countries and periods. Only
+  // request-verified World facts retain their exact identities at this seam.
+  const selectedWorldFact=isVerifiedWorldEvidenceSource(source);
+  const key=source.sectionCode?source.sourceType+'|'+source.bookCode+'|'+source.sectionCode:source.sourceType+'|'+(selectedFragment||selectedWorldFact?identity:(clean(source.href||source.sourceUrl)||identity));
   valid.push({...source,sourceId:source.sourceId||identity,text:body,_sourceKey:key});
  }
  valid.sort((a,b)=>a._sourceKey.localeCompare(b._sourceKey)||a.text.localeCompare(b.text));

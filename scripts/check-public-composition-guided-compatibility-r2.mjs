@@ -4,10 +4,11 @@ import {createHash} from 'node:crypto';
 import {composeDeterministicKapAnswer} from '../functions/_lib/knowledge-answer-composition.js';
 import {evaluateGuidedReadingEligibility,createMinimalClarifyingQuestions} from '../functions/_lib/knowledge-guided-reading.js';
 import {localProductHistoricalInput} from './lib/pr26-local-product-source-successor-r1.mjs';
+import {worldPublicAuditPredecessor} from './lib/world-public-exact-audit-input-r1.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex'),root='content/knowledge/answer-projection';
 const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
 const record=read('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/PR26-PRODUCT-COMPATIBILITY-SUCCESSOR-R2.json');
-for(const row of record.rows){const raw=fs.readFileSync(row.path);assert.equal(hash(raw),row.afterSHA256);localProductHistoricalInput(row.path,raw);}
+for(const row of record.rows){const raw=worldPublicAuditPredecessor(row.path,fs.readFileSync(row.path));assert.equal(hash(raw),row.afterSHA256);localProductHistoricalInput(row.path,raw);}
 const bundle=read(root+'/fixtures/knowledge-grounding-bundle.valid.json'),coverage=read(root+'/fixtures/kap-coverage-decision.valid.json'),expected=read(root+'/fixtures/question-scoped-knowledge-answer.strong.valid.json');
 const now=new Date('2026-08-14T02:00:00Z');
 const publicAnswer=composeDeterministicKapAnswer({bundle,coverageDecision:coverage,depth:'STANDARD',now});
