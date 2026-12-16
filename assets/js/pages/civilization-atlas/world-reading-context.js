@@ -1,3 +1,5 @@
+import {parseWorldQuestion} from './world-journey-state-r3.js';
+import {WORLD_COUNTRIES,countriesInQuestion} from './world-country-search.js';
 import {worldPublicCopy} from './world-public-copy.js';
 import {buildAtlasAskContext} from './atlas-ask-context.js';
 import {atlasUrlFromState,reconfigurationAtlasUrlFromState} from './atlas-url-state.js';
@@ -37,7 +39,7 @@ export function currentProjectionState(value){
 export function stableWorldURL(book,state,currentUrl){const u=(book==='BOOK-5'?atlasUrlFromState:reconfigurationAtlasUrlFromState)(currentUrl,state);if(book==='BOOK-6')u.searchParams.set('view','reconfiguration');return u.pathname+u.search+u.hash;}
 // Gate3-P1: bounded public evidence intents. Questions stay in caller memory.
 export const WORLD_ANSWER_INTENTS=Object.freeze(['hmda','standards','income','my-cohort','mechanism','comparison','coverage','unsupported']);
-export function worldQuestionPlan(question,{region='GLOBAL',year=2024,intent=null,period=null}={}){
+export function worldHousingQuestionPlan(question,{region='GLOBAL',year=2024,intent=null,period=null}={}){
  const q=String(question||'').trim();let countries=[];
  for(const [id,re] of [['USA',/美国|\bUSA\b|United States|American|HMDA|SLOOS/i],['MYS',/马来西亚|Malaysia|\bOPR\b/i],['CHN',/中国|China|Chinese/i],['JPN',/日本|Japan|Japanese|日元|\byen\b/i]])if(re.test(q)||(id==='USA'&&/\bUS\b/.test(q)))countries.push(id);
  let country=!intent&&countries.length===1?countries[0]:region;const years=[...new Set(q.match(/\b(?:19|20)\d{2}\b/g)||[])];const selectedPeriod=period||years[0]||String(year);let selected=intent;
@@ -112,4 +114,60 @@ export function composeWorldAnswer(plan,evidence,locale='en'){
  if(explanation&&['income','mechanism'].includes(plan.intent)){answer.mechanism.push(explanation.text);answer.relatedSources.push({href:explanation.canonicalUrl,label:t('PHI OS已发布解释','PHI OS published explanation'),kind:'interpretation',hash:explanation.rawArtifactHash});}
  if(answer.observations.length)answer.limits.push(t('这是注明版本的历史观察，不是实时数据；发布日期未保留的项目明确显示未知。','These are historical observations in a named vintage, not live data. Unretained publication dates remain explicitly unknown.'));
  answer.suggestedFollowUps=[t('这些数字的统计对象和分母是什么？','What population and denominator do these numbers describe?')];return answer;
+}
+
+// Query routing over the same canonical geography and indicator owner. Patterns
+// choose measures, never supply factual answers or substitute a country.
+export const WORLD_TOPIC_MEASURES=Object.freeze([
+ ['NY.GDP.PCAP.CD','economy',/GDP\s*(?:per\s*capita|per\s*person)|人均\s*GDP|人均国内生产总值/i],
+ ['NY.GDP.MKTP.KD.ZG','economy',/GDP.{0,15}(?:growth|增长|增長)|(?:growth|增长|增長).{0,15}GDP|经济增长|經濟增長/i],
+ ['NY.GDP.MKTP.CD','economy',/\bGDP\b|国内生产总值|國內生產總值/i],
+ ['FP.CPI.TOTL.ZG','economy',/inflation|deflation|CPI|通胀|通脹|物价|物價|消费价格|消費價格/i],
+ ['PA.NUS.FCRF','economy',/exchange|currency|dollar|\bUSD\b|\bMYR\b|美元|汇率|匯率|令吉/i],
+ ['FI.RES.TOTL.CD','economy',/reserves|国际储备|國際儲備/i],
+ ['NY.GNS.ICTR.ZS','economy',/savings|储蓄|儲蓄/i],
+ ['SP.POP.TOTL','people',/population|人口/i],
+ ['SP.POP.65UP.TO.ZS','people',/aging|ageing|older|老龄|老齡|老年|照护|照護/i],
+ ['SL.UEM.TOTL.ZS','people',/unemployment|失业|失業/i],
+ ['SL.EMP.TOTL.SP.ZS','people',/employment|labou?r|就业|就業|劳动|勞動/i],
+ ['SE.SEC.ENRR','people',/education|school|教育|入学|入學/i],
+ ['SH.XPD.CHEX.GD.ZS','people',/health|medical|healthcare|医疗|醫療|卫生|衛生/i],
+ ['NE.EXP.GNFS.ZS','trade',/exports?|trade|出口|贸易|貿易/i],
+ ['NE.IMP.GNFS.ZS','trade',/imports?|trade|进口|進口|贸易|貿易/i],
+ ['NV.IND.TOTL.ZS','trade',/industr|产业|產業|工业|工業/i],
+ ['NV.IND.MANF.ZS','trade',/manufactur|制造|製造|产业结构|產業結構/i],
+ ['EG.ELC.ACCS.ZS','energy',/electric|power|energy|电力|電力|能源|供电|供電/i],
+ ['EG.FEC.RNEW.ZS','energy',/renewable|energy|可再生|能源/i],
+ ['EG.USE.PCAP.KG.OE','energy',/energy|能源|用能/i],
+ ['NY.GDP.PETR.RT.ZS','energy',/oil|petroleum|油价|油價|石油/i],
+ ['AG.PRD.FOOD.XD','food',/food|agricultur|粮食|糧食|农业|農業/i],
+ ['ER.H2O.FWTL.ZS','food',/water|水资源|水資源|取水/i],
+ ['GC.DOD.TOTL.GD.ZS','institutions',/public debt|government debt|国债|國債|公共债务|公共債務|政府债务|政府債務/i],
+ ['GC.XPN.TOTL.GD.ZS','institutions',/public service|government spending|公共服务|公共服務|政府支出|财政|財政/i],
+ ['GC.REV.XGRT.GD.ZS','institutions',/government revenue|tax|政府收入|税收|稅收/i],
+ ['GC.BAL.CASH.GD.ZS','institutions',/deficit|surplus|赤字|财政余额|財政餘額/i]
+]);
+export function worldQuestionPlan(question,{region='GLOBAL',year=null,intent=null,period=null,previous=null,now=new Date()}={}){
+ const q=String(question||'').trim(),legacyHousing=/HMDA|SLOOS|房贷|房貸|mortgage|housing.credit|loan approval|贷款批准/i.test(q);
+ if(legacyHousing)return {...worldHousingQuestionPlan(question,{region,year:year||now.getUTCFullYear(),intent,period}),pipeline:'LEGACY_HOUSING_EVIDENCE_PRESERVED'};
+ const context=parseWorldQuestion(q,{locale:/[\u3400-\u9fff]/u.test(q)?'zh-Hans':'en',previous});
+ const mentioned=countriesInQuestion(q).map(c=>c.id),priorCountries=previous?.countries||previous?.requestedComparison||[previous?.resolvedCountryCode].filter(Boolean);
+ let countries=mentioned.length?mentioned:WORLD_COUNTRIES.some(c=>c.id===region)?[region]:/继续|繼續|刚才|剛才|previous|again|same|continue|those/i.test(q)?priorCountries:[];
+ if(/remove|exclude|drop|删除|移除|不比较|不包括/i.test(q)&&priorCountries.length)countries=priorCountries.filter(c=>!mentioned.includes(c));else if(/add|include|加入|增加|加上/i.test(q)&&priorCountries.length)countries=[...priorCountries,...mentioned];
+ countries=[...new Set(countries)].filter(c=>WORLD_COUNTRIES.some(r=>r.id===c)).slice(0,8);
+ let requestedPeriod=context?.requestedPeriod||null;const currentYear=now.getUTCFullYear(),years=[...q.matchAll(/\b(?:19|20)\d{2}\b/g)].map(m=>Number(m[0]));
+ if(/十年前|ten years? ago/i.test(q))requestedPeriod={kind:'YEAR_RANGE',start:currentYear-10,end:currentYear-10,raw:q,referenceYear:currentYear};
+ else if(/过去一年|過去一年|past year|last year/i.test(q)&&!years.length)requestedPeriod={kind:'YEAR_RANGE',start:currentYear-1,end:currentYear,raw:q,referenceYear:currentYear};
+ else if(years.length===1&&/latest|most recent|最近|最新|可用年份/i.test(q)&&/至|到|since|from|until|through/i.test(q))requestedPeriod={kind:'FROM_YEAR_TO_LATEST',start:years[0],end:null,raw:q};
+ else if(!years.length&&year)requestedPeriod={kind:'YEAR_RANGE',start:Number(year),end:Number(year),raw:String(year)};
+ else if(!requestedPeriod&&/继续|繼續|previous|same|continue|those/i.test(q))requestedPeriod=previous?.period||previous?.requestedPeriod||null;
+ const measureMatches=WORLD_TOPIC_MEASURES.filter(([, ,rx])=>rx.test(q));let indicators=[...new Set(measureMatches.map(([id])=>id))];
+ if(indicators.includes('NY.GDP.MKTP.KD.ZG')&&!/GDP\s*[,，、]|nominal|名义|名義/i.test(q))indicators=indicators.filter(id=>id!=='NY.GDP.MKTP.CD');
+ if(!indicators.length&&/继续|繼續|previous|same|continue|those|remove|exclude|add|include|删除|移除|加入|增加/i.test(q))indicators=previous?.indicators||[];
+ if(!indicators.length&&countries.length&&!context?.resolvedHistoricalEntity&&!/policy rate|\bOPR\b|政策利率|\bCPI\b|forecast|预测|預測/i.test(q))indicators=['SP.POP.TOTL','NY.GDP.MKTP.CD','FP.CPI.TOTL.ZG'];
+ const unresolvedNeeds=[];if(/(?:monthly|latest|current|本月|月度|最新).*(?:CPI|consumer price index|消费价格指数|消费者物价指数)|(?:CPI|消费价格指数).*(?:monthly|latest|最新|本月)/i.test(q)){unresolvedNeeds.push('MONTHLY_CPI_SOURCE');if(!/annual|年度|同比|year.on.year/i.test(q))indicators=indicators.filter(id=>id!=='FP.CPI.TOTL.ZG');}if(/policy rate|\bOPR\b|政策利率/i.test(q))unresolvedNeeds.push('CURRENT_POLICY_RATE_SOURCE');if(/exchange rate|汇率|匯率|MYR.*USD|USD.*MYR/i.test(q)&&!/annual|年度|年均/i.test(q))unresolvedNeeds.push('SPOT_FX_SOURCE');if(/forecast|预测|預測|next year|明年/i.test(q))unresolvedNeeds.push('FORECAST_SOURCE');
+ const topics=[...new Set(measureMatches.map(([,t])=>t))],historical=context?.requestedJourney==='history'||!!context?.resolvedHistoricalEntity;
+ const isScenario=/\bif\b|suppose|scenario|假设|假設|若|如果/i.test(q),kind=historical?'history':isScenario?'scenario':countries.length>1?'comparison':/why|how|what is|does .*equal|definition|differ|为什么|为何|如何|怎样|是什么意思|等于|区别|mean/i.test(q)?'mechanism':'observations';
+ const scope={countries,region:countries[0]||'GLOBAL',period:requestedPeriod,topics,indicators,defaultCountryInferred:false,currencyReferences:[...new Set(q.match(/\b(?:USD|MYR|EUR|SGD|JPY|CNY)\b/gi)||(/美元/.test(q)?['USD']:[]))],historicalEntity:context?.resolvedHistoricalEntity||null};
+ return {intent:'public-evidence',kind,questionOriginal:q,scope,requests:[],countries,indicators,period:requestedPeriod,topics,context,needsCountry:!countries.length&&/policy rate|\bOPR\b|政策利率|最新.*利率/i.test(q),unresolvedNeeds,deterministic:true,pipeline:'EXISTING_WORLD_PUBLIC_EVIDENCE'};
 }

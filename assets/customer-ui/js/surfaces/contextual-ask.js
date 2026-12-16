@@ -1,3 +1,4 @@
+import {currentWorldQuestion} from '../../../js/pages/civilization-atlas/world-journey-state-r3.js';
 import {installScamAskControls,renderScamAskReview} from './scam-ask-controls.js';
 import {installAskServiceStatus} from './public-service-status.js';
 import {publicEntryAnswer} from '../../../js/pages/public-entry-answer.js';
@@ -341,7 +342,8 @@ function boot(){
     form.dataset.askState='RETRIEVING';
     try{
       entryResult.hidden=true;
-      const payload=await postJson('/api/customer-contextual-ask',{question,task:form.elements.askTask.value,followUpContext:followUp?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
+      const worldSelection=followUp?.worldPublicContext||(new URL(location.href).searchParams.has('worldContext')?currentWorldQuestion():null);const worldContext=worldSelection?{countries:worldSelection.countries||[worldSelection.resolvedCountryCode].filter(Boolean),indicators:worldSelection.indicators||[],period:worldSelection.period||worldSelection.requestedPeriod||null}:null;
+      const payload=await postJson('/api/customer-contextual-ask',{...(worldContext?{worldPublicContext:worldContext,worldPreviousContext:worldContext}:{}),question,task:form.elements.askTask.value,followUpContext:followUp?.publicReceipt?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
       view=payload.scam?{...payload.view,scamReview:payload.scam}:payload.view;followUp=payload.followUp||null;
       form.dataset.askState=['SUFFICIENT','PARTIAL','INSUFFICIENT','AMBIGUOUS','CONTRADICTORY'].includes(view?.qualityOutcome)?view.qualityOutcome:(view?.state||'IDLE');
       render();

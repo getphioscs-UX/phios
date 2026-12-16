@@ -125,7 +125,7 @@ async function countryKnowledgeResponse(request, env, url) {
   if (!DIMENSIONS.includes(dimension)) return jsonResponse({ok:false,error:{code:'DIMENSION_INVALID'}},400);
   if (!SUPPORTED_LOCALES.has(locale)) return jsonResponse({ok:false,error:{code:'LOCALE_UNSUPPORTED'}},400);
   try {
-    const snapshot = await readCountryEvidence(env, request.url);
+    const snapshot = await readCountryEvidence(env, request.url,{countries:[country]});
     const projection = projectCountryEvidence(snapshot, country);
     const readingContext = countryReadingContext(projection.identity, dimension, projection.rows.filter(row => row.dimensionIds.includes(dimension)), {
       locale, sourceVersion:projection.sourceVersion, historyConsumer:'KNOWLEDGE_COUNTRY_CONTEXT'

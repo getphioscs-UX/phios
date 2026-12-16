@@ -1,3 +1,4 @@
+import {isVerifiedWorldEvidenceSource} from '../_lib/world-country-evidence.js';
 import {isVerifiedPublicKnowledgeFollowUp,isGeneralPublicKnowledgeQuestion} from '../_lib/client-knowledge-ask.js';
 import {classifyPtrcIntent} from '../_lib/ptrc-ask-contract.js';
 import {hmacHex} from '../commerce/commerce-crypto.js';
@@ -34,7 +35,7 @@ export async function mintFreeAskTransportActor(context){
  if(!freeAskModelAdmission(env)||!(request instanceof Request)||request.method!=='POST'||!request.cf?.colo||
     !/^[0-9a-f]{12,32}-[A-Z]{3}$/i.test(request.headers.get('cf-ray')||'')||request.headers.has('cf-worker'))return null;
  const url=new URL(request.url),secret=env.AUTH_SESSION_SECRET;
- if(url.pathname!=='/api/customer-contextual-ask'||url.search||request.headers.get('origin')!==url.origin||
+ if(!['/api/customer-contextual-ask','/api/world-question-explanation'].includes(url.pathname)||url.search||request.headers.get('origin')!==url.origin||
     typeof secret!=='string'||secret.length<32)return null;
  const address=canonicalCloudflareAddress(request.headers.get('cf-connecting-ip'));
  if(!address)return null;
@@ -44,7 +45,7 @@ export async function mintFreeAskTransportActor(context){
 }
 
 export function freeAskPublicSources(bundle={}){
- return safeSources(bundle.sources).filter(s=>publicKinds.test(s.sourceType)&&
+ return safeSources(bundle.sources).filter(s=>(publicKinds.test(s.sourceType)||isVerifiedWorldEvidenceSource(s))&&
   (s.sourceType==='PUBLISHED_CANONICAL_ARTICLE'||s.public===true||s.publiclyAccessible===true||['ADMITTED','ACTIVATED'].includes(s.currentAdmission||s.admissionStatus))&&
   !['BOOK-7','BOOK-8'].includes(s.bookCode||s.bookId)&&!s.wholeChapterCandidate&&
   s.private!==true&&s.isPrivate!==true&&!s.accountId&&!s.ownerAccountId&&!s.subjectId&&

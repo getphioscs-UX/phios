@@ -1,6 +1,6 @@
 """Manual World Bank refresh. Local candidate files only; never schedules or publishes."""
 from pathlib import Path
-import argparse,base64,concurrent.futures,datetime,hashlib,json,math,os,re,subprocess,sys,urllib.request
+import argparse,base64,copy,concurrent.futures,csv,datetime,hashlib,io,json,math,os,re,subprocess,sys,urllib.request,zipfile
 ROOT=Path(__file__).resolve().parents[1]
 POINTER='content/world/world-country-public-evidence-current.json'
 BASELINE='content/world/world-country-public-evidence-r1.json'
@@ -18,8 +18,12 @@ def load_active(root):
  if ref.get('sha256')and ref['sha256']!=digest(raw):raise ValueError('CURRENT_SNAPSHOT_DIGEST_MISMATCH')
  return ref,json.loads(raw),raw
 def get(url):
+ if not url.startswith('https://api.worldbank.org/v2/'):raise ValueError('OFFICIAL_WORLD_BANK_SOURCE_ONLY')
  with urllib.request.urlopen(urllib.request.Request(url,headers={'Accept':'application/json','User-Agent':'PHIOS-Manual-World-Evidence-Refresh/1'}),timeout=35)as response:
-  raw=response.read();return json.loads(raw),digest(raw)
+  if not response.geturl().startswith('https://api.worldbank.org/v2/')or 'json'not in response.headers.get('Content-Type',''):raise ValueError('SOURCE_REDIRECT_OR_MIME_REJECTED')
+  raw=response.read(10_000_001)
+  if len(raw)>10_000_000:raise ValueError('SOURCE_RESPONSE_SIZE_BOUND')
+  return json.loads(raw),digest(raw)
 def signature(snapshot):
  return digest(canonical({'identity':snapshot['identitySource']['countries'],'series':[{'id':s['indicatorId'],'metadata':s['metadataSha256'],'revision':s.get('sourceUpdatedAt'),'rows':sorted(s['observations'],key=lambda r:(r['countryCode'],r['period']))}for s in sorted(snapshot['series'],key=lambda s:s['indicatorId'])]}))
 def changes(old,new):
@@ -141,7 +145,203 @@ def apply_candidate(root,candidate,apply=False,admitter=None,before_promote=None
  pointer={'schemaVersion':'WORLD_COUNTRY_EVIDENCE_POINTER_V1','owner':'WORLD_EVIDENCE','snapshotPath':target,'sha256':digest(body),'contentSignature':sig,'sourceVersion':candidate['projectionDigest'],'lastSuccessfulSourceCheckAt':candidate['retrievedAt'],'publicationStatus':'LOCAL_CANDIDATE_HUMAN_PENDING','automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False,'previousSnapshot':{'path':ref['snapshotPath'],'sha256':digest(raw)}};write_atomic(checked_path(root,STATUS),{'schemaVersion':'WORLD_COUNTRY_REFRESH_STATUS_V1','status':'UPDATING','automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False});write_atomic(checked_path(root,POINTER),pointer)
  if finish:finish()
  write_atomic(checked_path(root,STATUS),{'schemaVersion':'WORLD_COUNTRY_REFRESH_STATUS_V1','status':'SUCCESS','checkedAt':candidate['retrievedAt'],'activeSourceVersion':candidate['projectionDigest'],'automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False});result.update({'status':'LOCAL_SUCCESSOR_APPLIED','snapshotPath':target,'sha256':digest(body)});return result
+def collect_global_scope(current,work_dir,node='node',fetcher=get):
+ """Bounded, manual extension of the existing World Evidence snapshot owner.
+ Country and aggregate identities remain distinct. Raw page digests and metadata
+ accompany compact country shards; no credentials, scheduler or model is used.
+ """
+ now=datetime.datetime.now(datetime.timezone.utc).isoformat();end=datetime.datetime.now(datetime.timezone.utc).year
+ directory=json.loads((ROOT/'content/civilization-atlas/geography/world-selection-geometry-r2.json').read_text(encoding='utf-8'))['countryDirectory']['countries']
+ definitions=json.loads(subprocess.check_output([node,'--input-type=module','-e',"import {WORLD_BANK_INDICATORS as d} from './functions/_lib/world-bank-observations.js'; console.log(JSON.stringify(d));"],cwd=ROOT))
+ work_dir.mkdir(parents=True,exist_ok=True)
+ catalog_url='https://api.worldbank.org/v2/country?format=json&per_page=400'
+ catalog,catalog_sha=fetcher(catalog_url)
+ if not isinstance(catalog,list)or len(catalog)!=2 or not isinstance(catalog[1],list)or catalog[0].get('pages')!=1:raise ValueError('GLOBAL_SOURCE_IDENTITY_CATALOG_INVALID')
+ source_countries=[r for r in catalog[1]if r.get('region',{}).get('value')!='Aggregates'];aggregates=[r for r in catalog[1]if r.get('region',{}).get('value')=='Aggregates']
+ source_by_id={r['id']:r for r in catalog[1]};canonical_ids={r['id']for r in directory};allowed_ids=canonical_ids|{r['id']for r in aggregates}
+ identities=[{**r,'sourceEntityClass':'REPORTING_ECONOMY_COUNTRY_OR_TERRITORY'}for r in source_countries if r['id']in canonical_ids]
+ if not {r['id']for r in current['identitySource']['countries']}.issubset({r['id']for r in identities}):raise ValueError('GLOBAL_IDENTITY_EXTENSION_MUST_RETAIN_PREVIOUS_IDENTITIES')
+ def read_one(item):
+  indicator,definition=item;receipt={'indicatorId':indicator,'retrievedAt':now,'requests':[]};old=next((s for s in current['series']if s['indicatorId']==indicator),{})
+  cache=work_dir/('batch-'+indicator+'.json')
+  if cache.exists():
+   saved=json.loads(cache.read_text(encoding='utf-8'))
+   if saved.get('retrievedAt','')[:10]==now[:10]and saved.get('indicatorId')==indicator and saved.get('readStatus')=='SUCCESS':return saved
+  mu=f'https://api.worldbank.org/v2/sources/2/series/{indicator}/metadata?format=json';url=f'https://api.worldbank.org/v2/country/all/indicator/{indicator}?format=json&per_page=20000'
+  meta=old.get('metadata',{});mh=old.get('metadataSha256')
+  try:
+   raw_meta,mh=fetcher(mu);receipt['requests'].append({'url':mu,'sha256':mh})
+   meta={x['id']:x['value']for x in raw_meta.get('source',[{}])[0].get('concept',[{}])[0].get('variable',[{}])[0].get('metatype',[])}
+   if meta.get('License_Type')!='CC BY-4.0':raise ValueError('INDICATOR_SPECIFIC_REUSE_RIGHTS_NOT_VERIFIED')
+   rows=[];hashes=[];updated=None;windows=[];anomalies=[]
+   for range_start in [1960]:
+    range_end=end;window_url=url;page=1;window_hashes=[]
+    while True:
+     page_url=window_url if page==1 else window_url+'&page='+str(page)
+     data,dh=fetcher(page_url);receipt['requests'].append({'url':page_url,'sha256':dh})
+     if not isinstance(data,list)or len(data)!=2 or not isinstance(data[0],dict)or not isinstance(data[1],list):raise ValueError('SOURCE_ERROR_RESPONSE:'+json.dumps(data)[:350])
+     if str(data[0].get('sourceid'))!='2':raise ValueError('SOURCE_DATASET_NOT_WORLD_DEVELOPMENT_INDICATORS')
+     pages=int(data[0].get('pages',0))
+     if pages<1 or pages>2:raise ValueError('GLOBAL_SOURCE_PAGE_BUDGET')
+     updated=data[0].get('lastupdated');hashes.append(dh);window_hashes.append(dh)
+     for row in data[1]:
+      code=row.get('countryiso3code');year=int(row['date'])
+      if code not in allowed_ids:continue
+      if year<1960 or year>end:continue
+      if row.get('indicator',{}).get('id')!=indicator or code not in source_by_id or not range_start<=year<=range_end:raise ValueError('SOURCE_ROW_IDENTITY_OR_PERIOD_MISMATCH')
+      value=row.get('value')
+      if value is not None and(type(value)not in(int,float)or not math.isfinite(value)):raise ValueError('SOURCE_NONFINITE_NUMBER')
+      minimum=definition.get('minimum',-100 if indicator in ['NY.GDP.MKTP.KD.ZG','FP.CPI.TOTL.ZG']else None)
+      anomaly=value is not None and minimum is not None and value<minimum
+      if anomaly:anomalies.append({'countryCode':code,'period':year,'sourceValue':value,'reason':'SERIES_RANGE_REQUIRES_SOURCE_REVIEW','minimum':minimum})
+      rows.append({'countryCode':code,'countryCodeAlpha2':row.get('country',{}).get('id'),'period':year,'value':value,'qualityState':'MISSING'if value is None else'SOURCE_RANGE_REVIEW'if anomaly else'OBSERVED','sourceUnit':row.get('unit')or None,'decimal':row.get('decimal'),'sourceStatus':row.get('obs_status')or None,'footnote':row.get('footnote')or None,'sourceReturnedObservation':True})
+     if page>=pages:break
+     page+=1
+    windows.append({'start':range_start,'end':range_end,'url':window_url,'pageDigests':window_hashes})
+   keys=[(r['countryCode'],r['period'])for r in rows]
+   if len(keys)!=len(set(keys)):raise ValueError('DUPLICATE_SOURCE_ENTITY_PERIOD')
+   result={**old,'indicatorId':indicator,'metadata':meta,'metadataSha256':mh,'metadataUrl':mu,'dataUrl':windows[-1]['url'],'dataWindows':windows,'dataSha256':hashes[0]if len(hashes)==1 else digest(canonical(hashes)),'dataPageDigests':hashes,'observations':rows,'sourceAnomalies':anomalies,'readStatus':'SUCCESS','readError':None,'retrievedAt':now,'validatedAt':now,'sourceUpdatedAt':updated,'licenseStatus':'INDICATOR_CC_BY_4_0_VERIFIED','sourceReceipt':receipt}
+  except Exception as error:
+   first_error=str(error);result=None
+   # Official same-indicator DS2 download, not a different definition or third-party mirror.
+   if meta.get('License_Type')=='CC BY-4.0':
+    try:
+     bulk_url=f'https://api.worldbank.org/v2/country/all/indicator/{indicator}?downloadformat=csv'
+     with urllib.request.urlopen(urllib.request.Request(bulk_url,headers={'User-Agent':'PHIOS-World-Evidence/1','Accept':'application/zip'}),timeout=35)as response:
+      raw=response.read(10_000_001)
+      if not response.geturl().startswith('https://api.worldbank.org/')or len(raw)>10_000_000 or not raw.startswith(b'PK'):raise ValueError('OFFICIAL_BULK_RESPONSE_REJECTED')
+     dh=digest(raw);receipt['requests'].append({'url':bulk_url,'sha256':dh,'format':'WORLD_BANK_OFFICIAL_DS2_CSV_ZIP'})
+     with zipfile.ZipFile(io.BytesIO(raw))as archive:
+      entries=archive.infolist()
+      if len(entries)>5 or sum(f.file_size for f in entries)>20_000_000:raise ValueError('OFFICIAL_BULK_EXPANSION_BOUND')
+      data_file=next(f for f in entries if f.filename.startswith('API_'+indicator+'_DS2_')and f.filename.endswith('.csv'))
+      text=archive.read(data_file).decode('utf-8-sig');lines=text.splitlines();header=next(i for i,line in enumerate(lines)if line.startswith('"Country Name","Country Code"'))
+      updated=next((next(csv.reader([line]))[1]for line in lines[:header]if line.startswith('"Last Updated Date"')),None)
+      rows=[];anomalies=[]
+      for row in csv.DictReader(io.StringIO('\n'.join(lines[header:]))):
+       code=row['Country Code']
+       if code not in allowed_ids:continue
+       if row['Indicator Code']!=indicator or code not in source_by_id:raise ValueError('OFFICIAL_BULK_IDENTITY_MISMATCH')
+       for key,value in row.items():
+        if not key or not re.fullmatch(r'\d{4}',key)or not 1960<=int(key)<=end:continue
+        n=float(value)if value else None
+        if n is not None and not math.isfinite(n):raise ValueError('OFFICIAL_BULK_NONFINITE')
+        minimum=definition.get('minimum',-100 if indicator in ['NY.GDP.MKTP.KD.ZG','FP.CPI.TOTL.ZG']else None);anomaly=n is not None and minimum is not None and n<minimum
+        if anomaly:anomalies.append({'countryCode':code,'period':int(key),'sourceValue':n,'reason':'SERIES_RANGE_REQUIRES_SOURCE_REVIEW','minimum':minimum})
+        rows.append({'countryCode':code,'countryCodeAlpha2':source_by_id[code].get('iso2Code'),'period':int(key),'value':n,'qualityState':'MISSING'if n is None else'SOURCE_RANGE_REVIEW'if anomaly else'OBSERVED','sourceUnit':None,'decimal':None,'sourceStatus':None,'footnote':None,'sourceReturnedObservation':True})
+     if not rows:raise ValueError('OFFICIAL_BULK_EMPTY_SOURCE')
+     result={**old,'indicatorId':indicator,'metadata':meta,'metadataSha256':mh,'metadataUrl':mu,'dataUrl':bulk_url,'dataSha256':dh,'dataPageDigests':[dh],'dataWindows':[{'start':1960,'end':end,'url':bulk_url,'pageDigests':[dh]}],'observations':rows,'sourceAnomalies':anomalies,'readStatus':'SUCCESS','readError':None,'readWarning':'JSON_ENDPOINT_FAILED_OFFICIAL_DS2_CSV_USED','jsonEndpointFailure':first_error,'retrievedAt':now,'validatedAt':now,'sourceUpdatedAt':updated,'licenseStatus':'INDICATOR_CC_BY_4_0_VERIFIED','sourceReceipt':receipt}
+    except Exception as bulk_error:first_error+='; OFFICIAL_BULK:'+str(bulk_error)
+   if result is None:result={**old,'indicatorId':indicator,'observations':[],'metadata':meta,'metadataSha256':mh,'metadataUrl':mu,'readStatus':'SOURCE_READ_FAILED','readError':first_error,'retrievedAt':now,'validatedAt':None,'licenseStatus':'INDICATOR_CC_BY_4_0_VERIFIED'if meta.get('License_Type')=='CC BY-4.0'else'RIGHTS_PENDING','dataUrl':url,'dataSha256':old.get('dataSha256'),'sourceUpdatedAt':old.get('sourceUpdatedAt'),'sourceReceipt':receipt,'lastKnownGoodSnapshot':current.get('runtimeSourceMeta',{}).get('snapshotPath')}
+  write_atomic(cache,result);print(json.dumps({'indicator':indicator,'state':result['readStatus'],'observations':len(result['observations']),'error':result.get('readError')}),flush=True);return result
+ with concurrent.futures.ThreadPoolExecutor(max_workers=3)as pool:series=list(pool.map(read_one,definitions.items()))
+ return {**current,'schemaVersion':'WORLD_PUBLIC_COUNTRY_EVIDENCE_R1','owner':'WORLD_EVIDENCE','collectionMode':'EXPLICIT_MANUAL_GLOBAL_REGISTERED_SOURCE_SCOPE','retrievedAt':now,'validatedAt':now,'periodRequest':{'start':2015,'end':end},'observationArchiveRange':{'start':1960,'end':end},'identitySource':{'url':catalog_url,'sha256':catalog_sha,'countries':identities,'aggregates':aggregates,'directoryEntries':len(directory),'unmatchedDirectoryIds':sorted(canonical_ids-{r['id']for r in identities})},'series':series,'sourceFailures':[{'indicatorId':s['indicatorId'],'state':s['readStatus'],'reason':s['readError']}for s in series if s['readStatus']!='SUCCESS'],'automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False,'paidProviderCalls':0,'productionWrites':0}
+
+def stage_global_scope(root,candidate,apply=False):
+ """Same snapshot/pointer contract, country-sharded storage and atomic pointer.
+ Partial source failures are explicit; successful unrelated series survive.
+ """
+ old_ref,old,old_bytes=load_active(root);candidate=copy.deepcopy({k:v for k,v in candidate.items()if k not in ['contentSignature','predecessorSnapshot','projectionDigest']})
+ for series in candidate['series']:
+  if series.get('readStatus')=='SUCCESS':
+   if series.get('licenseStatus')!='INDICATOR_CC_BY_4_0_VERIFIED'or series.get('metadata',{}).get('License_Type')!='CC BY-4.0'or not re.fullmatch('[a-f0-9]{64}',series.get('dataSha256','')):raise ValueError('GLOBAL_SOURCE_ADMISSION_REQUIRED')
+   seen=set()
+   for row in series['observations']:
+    key=(row.get('countryCode'),row.get('period'))
+    if key in seen or not re.fullmatch('[A-Z0-9]{3}',str(key[0]))or not isinstance(key[1],int)or not 1960<=key[1]<=datetime.datetime.now(datetime.timezone.utc).year:raise ValueError('GLOBAL_SOURCE_ROW_INVALID')
+    seen.add(key);value=row.get('value')
+    if value is not None and(type(value)not in(int,float)or not math.isfinite(value)):raise ValueError('GLOBAL_SOURCE_NUMBER_INVALID')
+  if series.get('readStatus')!='SUCCESS':
+   prior=next((s for s in old['series']if s['indicatorId']==series['indicatorId']),{})
+   series['lastKnownGoodSource']={'snapshotPath':old_ref['snapshotPath'],'sha256':old_ref['sha256'],'indicatorId':series['indicatorId'],'state':'ARCHIVED_NOT_CURRENT'}if prior.get('readStatus')=='SUCCESS'else prior.get('lastKnownGoodSource',{'state':'NO_PREVIOUS_VERIFIED_SERIES'})
+ signature_value=signature(candidate);candidate['contentSignature']=signature_value
+ source_states=lambda d:[(s['indicatorId'],s.get('readStatus'),s.get('readError'),s.get('licenseStatus'))for s in d['series']]
+ if old_ref.get('contentSignature')==signature_value and old.get('sourceReview',{}).get('state')=='VALIDATED_RELEASE_CANDIDATE'and old.get('sourceReview',{}).get('projectionContractVersion')==2 and source_states(old)==source_states(candidate):
+  if apply:write_atomic(checked_path(root,STATUS),{'schemaVersion':'WORLD_COUNTRY_REFRESH_STATUS_V1','status':'PARTIAL_SUCCESS'if candidate['sourceFailures']else'SUCCESS','checkedAt':candidate['retrievedAt'],'activeSourceVersion':old['projectionDigest'],'successfulIndicators':sum(s.get('readStatus')=='SUCCESS'for s in old['series']),'failedIndicators':candidate['sourceFailures'],'unchangedSourceVersion':True,'automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False})
+  return {'status':'UNCHANGED_GLOBAL_SOURCE_VERSION','snapshotPath':old_ref['snapshotPath'],'sha256':old_ref['sha256'],'sourceRows':sum(s['rows']for s in old.get('observationShards',[])),'successfulIndicators':sum(s.get('readStatus')=='SUCCESS'for s in old['series']),'sourceFailures':candidate['sourceFailures'],'providerCalls':0,'productionWrites':0,'productionAutomaticRefreshEnabled':False}
+ candidate['predecessorSnapshot']={'path':old_ref['snapshotPath'],'sha256':digest(old_bytes),'projectionDigest':old.get('projectionDigest')}
+ if old.get('predecessorSnapshot',{}).get('path')==old_ref['snapshotPath']:
+  # Preserve the unpublished intermediate attempt without resetting any file.
+  # The stable original source is verified independently and remains immutable.
+  stable_ref=json.loads(subprocess.check_output(['git','show','HEAD:'+POINTER],cwd=root))
+  stable_bytes=checked_path(root,stable_ref['snapshotPath']).read_bytes()
+  if digest(stable_bytes)!=stable_ref['sha256']:raise ValueError('STABLE_SOURCE_ARCHIVE_DIGEST_MISMATCH')
+  candidate['unpublishedAcquisitionAttempt']={'path':old_ref['snapshotPath'],'sha256':digest(old_bytes),'historyChainAccepted':False,'reason':'INTERMEDIATE_DATA_ONLY_FILENAME_COLLISION_PRESERVED_NOT_PUBLISHED'}
+  candidate['predecessorSnapshot']={'path':stable_ref['snapshotPath'],'sha256':stable_ref['sha256'],'projectionDigest':stable_ref.get('sourceVersion')}
+ by_country={}
+ for series in candidate['series']:
+  for row in series['observations']:
+   by_country.setdefault(row['countryCode'],{}).setdefault(series['indicatorId'],[]).append([row['period'],row['value'],row.get('sourceUnit'),row.get('decimal'),row.get('sourceStatus'),row.get('footnote')])
+ shards=[];coverage=[]
+ for code,group in sorted(by_country.items()):
+  body=canonical({'countryCode':code,'columns':['period','value','sourceUnit','decimal','sourceStatus','footnote'],'series':group});h=digest(body);path=f'content/world/observations/{code}-{h[:16]}.json'
+  if len(body)>2_000_000:raise ValueError('COUNTRY_SHARD_SIZE_BOUND')
+  if apply and not checked_path(root,path).exists():write_atomic_bytes(checked_path(root,path),body)
+  shards.append({'countryCode':code,'path':path,'sha256':h,'rows':sum(len(r)for r in group.values())})
+  coverage.append({'countryCode':code,'indicators':[{'indicatorId':id,'rows':len(rows),'values':sum(r[1]is not None and not any(a['countryCode']==code and a['period']==r[0]for a in next(s for s in candidate['series']if s['indicatorId']==id).get('sourceAnomalies',[]))for r in rows),'firstYear':min((r[0]for r in rows if r[1]is not None and not any(a['countryCode']==code and a['period']==r[0]for a in next(s for s in candidate['series']if s['indicatorId']==id).get('sourceAnomalies',[]))),default=None),'latestYear':max((r[0]for r in rows if r[1]is not None and not any(a['countryCode']==code and a['period']==r[0]for a in next(s for s in candidate['series']if s['indicatorId']==id).get('sourceAnomalies',[]))),default=None),'latest':next(({'year':r[0],'value':r[1]}for r in sorted(rows,reverse=True)if r[1]is not None and not any(a['countryCode']==code and a['period']==r[0]for a in next(s for s in candidate['series']if s['indicatorId']==id).get('sourceAnomalies',[]))),None)}for id,rows in group.items()]})
+ for s in candidate['series']:s['observations']=[]
+ candidate['storage']='COUNTRY_COLUMNAR_SHARDS_V1';candidate['observationShards']=shards;candidate['coverageMatrix']=coverage
+ candidate['sourceReview']={'projectionContractVersion':2,'state':'VALIDATED_RELEASE_CANDIDATE','purpose':'PUBLIC_DATED_SOURCE_READING','providerCostsGranted':False,'privateUseGranted':False,'rightsBasis':'PER_INDICATOR_WORLD_BANK_METADATA_CC_BY_4_0','productionDeployed':False}
+ candidate['projectionDigest']=digest(canonical(candidate));body=canonical(candidate);h=digest(body);path='content/world/world-country-public-evidence-r2-'+h[:16]+'.json'
+ status={'schemaVersion':'WORLD_COUNTRY_REFRESH_STATUS_V1','status':'PARTIAL_SUCCESS'if candidate['sourceFailures']else'SUCCESS','checkedAt':candidate['retrievedAt'],'activeSourceVersion':candidate['projectionDigest'],'successfulIndicators':sum(s['readStatus']=='SUCCESS'for s in candidate['series']),'failedIndicators':candidate['sourceFailures'],'automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False}
+ pointer={'schemaVersion':'WORLD_COUNTRY_EVIDENCE_POINTER_V1','owner':'WORLD_EVIDENCE','snapshotPath':path,'sha256':h,'contentSignature':signature_value,'sourceVersion':candidate['projectionDigest'],'lastSuccessfulSourceCheckAt':candidate['retrievedAt'],'publicationStatus':'LOCAL_VALIDATED_RELEASE_CANDIDATE','automaticRefreshEnabled':False,'productionAutomaticRefreshEnabled':False,'previousSnapshot':{'path':old_ref['snapshotPath'],'sha256':digest(old_bytes)}}
+ if apply:
+  target=checked_path(root,path)
+  if target.exists()and digest(target.read_bytes())!=h:raise ValueError('IMMUTABLE_GLOBAL_SNAPSHOT_COLLISION')
+  if not target.exists():write_atomic_bytes(target,body)
+  write_atomic(checked_path(root,STATUS),status);write_atomic(checked_path(root,POINTER),pointer)
+ return {'status':'LOCAL_GLOBAL_CANDIDATE_STAGED'if apply else'GLOBAL_CANDIDATE_VALIDATED','snapshotPath':path,'sha256':h,'directoryEntries':candidate['identitySource']['directoryEntries'],'sourceReportingIdentities':len(candidate['identitySource']['countries']),'sourceAggregates':len(candidate['identitySource']['aggregates']),'entitiesWithShards':len(shards),'sourceRows':sum(s['rows']for s in shards),'successfulIndicators':status['successfulIndicators'],'sourceFailures':candidate['sourceFailures'],'productionAutomaticRefreshEnabled':False,'providerCalls':0,'productionWrites':0}
+
+def refresh_national_source_versions(root,work_dir,apply=False):
+ """Refresh only the two already registered Malaysian source versions.
+ Legacy observations and definitions remain available to their original reader.
+ """
+ import html
+ file=root/'content/world/world-evidence-observations-v1.json';original=file.read_bytes();snapshot=json.loads(original);now=datetime.datetime.now(datetime.timezone.utc).isoformat();receipts=[]
+ fixed={'MY_CPI':('https://storage.dosm.gov.my/cpi/cpi_2d.csv','https://open.dosm.gov.my/data-catalogue/cpi_headline',['creative commons attribution 4.0','2010 = 100'],'index'), 'MY_OPR':('https://data.bnm.gov.my/dataset/opr_decisions.csv','https://data.bnm.gov.my/terms-of-use',['use the data for commercial and non-commercial purposes','source: bank negara malaysia'],'opr')}
+ def read(url):
+  with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'PHIOS-World-Evidence/1'}),timeout=30)as response:
+   body=response.read(2_000_001)
+   if response.geturl()!=url or len(body)>2_000_000:raise ValueError('NATIONAL_SOURCE_URL_OR_SIZE_REJECTED')
+   return body
+ work_dir.mkdir(parents=True,exist_ok=True)
+ for id,(url,rights_url,clauses,column)in fixed.items():
+  prior=snapshot.get('sourceVersions',{}).get(id)
+  if not prior or prior['definition']['sourceUrls']!=[url]or prior['definition']['rightsUrl']!=rights_url:raise ValueError('NATIONAL_SOURCE_NOT_REGISTERED')
+  try:
+   rights=read(rights_url);text=re.sub('<[^>]+>',' ',rights.decode('utf-8'));text=re.sub(r'\s+',' ',html.unescape(text)).lower()
+   if not all(clause in text for clause in clauses):raise ValueError('NATIONAL_RIGHTS_REVIEW_REQUIRED')
+   raw=read(url);h=digest(raw);records=list(csv.DictReader(io.StringIO(raw.decode('utf-8-sig'))));obs=[]
+   for r in records:
+    if id=='MY_CPI'and r.get('division')!='overall':continue
+    date=datetime.date.fromisoformat(r['date']);n=float(r[column])
+    if date>datetime.datetime.now(datetime.timezone.utc).date()or not math.isfinite(n)or n<0:raise ValueError('NATIONAL_VALUE_OR_PERIOD_REQUIRES_REVIEW')
+    d=prior['definition'];obs.append({'seriesId':id,'countryCode':'MYS','value':n,'unit':d['unit'],'frequency':d['frequency'],'periodStart':date.isoformat(),'periodEnd':None,'measurementDefinition':d['measurementDefinition'],'populationOrInstitutionCoverage':d['populationOrInstitutionCoverage'],'sourcePublisher':'Department of Statistics Malaysia'if id=='MY_CPI'else'Bank Negara Malaysia','sourceDataset':'DOSM cpi_2d overall'if id=='MY_CPI'else'BNM opr_decisions','sourceUrl':url,'observationPeriod':date.strftime('%Y-%m')if id=='MY_CPI'else date.isoformat(),'publishedAt':None,'retrievedAt':now,'sourceVersion':'SHA256:'+h,'rawArtifactHash':h,'rawLocator':('division=overall;'if id=='MY_CPI'else'')+'date='+r['date']+';column='+column,'transformationId':'identity','licenseState':d['licenseState'],'qualityState':'OBSERVED','nullReason':None})
+   if not obs or len({r['observationPeriod']for r in obs})!=len(obs):raise ValueError('NATIONAL_DUPLICATE_OR_EMPTY_PERIODS')
+   current=copy.deepcopy(prior);current.update({'vintage':now,'observations':obs});current['definition']['allowedRawHashes']=[h];current['sourceRights'].update({'documentSHA256':digest(rights),'verifiedAt':now});current['predecessorSourceSHA256']=prior['definition']['allowedRawHashes'][0];snapshot['sourceVersions'][id]=current
+   write_atomic_bytes(work_dir/(id+'-source.csv'),raw);receipts.append({'seriesId':id,'state':'VALIDATED_DATED_PUBLIC_SOURCE','rows':len(obs),'latestPeriod':obs[-1]['observationPeriod'],'rawSHA256':h,'rightsSHA256':digest(rights),'sourceUrl':url,'rightsUrl':rights_url})
+  except Exception as e:receipts.append({'seriesId':id,'state':'FAILED_PREVIOUS_VERSION_RETAINED','error':str(e),'previousSourceSHA256':prior['definition']['allowedRawHashes'][0]})
+ if snapshot['observations']!=json.loads(original)['observations']:raise ValueError('LEGACY_OBSERVATIONS_MUST_REMAIN_UNCHANGED')
+ if apply:write_atomic(file,snapshot)
+ result={'owner':'EXISTING_WORLD_EVIDENCE','scope':'TWO_REGISTERED_NATIONAL_SOURCE_VERSIONS','rows':receipts,'legacyRowsUnchanged':True,'productionWrites':0,'providerCalls':0,'automaticRefreshEnabled':False};write_atomic(work_dir/'NATIONAL-REFRESH-RECEIPT.json',result);return result
+
 if __name__=='__main__':
+ if '--national-supplement'in sys.argv:
+  parser=argparse.ArgumentParser();parser.add_argument('--national-supplement',action='store_true');parser.add_argument('--apply-local',action='store_true');parser.add_argument('--work-dir',type=Path,required=True);args=parser.parse_args();lock=ROOT/'.tmp/world-country-refresh.lock';lock.parent.mkdir(parents=True,exist_ok=True);fd=None
+  try:
+   fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY);print(json.dumps(refresh_national_source_versions(ROOT,args.work_dir,args.apply_local)))
+  finally:
+   if fd is not None:os.close(fd);lock.unlink(missing_ok=True)
+  raise SystemExit(0)
+ if '--global-scope'in sys.argv:
+  parser=argparse.ArgumentParser();parser.add_argument('--global-scope',action='store_true');parser.add_argument('--apply-local',action='store_true');parser.add_argument('--work-dir',type=Path,required=True);parser.add_argument('--node',default='node');args=parser.parse_args()
+  lock=ROOT/'.tmp/world-country-refresh.lock';lock.parent.mkdir(parents=True,exist_ok=True);fd=None
+  try:
+   fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY);os.write(fd,str(os.getpid()).encode())
+   _,active,_=load_active(ROOT);result=stage_global_scope(ROOT,collect_global_scope(active,args.work_dir,args.node),args.apply_local);write_atomic(args.work_dir/'GLOBAL-INGESTION-RECEIPT.json',result);print(json.dumps(result,ensure_ascii=False))
+  finally:
+   if fd is not None:os.close(fd);lock.unlink(missing_ok=True)
+  raise SystemExit(0)
  # The historical collector has an explicitly bounded3-country scope. Never shrink an expanded current source.
  _active=load_active(ROOT)[1]
  if len(_active['identitySource']['countries'])>3 and '--full-scope'not in sys.argv:
