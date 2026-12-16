@@ -150,9 +150,10 @@ export const WORLD_TOPIC_MEASURES=Object.freeze([
 export function worldQuestionPlan(question,{region='GLOBAL',year=null,intent=null,period=null,previous=null,now=new Date()}={}){
  const q=String(question||'').trim(),legacyHousing=/HMDA|SLOOS|房贷|房貸|mortgage|housing.credit|loan approval|贷款批准/i.test(q);
  if(legacyHousing)return {...worldHousingQuestionPlan(question,{region,year:year||now.getUTCFullYear(),intent,period}),pipeline:'LEGACY_HOUSING_EVIDENCE_PRESERVED'};
+ const followUp=/继续|繼續|刚才|剛才|previous|again|same|continue|those|why (?:is|was|does|did) that|what about|how about|为什么这样|為什麼這樣|为何如此|那(?:么|個|个)|再看/i.test(q);
  const context=parseWorldQuestion(q,{locale:/[\u3400-\u9fff]/u.test(q)?'zh-Hans':'en',previous});
  const mentioned=countriesInQuestion(q).map(c=>c.id),priorCountries=previous?.countries||previous?.requestedComparison||[previous?.resolvedCountryCode].filter(Boolean);
- let countries=mentioned.length?mentioned:WORLD_COUNTRIES.some(c=>c.id===region)?[region]:/继续|繼續|刚才|剛才|previous|again|same|continue|those/i.test(q)?priorCountries:[];
+ let countries=mentioned.length?mentioned:followUp&&priorCountries.length?priorCountries:WORLD_COUNTRIES.some(c=>c.id===region)?[region]:[];
  if(/remove|exclude|drop|删除|移除|不比较|不包括/i.test(q)&&priorCountries.length)countries=priorCountries.filter(c=>!mentioned.includes(c));else if(/add|include|加入|增加|加上/i.test(q)&&priorCountries.length)countries=[...priorCountries,...mentioned];
  countries=[...new Set(countries)].filter(c=>WORLD_COUNTRIES.some(r=>r.id===c)).slice(0,8);
  let requestedPeriod=context?.requestedPeriod||null;const currentYear=now.getUTCFullYear(),years=[...q.matchAll(/\b(?:19|20)\d{2}\b/g)].map(m=>Number(m[0]));
@@ -160,10 +161,10 @@ export function worldQuestionPlan(question,{region='GLOBAL',year=null,intent=nul
  else if(/过去一年|過去一年|past year|last year/i.test(q)&&!years.length)requestedPeriod={kind:'YEAR_RANGE',start:currentYear-1,end:currentYear,raw:q,referenceYear:currentYear};
  else if(years.length===1&&/latest|most recent|最近|最新|可用年份/i.test(q)&&/至|到|since|from|until|through/i.test(q))requestedPeriod={kind:'FROM_YEAR_TO_LATEST',start:years[0],end:null,raw:q};
  else if(!years.length&&year)requestedPeriod={kind:'YEAR_RANGE',start:Number(year),end:Number(year),raw:String(year)};
- else if(!requestedPeriod&&/继续|繼續|previous|same|continue|those/i.test(q))requestedPeriod=previous?.period||previous?.requestedPeriod||null;
+ else if(!requestedPeriod&&followUp)requestedPeriod=previous?.period||previous?.requestedPeriod||null;
  const measureMatches=WORLD_TOPIC_MEASURES.filter(([, ,rx])=>rx.test(q));let indicators=[...new Set(measureMatches.map(([id])=>id))];
  if(indicators.includes('NY.GDP.MKTP.KD.ZG')&&!/GDP\s*[,，、]|nominal|名义|名義/i.test(q))indicators=indicators.filter(id=>id!=='NY.GDP.MKTP.CD');
- if(!indicators.length&&/继续|繼續|previous|same|continue|those|remove|exclude|add|include|删除|移除|加入|增加/i.test(q))indicators=previous?.indicators||[];
+ if(!indicators.length&&(followUp||/remove|exclude|add|include|删除|移除|加入|增加/i.test(q)))indicators=previous?.indicators||[];
  if(!indicators.length&&countries.length&&!context?.resolvedHistoricalEntity&&!/policy rate|\bOPR\b|政策利率|\bCPI\b|forecast|预测|預測/i.test(q))indicators=['SP.POP.TOTL','NY.GDP.MKTP.CD','FP.CPI.TOTL.ZG'];
  const unresolvedNeeds=[];if(/(?:monthly|latest|current|本月|月度|最新).*(?:CPI|consumer price index|消费价格指数|消费者物价指数)|(?:CPI|消费价格指数).*(?:monthly|latest|最新|本月)/i.test(q)){unresolvedNeeds.push('MONTHLY_CPI_SOURCE');if(!/annual|年度|同比|year.on.year/i.test(q))indicators=indicators.filter(id=>id!=='FP.CPI.TOTL.ZG');}if(/policy rate|\bOPR\b|政策利率/i.test(q))unresolvedNeeds.push('CURRENT_POLICY_RATE_SOURCE');if(/exchange rate|汇率|匯率|MYR.*USD|USD.*MYR/i.test(q)&&!/annual|年度|年均/i.test(q))unresolvedNeeds.push('SPOT_FX_SOURCE');if(/forecast|预测|預測|next year|明年/i.test(q))unresolvedNeeds.push('FORECAST_SOURCE');
  const topics=[...new Set(measureMatches.map(([,t])=>t))],historical=context?.requestedJourney==='history'||!!context?.resolvedHistoricalEntity;
