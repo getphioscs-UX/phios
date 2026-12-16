@@ -50,6 +50,14 @@ function removeRepeatedOpeningLead(articleElement, article) {
 export function applyArticleReadingExperience(articleElement,article){
   removeRepeatedOpeningLead(articleElement, article);
   const zh=article.locale==='zh-Hans';
+  articleElement.addEventListener('click', event=>{
+    const image=event.target.closest?.('figure img');
+    const figure=image?.closest('figure');
+    const src=image?.currentSrc;
+    if(!src||!/^https?:\/\//i.test(src)||figure.querySelector('a[data-vr2-inspect]'))return;
+    const trigger=figure.querySelector('button[data-article-enlarge]')||image;
+    openFigure(src,image.alt,trigger,zh);
+  });
   for(const story of articleFigures[article.slug]??[]){
     if(!/^images\/figures\/[A-Za-z0-9/_-]+\.webp$/.test(story.objectKey))continue;
     const section=[...articleElement.querySelectorAll('.knowledge-article__body section')].find(node=>node.id===story.anchor);
@@ -73,13 +81,13 @@ export function applyArticleReadingExperience(articleElement,article){
     if(figure.querySelector('button,a[data-vr2-inspect]'))continue;
     const button=document.createElement('button');
     button.type='button';
+    button.dataset.articleEnlarge='';
     button.className='public-button public-button--quiet';
     button.textContent=zh?'放大原图':'Enlarge figure';
     const open=()=>{
       const src=image.currentSrc||image.src;
       if(/^https?:\/\//i.test(src))openFigure(src,image.alt,button,zh);
     };
-    image.addEventListener('click',open);
     button.addEventListener('click',open);
     figure.append(button);
   }
