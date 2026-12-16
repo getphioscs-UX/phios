@@ -10,6 +10,7 @@ import {arr,esc,locale,postJson,reRenderOnLocale,setStatus,tr} from './runtime-u
 import {handoffToMyReality} from '../handoff.js';
 import {installCapabilityOverview,renderEntryResult} from '../../../js/ask-entry-ui.js';
 
+function worldSelectionFromURL(){try{const raw=new URL(location.href).searchParams.get('worldScope');if(!raw||raw.length>4000)return null;const s=JSON.parse(raw);return s&&typeof s==='object'&&!Array.isArray(s)?s:null;}catch{return null;}}
 let view=null, seedLoading=false, seedFailed=false, followUp=null;
 const empty=message=>`<div class="cx-p1-empty">${esc(message)}</div>`;
 const CX_R31_HANDOFF_ROUTES=Object.freeze({RELATIONSHIP:'/perspectives/relationship/',PROFILE:'/perspectives/profile/',FINANCIAL:'/professional/financial/',SPECIALIST:'/perspectives/',PROFESSIONAL:'/professional/'});
@@ -342,7 +343,7 @@ function boot(){
     form.dataset.askState='RETRIEVING';
     try{
       entryResult.hidden=true;
-      const worldSelection=followUp?.worldPublicContext||(new URL(location.href).searchParams.has('worldContext')?currentWorldQuestion():null);const worldContext=worldSelection?{countries:worldSelection.countries||[worldSelection.resolvedCountryCode].filter(Boolean),indicators:worldSelection.indicators||[],period:worldSelection.period||worldSelection.requestedPeriod||null}:null;
+      const worldSelection=followUp?.worldPublicContext||(new URL(location.href).searchParams.has('worldContext')?worldSelectionFromURL()||currentWorldQuestion()?.publicEvidenceSelection||currentWorldQuestion():null);const worldContext=worldSelection?{countries:worldSelection.countries||[worldSelection.resolvedCountryCode].filter(Boolean),indicators:worldSelection.indicators||[],period:worldSelection.period||worldSelection.requestedPeriod||null}:null;
       const payload=await postJson('/api/customer-contextual-ask',{...(worldContext?{worldPublicContext:worldContext,worldPreviousContext:worldContext}:{}),question,task:form.elements.askTask.value,followUpContext:followUp?.publicReceipt?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
       view=payload.scam?{...payload.view,scamReview:payload.scam}:payload.view;followUp=payload.followUp||null;
       form.dataset.askState=['SUFFICIENT','PARTIAL','INSUFFICIENT','AMBIGUOUS','CONTRADICTORY'].includes(view?.qualityOutcome)?view.qualityOutcome:(view?.state||'IDLE');
