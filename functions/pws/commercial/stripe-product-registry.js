@@ -1,4 +1,5 @@
 import {commerceStripeProduct} from '../../commerce/commerce-environment.js';
+import {BUSINESS_PRODUCTS,BUSINESS_POLICY_VERSION} from './business-commercial-policy-r1.js';
 import {continuityRefillProduct} from '../../personal-reading/continuity/continuity-commercial-authority.js';
 // Additive COM-STRIPE-R1 registry under the existing PWS commercial authority.
 import {CROSS_FULL_ECONOMICS_VERSION} from './commerce-economics-policy.js';
@@ -485,7 +486,7 @@ for(const p of rows.filter(p=>['COM-READING-TAROT-FULL','COM-READING-ICHING-FULL
 const ownerConfirmedQaPrices=new Set(['price_1UOUHhBEKXJyHMkKSC3iujbJ','price_1UOUIQBEKXJyHMkKlkoLy31M','price_1UOUIgBEKXJyHMkK3JXmPBjG','price_1UGr3PBEKXJyHMkKH6EsZNQy','price_1UOUJmBEKXJyHMkKCjj6kfv9','price_1UOUJbBEKXJyHMkKA66OOmYq','price_1UGr3jBEKXJyHMkKCulLqIpr']);
 for(const row of rows.filter(p=>p.qaPriceRebindRequired&&ownerConfirmedQaPrices.has(p.qaPriceId)))Object.assign(row,{qaPriceRebindRequired:false,qaPriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_2026_10_27'});
 // Financial also needs its independent publication/delivery gate; retain it.
-Object.assign(rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL'),{qaPriceId:'price_1UGr3gBEKXJyHMkKAmHkIrmz',qaPriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_2026_10_27_DELIVERY_GATE_RETAINED'});
+Object.assign(rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL'),{qaPriceId:'price_1UGr3gBEKXJyHMkKAmHkIrmz',qaPriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_2026_10_27_DELIVERY_GATE_RETAINED',liveProductId:'prod_VPJ4q0LXYLPP8r',livePriceId:'price_1UOUSMB2F823WiPtpl7bImdp',livePriceVerificationRequired:true,financialPriceReadVerification:'STRIPE_QA_AND_LIVE_MYR6900_ONE_TIME_2026_12_16',checkoutBlockedReason:'FINANCE_RM69_DELIVERY_ADMISSION_REQUIRED'});
 // Owner amount revision; retain both old environment prices for persisted orders.
 const previousCrossProduct=Object.freeze({...rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL')});
 Object.assign(rows.find(p=>p.productId==='COM-REPORT-CROSS-FULL'),{amountMinor:39900,pricingVersion:CROSS_FULL_ECONOMICS_VERSION,qaPriceId:'price_1UGr3WBEKXJyHMkKMzKNaaEm',livePriceId:'price_1UOUSGB2F823WiPtatkNT3Xh',qaPriceVerificationRequired:true,livePriceVerificationRequired:true,qaBindingApproval:'OWNER_CONFIRMED_AND_PRICE_READ_VERIFIED_2026_12_03',checkoutBlockedReason:null});
@@ -674,6 +675,9 @@ rows.push(...[
     "livePriceVerificationRequired": true
   }
 ]);
+// One logical product per tier; currencies never create separate entitlements.
+// No external Price has been verified, and no document/Provider release is admitted.
+rows.push(...BUSINESS_PRODUCTS.map(p=>({productId:p.productId,category:'BUSINESS_ANALYSIS',billingType:'ONE_TIME',currency:'MYR',amountMinor:p.prices.MYR,currencyPrices:p.prices,qaProductId:null,qaPriceId:null,liveProductId:null,livePriceId:null,active:true,catalogVisible:false,title:p.key.replaceAll('_',' '),entitlementPolicy:p.key,fulfillmentType:'PRIVATE_BUSINESS_ANALYSIS',businessPolicyVersion:BUSINESS_POLICY_VERSION,includedFollowups:p.includedFollowups,checkoutBlockedReason:'BUSINESS_DOCUMENT_PROVIDER_AND_DELIVERY_ADMISSION_REQUIRED'})));
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze(row)));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);
@@ -1082,11 +1086,12 @@ export function commerceOrderProduct(order){
  }
  if(order?.product_id==='COM-REPORT-FINANCIAL-FULL'){
   const previous=order.environment==='LIVE'?commerceStripeProduct(previousFinancialProduct,'LIVE'):previousFinancialProduct;
-  if(order.qa_price_id===previous.qaPriceId)return previous;
+  if(order.qa_price_id===previous.qaPriceId&&order.amount_minor===previous.amountMinor)return previous;
  }
  const registered=STRIPE_PRODUCT_REGISTRY.find(p=>p.productId===order?.product_id);
  const base=registered&&order?.environment==='LIVE'?commerceStripeProduct(registered,'LIVE'):registered;
  const current=base?continuityRefillProduct(base,JSON.parse(order.context_json||'{}')):base;
+ if(order?.product_id==='COM-REPORT-FINANCIAL-FULL'&&current?.qaPriceId===order.qa_price_id&&current.amountMinor!==order.amount_minor)throw Object.assign(Error('Stored financial product amount not recognized.'),{status:422,code:'commerce_provider_mismatch'});
  if(current?.qaPriceId===order?.qa_price_id)return current;
  const historic=historicalRows.find(p=>p.productId===order?.product_id&&p.qaPriceId===order?.qa_price_id);
  if(!historic)throw Object.assign(Error('Stored product price not recognized.'),{status:422,code:'commerce_provider_mismatch'});

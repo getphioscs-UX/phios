@@ -170,16 +170,26 @@ function customerProtectionV2(payload,base,index){
  return {...engineResult('PROTECTION_NEED',metrics),policyResults};
 }
 
+function recordedCashFlow(payload,base){
+ const r=payload.recordedFlow;
+ if(r?.version!=='RECORDED_ACTUAL_FLOW_R1'||r.currency!==base||r.period!==payload.asOfDate.slice(0,7)||r.minorScale!==(base==='JPY'?1:100)||!['PARTIAL','REVIEWED'].includes(r.reviewState)||!Array.isArray(r.sourceRefs)||r.sourceRefs.length>300||r.sourceRefs.some(v=>typeof v!=='string'||!v.startsWith('RECORDED:'))||new Set(r.sourceRefs).size!==r.sourceRefs.length||['incomeMinor','expenseMinor','debtMinor'].some(k=>r[k]!==null&&(!Number.isSafeInteger(r[k])||r[k]<0))||r.debtMinor!==null&&r.expenseMinor!==null&&r.debtMinor>r.expenseMinor)throw new TypeError('FCR_RECORDED_FLOW_INVALID');
+ const value=n=>n===null?unknown('RECORDED_AMOUNT_UNKNOWN',{currency:base}):exact(n/r.minorScale,{currency:base}),income=value(r.incomeMinor),expense=value(r.expenseMinor),debt=value(r.debtMinor),net=subtract(income,expense),sourceRefs=[...r.sourceRefs,`RECORDED_PERIOD:${r.currency}:${r.period}`];
+ const m=(code,v,formula)=>metric('CASH_FLOW',code,v,formula,sourceRefs,[]);
+ return engineResult('CASH_FLOW',{declaredIncome:m('declaredIncome',income,'observed receipts for the selected saved period'),grossIncome:m('grossIncome',unknown('GROSS_SALARY_NOT_ESTABLISHED'),'receipts do not establish gross salary'),netIncome:m('netIncome',income,'observed received amounts, not projected recurring income'),expenses:m('expenses',expense,'actual recorded outflow, including classified debt payments once; no plans or transfers'),debtService:m('debtService',debt,'classified actual debt payments; unknown unless the transaction month was reviewed'),savings:m('savings',net,'observed receipts - observed outflow'),surplus:m('surplus',net,'observed receipts - observed outflow'),deficit:m('deficit',maxZero(scale(net,-1)),'max(0,-observed net flow)'),savingsRate:m('savingsRate',divide(net,income),'observed net flow / observed receipts')});
+}
 export async function calculateCustomerFinancialProjection(input={}){
- if(input.calculationPolicy!=='CUSTOMER_NET_DEBT_V2')throw new TypeError('FCR_CALCULATION_POLICY_UNKNOWN');
+ if(!['CUSTOMER_NET_DEBT_V2','CUSTOMER_RECORDED_OUTFLOW_V3'].includes(input.calculationPolicy))throw new TypeError('FCR_CALCULATION_POLICY_UNKNOWN');
  const snapshot=input.fdrSnapshot;if(!snapshot?.snapshotPayload)throw new TypeError('FDR_SNAPSHOT_REQUIRED');
  const {digest:sd,...sc}=snapshot,{digest:pd,...pc}=snapshot.snapshotPayload;
  if(await sha256(sc)!==sd||await sha256(pc)!==pd)throw new TypeError('FDR_SNAPSHOT_CONTENT_DIGEST_MISMATCH');
  const inherited=await calculateFinancialProjection(input),index=assumptionIndex(input.assumptionSet),base=inherited.baseCurrency;index.customerV2=true;
  const successors={CASH_FLOW:customerFlowV2,DEBT:customerDebtV2,LIQUIDITY:customerLiquidityV2,EDUCATION_FUNDING:customerEducationV2,PROTECTION_NEED:customerProtectionV2},engines={...inherited.engines};
  for(const [code,legacy]of Object.entries(engines))if(successors[code])engines[code]=successors[code](snapshot.snapshotPayload,base,index,legacy);
+ const recorded=input.calculationPolicy==='CUSTOMER_RECORDED_OUTFLOW_V3';
+ if(recorded){const flow=recordedCashFlow(snapshot.snapshotPayload,base);if(engines.CASH_FLOW)engines.CASH_FLOW=flow;if(engines.DEBT)engines.DEBT={...engines.DEBT,metrics:{...engines.DEBT.metrics,debtServiceRatio:metric('DEBT','debtServiceRatio',divide(flow.metrics.debtService.value,flow.metrics.netIncome.value),'classified recorded debt payments / observed receipts',flow.metrics.debtService.trace.inputReferences,[])}};if(engines.LIQUIDITY){const liquid=aggregate(assetValues(snapshot.snapshotPayload,base,index,a=>LIQUID_TYPES.has(a.assetType)));engines.LIQUIDITY={...engines.LIQUIDITY,metrics:{...engines.LIQUIDITY.metrics,monthsOfExpenses:metric('LIQUIDITY','monthsOfExpenses',divide(liquid.value,flow.metrics.expenses.value),'declared liquid interest / observed recorded outflow',refs(liquid.inputRefs,flow.metrics.expenses.trace.inputReferences),[])}};}}
  const traceIndex={};for(const engine of Object.values(engines))for(const m of Object.values(engine.metrics))traceIndex[m.traceId]=m.trace;
  const {resultDigest,determinismKey,...inheritedCore}=inherited;
- const core={...inheritedCore,runtimeVersion:'1.1.0',calculationPolicy:'CUSTOMER_NET_DEBT_V2',engines,traceIndex};
- return Object.freeze({...core,resultDigest:await sha256(core),determinismKey:await sha256({fdrDigest:snapshot.digest,assumptionDigest:inherited.assumptionDigest,fcrVersion:'1.1.0',scenarioCode:inherited.scenarioCode,requestedEngines:Object.keys(engines)})});
+ const version=recorded?'1.2.0':'1.1.0';
+ const core={...inheritedCore,runtimeVersion:version,calculationPolicy:input.calculationPolicy,engines,traceIndex};
+ return Object.freeze({...core,resultDigest:await sha256(core),determinismKey:await sha256({fdrDigest:snapshot.digest,assumptionDigest:inherited.assumptionDigest,fcrVersion:version,scenarioCode:inherited.scenarioCode,requestedEngines:Object.keys(engines)})});
 }

@@ -87,6 +87,12 @@ export function analyzeSubjectFinancial(type,input) {
  const get=id=>{const m=input.metrics?.[id];return m&&Number.isSafeInteger(m.value)&&Math.abs(m.value)<=1e13&&m.sourceRef&&m.unit==='CURRENCY_MINOR'&&m.period===input.period&&m.currency===input.currency?m.value:null;};
  const derived=[];const difference=(id,a,b)=>{const x=get(a),y=get(b);derived.push({id,value:x===null||y===null?null:x-y,unit:'CURRENCY_MINOR',state:x===null||y===null?'MISSING_INPUT':'CALCULATED',formulaVersion:'SUBJECT-FINANCIAL-R1',formula:a+' − '+b,inputRefs:[input.metrics?.[a]?.sourceRef,input.metrics?.[b]?.sourceRef].filter(Boolean)});return x===null||y===null?null:x-y;};
  if(type==='BUSINESS'){const profit=difference('grossProfit','revenue','costOfSales'),revenue=get('revenue');derived.push({id:'grossMargin',value:profit!==null&&revenue>0?profit/revenue:null,unit:'RATIO',state:profit!==null&&revenue>0?'CALCULATED':'MISSING_OR_ZERO_DENOMINATOR',formulaVersion:'SUBJECT-FINANCIAL-R1',formula:'grossProfit / revenue',inputRefs:['grossProfit',input.metrics?.revenue?.sourceRef].filter(Boolean)});difference('workingCapital','currentAssets','currentLiabilities');}
+ if(type==='BUSINESS'&&input.extensionVersion==='BUSINESS_EVIDENCE_R5'){
+  const gp=derived.find(r=>r.id==='grossProfit').value,opex=get('operatingExpenses'),receivables=get('receivables'),inventory=get('inventory'),payables=get('payables');
+  derived.push({id:'calculatedOperatingResult',value:gp===null||opex===null?null:gp-opex,unit:'CURRENCY_MINOR',state:gp===null||opex===null?'MISSING_INPUT':'CALCULATED',formulaVersion:'SUBJECT-FINANCIAL-R5',formula:'(revenue − costOfSales) − operatingExpenses',inputRefs:['revenue','costOfSales','operatingExpenses'].map(k=>input.metrics?.[k]?.sourceRef).filter(Boolean)});
+  derived.push({id:'tradeWorkingCapital',value:[receivables,inventory,payables].some(v=>v===null)?null:receivables+inventory-payables,unit:'CURRENCY_MINOR',state:[receivables,inventory,payables].some(v=>v===null)?'MISSING_INPUT':'CALCULATED',formulaVersion:'SUBJECT-FINANCIAL-R5',formula:'receivables + inventory − payables',inputRefs:['receivables','inventory','payables'].map(k=>input.metrics?.[k]?.sourceRef).filter(Boolean)});
+  difference('netAssets','totalAssets','totalLiabilities');difference('operatingCashProfitGap','cashFlow','netProfit');
+ }
  if(type==='COUNTRY'&&input.scope==='PUBLIC_FISCAL')difference('budgetBalance','governmentRevenue','governmentExpenditure');
  if(type==='TEAM'||type==='INSTITUTION')difference('budgetRemaining','budget','actualSpending');
  // Personal/Family analysis is delegated to its existing Authority; no duplicate personal formula engine.
@@ -114,7 +120,7 @@ export const FINANCIAL_SCOPE_METRICS=Object.freeze({
  PERSONAL:['income','expenses','assets','liabilities','netWorth','cashFlow','emergencyReserve','debtObligations','insuranceCoverage','investmentAllocation'],
  HOUSEHOLD:['householdIncome','sharedExpenses','householdBudget','sharedAssets','sharedLiabilities','educationBudget','dependantCosts'],
  PROJECT:['budget','actualSpending','costAllocation','resourceBudget'],
- BUSINESS_OPERATIONS:['revenue','costOfSales','grossProfit','operatingExpenses','operatingProfit','netProfit','receivables','payables','cashPosition','currentAssets','currentLiabilities','cashFlow','budget','actualSpending'],
+ BUSINESS_OPERATIONS:['revenue','costOfSales','grossProfit','operatingExpenses','operatingProfit','netProfit','receivables','payables','cashPosition','currentAssets','currentLiabilities','cashFlow','budget','actualSpending','inventory','totalAssets','totalLiabilities'],
  INSTITUTION_BUDGET:['budget','actualSpending','funding','grants','restrictedFunds','projectExpenditure'],
  PUBLIC_FISCAL:['governmentRevenue','governmentExpenditure','publicDebt','debtService','budgetBalance'],
  MACROECONOMIC:['GDP','gdpGrowth','inflation','employment','trade','investment','productivity','currencyIndex']

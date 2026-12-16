@@ -38,7 +38,7 @@ export function installRecordedFinancialData(form){
   if(snapshot)renderSnapshot();
  }
  function renderSnapshot(){const target=host.querySelector('[data-record-snapshot]');if(target&&snapshot)target.innerHTML=renderRecordedFinancialSnapshot(snapshot,reference);}
- function showSnapshot(result){if(!result.recordedSnapshot)throw Error('RECORDED_SNAPSHOT_REQUIRED');enabled=true;snapshot=result.recordedSnapshot;reference=result.savedDraftRef;render();host.scrollIntoView({block:'start'});}
+ function showSnapshot(result){if(!result.recordedSnapshot)throw Error('RECORDED_SNAPSHOT_REQUIRED');window.dispatchEvent(new CustomEvent('phios:financial-workspace-open',{detail:{mode:'everyday'}}));enabled=true;snapshot=result.recordedSnapshot;reference=result.savedDraftRef;render();host.scrollIntoView({block:'start'});}
  render();reRenderOnLocale(render);
  return {capture:()=>enabled||['entries','summaries','plans','balances','goals'].some(k=>data[k].length)?structuredClone(data):undefined,restore(value){generation++;enabled=!!value;data=value?structuredClone(value):empty();snapshot=null;reference=null;editing=null;message='';render();},asOfDate:endDate,showSnapshot};
 }

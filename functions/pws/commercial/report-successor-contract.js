@@ -5,7 +5,7 @@ import {quoteReportPresentation as historicalQuote,eligibleReportIds as historic
 const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
 export const REPORT_COMMERCE_CONTRACT_ID='phi-os.pws.report-commerce-successor.v1';
 const version='1.3.0',effectiveAt='2026-10-27T00:00:00.000Z';
-const singles=[...Object.values(CURRENT_COMMERCE_ECONOMICS),HISTORICAL_COMMERCE_ECONOMICS['COM-WILL-WRITING']].filter(p=>p.methodId).map(p=>{
+const singles=[...Object.values(CURRENT_COMMERCE_ECONOMICS),HISTORICAL_COMMERCE_ECONOMICS['COM-WILL-WRITING']].filter(p=>p.methodId&&p.policyVersion!=='BUSINESS-COST-R1').map(p=>{
  const name=p.productId.startsWith('COM-REPORT-')?p.productId.slice(11,-5):p.productId.startsWith('COM-READING-')?p.productId.slice(12,-5):'WILL';
  const newPurchaseDefault=p.methodId!=='PROFILE'&&!RETIRED_COMMERCE_PRODUCTS.includes(p.productId);
  return {productId:`${name}_FULL_REPORT`,productCode:`${name.toLowerCase()}-full-report`,methodId:p.methodId,kind:p.methodId==='CROSS'?'SYNTHESIS':'SINGLE_METHOD',newPrimaryPromotion:newPurchaseDefault,newPurchaseDefault,amountMinor:p.amountMinor,currency:'MYR',bilingualOnly:p.bilingualOnly,bundleEligible:STANDARD_BUNDLE_PRODUCTS.includes(p.productId),entitlementKey:`report:${name.toLowerCase()}:full`,selection:null};

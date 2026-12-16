@@ -1,4 +1,6 @@
 import {NUM5_VERSION,NUM5_ENVELOPE,NUM5_APPROVAL_SHA256,num5CapabilityDetails} from './num-approved-request-preflight-r1.js';
+import {businessStageCostPredicate} from './business-stage-cost-r1.js';
+import {businessProduct,BUSINESS_POLICY_VERSION} from '../pws/commercial/business-commercial-policy-r1.js';
 import {canonicalJson} from '../document-assembly/canonical-json.js';
 import {sha256Hex} from '../commerce/commerce-crypto.js';
 import {sourceRevocationAdmitted} from '../personal-reading/continuity/continuity-source-revocation-admission-r1.js';
@@ -11,11 +13,11 @@ export const PRODUCT_TOTAL_COST_USD=Object.freeze(Object.fromEntries(Object.valu
 const authority='DIRECT_OWNER_COMMERCIAL_AMENDMENT_2026-10-09_INCLUDING_FOUR_ASK';
 const fail=code=>{throw Object.assign(new Error(code),{code,status:409});};
 const micro=v=>{if(!Number.isFinite(v)||v<=0||v>100)fail('COST_ESTIMATE_INVALID');return Math.ceil(v*1e6);};
-const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputTokens','providerRequests','retryCount','providerRequestId','latencyMs','currency','fxReference','estimateBasis','spendStage','sourceVersion','drawDigest','readingId','quotaUnit','billingPeriodStart','billingPeriodEnd','modelCostUSD','toolSearchCostUSD'];if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!keys.includes(k)||!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=400)))fail('COST_METADATA_INVALID');return JSON.stringify(value);};
+const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputTokens','maxOutputTokens','providerRequests','retryCount','providerRequestId','latencyMs','currency','fxReference','estimateBasis','spendStage','sourceVersion','drawDigest','readingId','quotaUnit','billingPeriodStart','billingPeriodEnd','modelCostUSD','toolSearchCostUSD'];if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!keys.includes(k)||!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=400)))fail('COST_METADATA_INVALID');return JSON.stringify(value);};
 export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion},clock=Date.now){
- const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?COMMERCE_ECONOMICS_VERSION:economicsVersion});
+ const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?(businessProduct(productId)?BUSINESS_POLICY_VERSION:COMMERCE_ECONOMICS_VERSION):economicsVersion});
  const policy=reportEconomics(productId,{version});
- const maximum=policy.providerCapUsd,policyAuthority=[COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION,NUM5_VERSION].includes(version)?version:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
+ const maximum=policy.providerCapUsd,policyAuthority=[COMMERCE_ECONOMICS_R6_VERSION,CROSS_FULL_ECONOMICS_VERSION,NUM5_VERSION,BUSINESS_POLICY_VERSION].includes(version)?version:authority;if(!maximum||!ownerAccountId||!purchaseId)fail('PRODUCT_COST_AUTHORITY_REQUIRED');
  const db=env.RUNTIME_DB,id=crypto.randomUUID();
  // Existing Commerce paid identity admits the cost pool, including bundle child
  // entitlements. Neither a client price nor a client budget is accepted.
@@ -41,6 +43,7 @@ export async function reserveProductCost(env,{ownerAccountId,envelopeId,requestI
  // collectively exceeding the one complete-product pool. Unknown usage stops it.
  const envelope=await db.prepare('SELECT product_id FROM provider_product_cost_envelopes WHERE envelope_id=? AND owner_account_id=?').bind(envelopeId,ownerAccountId).first();
  const continuity=envelope?.product_id==='COM-SUBSCRIPTION-MONTHLY';
+ const businessPredicate=businessStageCostPredicate(envelope?.product_id,{costClass,payload,bound});
  const revocationAdmitted=continuity?await sourceRevocationAdmitted(env):false;
  const period=continuity?await membershipBudgetPeriod(env,ownerAccountId,clock):null;
  const auditedNoDispatchRequest=await auditedNumNoDispatchSqlRequest(env,{ownerAccountId,envelopeId});
@@ -57,7 +60,7 @@ export async function reserveProductCost(env,{ownerAccountId,envelopeId,requestI
  AND COALESCE((SELECT SUM(COALESCE(x.measured_micro_usd,x.reserved_micro_usd)) FROM provider_product_cost_entries x WHERE x.envelope_id=a.envelope_id AND json_extract(x.payload_json,'$.quotaUnit')=q.quota_unit_id),0)+?6<=q.maximum_micro_usd)`:`EXISTS(SELECT 1 FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id JOIN digital_entitlements e ON e.purchase_id=p.purchase_id WHERE p.purchase_id=a.purchase_id AND p.purchase_state='purchased' AND o.customer_id=a.owner_account_id AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED') AND e.customer_id=a.owner_account_id AND e.product_id=a.product_id AND e.entitlement_status='active' AND (e.expires_at IS NULL OR e.expires_at>?8))`}
  AND ${continuity?membershipPeriodPredicate({owner:'?3',start:'?9',end:'?10',bound:'?6',environment:commerceEnvironment(env),sourceRevocationEnabled:revocationAdmitted}):'(?9 IS NULL AND ?10 IS NULL)'}
  AND NOT EXISTS(SELECT 1 FROM provider_product_cost_entries WHERE envelope_id=?2 AND state='USAGE_UNKNOWN' AND (?11 IS NULL OR request_id<>?11))
- AND COALESCE((SELECT SUM(COALESCE(measured_micro_usd,reserved_micro_usd)) FROM provider_product_cost_entries WHERE envelope_id=?2),0)+?6<=a.maximum_cost_micro_usd`)
+ AND ${businessPredicate==='1=1'?'':businessPredicate+' AND '}COALESCE((SELECT SUM(COALESCE(measured_micro_usd,reserved_micro_usd)) FROM provider_product_cost_entries WHERE envelope_id=?2),0)+?6<=a.maximum_cost_micro_usd`)
  .bind(requestId,envelopeId,ownerAccountId,costClass,contextId,bound,json,new Date(clock()).toISOString(),period?.start??null,period?.end??null,auditedNoDispatchRequest).run();
  const entry=await db.prepare('SELECT x.* FROM provider_product_cost_entries x JOIN provider_product_cost_envelopes a ON a.envelope_id=x.envelope_id WHERE x.request_id=? AND x.envelope_id=? AND a.owner_account_id=?').bind(requestId,envelopeId,ownerAccountId).first();
  if(!entry)fail('COMPLETE_PRODUCT_COST_LIMIT_OR_UNKNOWN_USAGE');
@@ -69,6 +72,7 @@ export async function settleProductCost(env,{ownerAccountId,requestId,measuredUS
  const safePayload=metadata(payload);
  const row=await db.prepare('SELECT x.* FROM provider_product_cost_entries x JOIN provider_product_cost_envelopes a ON a.envelope_id=x.envelope_id WHERE x.request_id=? AND a.owner_account_id=?').bind(requestId,ownerAccountId).first();if(!row||row.state!=='RESERVED')fail('COST_RESERVATION_REQUIRED');
  const reservedMetadata=JSON.parse(row.payload_json);
+ if(reservedMetadata.sourceVersion===BUSINESS_POLICY_VERSION&&['spendStage','sourceVersion','maxOutputTokens'].some(key=>payload[key]!==reservedMetadata[key]))fail('BUSINESS_COST_BINDING_IMMUTABLE');
  if(reservedMetadata.quotaUnit&&['quotaUnit','billingPeriodStart','billingPeriodEnd','model'].some(key=>payload[key]!==reservedMetadata[key]))fail('CONTINUITY_COST_BINDING_IMMUTABLE');
  const measured=Number.isFinite(measuredUSD)&&measuredUSD>=0?Math.ceil(measuredUSD*1e6):null;
  const valid=measured!==null&&measured<=row.reserved_micro_usd&&typeof costBasis==='string'&&costBasis.length>0;

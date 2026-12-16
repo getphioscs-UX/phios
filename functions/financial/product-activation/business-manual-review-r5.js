@@ -1,0 +1,26 @@
+import {analyzeSubjectFinancial} from '../../profile/subject-context-r1.js';
+import {minor} from '../calculation-runtime/customer-finance-tools.js';
+const issue=code=>{throw Object.assign(Error(code),{code,status:422});};
+export const BUSINESS_MANUAL_METRICS=Object.freeze(['revenue','costOfSales','operatingExpenses','netProfit','cashFlow','cashPosition','receivables','payables','inventory','totalAssets','totalLiabilities']);
+const profileFields=['registeredRegion','operatingRegions','stage','industry','businessModel','riskSelfAssessment','knownConstraints'];
+const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+export function reviewBusinessManualInput(body){
+ if(!body||Array.isArray(body)||Object.keys(body).some(k=>!['scope','consent','locale','companyLabel','currency','periodStart','periodEnd','consolidationBoundary','accountingBasis','amountScale','values','businessProfile'].includes(k))||body.scope!=='BUSINESS_OPERATIONS'||body.consent!==true)issue('BUSINESS_MANUAL_FIELDS_INVALID');
+ if(typeof body.companyLabel!=='string'||!body.companyLabel.trim()||body.companyLabel.length>160||!['MYR','USD','SGD','GBP','EUR','AUD','CNY','HKD','JPY'].includes(body.currency)||!validDate(body.periodStart)||!validDate(body.periodEnd)||body.periodStart>body.periodEnd||!['STANDALONE','GROUP'].includes(body.consolidationBoundary)||typeof body.accountingBasis!=='string'||!body.accountingBasis.trim()||body.accountingBasis.length>100||![1,1000,1000000].includes(body.amountScale)||!body.values||Array.isArray(body.values)||Object.keys(body.values).some(k=>!BUSINESS_MANUAL_METRICS.includes(k)))issue('BUSINESS_MANUAL_CONTEXT_REQUIRED');
+ const period=body.periodStart+'/'+body.periodEnd,metrics={};
+ for(const key of BUSINESS_MANUAL_METRICS){const raw=body.values[key];if(raw===''||raw===undefined||raw===null)continue;const text=String(raw);if(!/^-?\d{1,12}(?:\.\d{1,2})?$/.test(text)||text.startsWith('-')&&!['netProfit','cashFlow'].includes(key))issue('BUSINESS_MANUAL_AMOUNT_INVALID');const signed=text.startsWith('-'),absolute=signed?text.slice(1):text;let value=minor(absolute);if(body.currency==='JPY'){if(value%100n!==0n)issue('BUSINESS_MANUAL_AMOUNT_INVALID');value/=100n;}value*=BigInt(body.amountScale);if(signed)value=-value;if(value>10000000000000n||value< -10000000000000n)issue('BUSINESS_MANUAL_AMOUNT_LIMIT');metrics[key]={value:Number(value),unit:'CURRENCY_MINOR',currency:body.currency,period,sourceRef:'CUSTOMER_DECLARATION:'+key};}
+ if(!Object.keys(metrics).length)issue('BUSINESS_MANUAL_AMOUNT_REQUIRED');
+ const profile=body.businessProfile||{};if(typeof profile!=='object'||Array.isArray(profile)||Object.entries(profile).some(([k,v])=>!profileFields.includes(k)||typeof v!=='string'||v.length>1000))issue('BUSINESS_PROFILE_FIELDS_INVALID');
+ const context={scope:'BUSINESS_OPERATIONS',currency:body.currency,period,accountingBasis:body.accountingBasis,consolidationBoundary:body.consolidationBoundary,extensionVersion:'BUSINESS_EVIDENCE_R5',metrics};
+ const assessment={profile:Object.fromEntries(profileFields.map(k=>[k,profile[k]?.trim()||null])),missingProfileFields:profileFields.filter(k=>!profile[k]?.trim()),missingFinancialFields:BUSINESS_MANUAL_METRICS.filter(k=>!metrics[k]),selfAssessmentIsNotVerifiedRisk:true,knowledgeLinks:['/books/reality-runtime/','/business/','/academy/','/professional/'],membershipBudgetUsed:false,ocrCalls:0,providerCalls:0};
+ return {context:{companyLabel:body.companyLabel.trim(),periodStart:body.periodStart,periodEnd:body.periodEnd,currency:body.currency,accountingBasis:body.accountingBasis,consolidationBoundary:body.consolidationBoundary,amountScale:body.amountScale},analysis:analyzeSubjectFinancial('BUSINESS',context),assessment,sourceKind:'CUSTOMER_MANUAL_DECLARATION',independentlyVerified:false,documentUploaded:false,persisted:false,providerCalls:0,professionalAdviceCreated:false};
+}
+export function compareBusinessManualReviews(previous,current,{sameEntityConfirmed=false}={}){
+ const a=previous.context,b=current.context,reasons=[];
+ if(!sameEntityConfirmed||a.companyLabel!==b.companyLabel)reasons.push('SAME_ENTITY_CONFIRMATION_REQUIRED');
+ for(const key of ['currency','accountingBasis','consolidationBoundary'])if(a[key]!==b[key])reasons.push(key.toUpperCase()+'_MISMATCH');
+ const days=c=>(Date.parse(c.periodEnd)-Date.parse(c.periodStart))/86400000+1;
+ if(days(a)!==days(b))reasons.push('PERIOD_LENGTH_MISMATCH');if(!(a.periodEnd<b.periodStart||b.periodEnd<a.periodStart))reasons.push('OVERLAPPING_PERIODS');
+ const values=r=>new Map([...r.analysis.metrics,...r.analysis.derived].map(m=>[m.id,m]));const pa=values(previous),cb=values(current),compatible=!reasons.length;
+ return {compatible,reasons,sourceKind:'MANUAL_SELF_DECLARATION_NOT_VERIFIED_ENTITY',previous:a,current:b,rows:[...new Set([...pa.keys(),...cb.keys()])].map(id=>{const p=pa.get(id),c=cb.get(id),before=p?.value??null,after=c?.value??null,known=compatible&&before!==null&&after!==null;return {id,unit:p?.unit||c?.unit,before,after,difference:known?after-before:null,relativeChange:known&&before>0&&p?.unit!=='RATIO'?(after-before)/before:null};}),providerCalls:0};
+}
