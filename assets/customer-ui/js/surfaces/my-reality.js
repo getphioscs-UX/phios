@@ -57,6 +57,7 @@ function renderOverview(view){
     [tr('What may be useful next','接下来可能有用的方向'),arr(summary.possibleNextDirections).length||arr(summary.nextStages).length?tr('Compare the available directions before choosing.','先比较现有方向，再由你选择。'):tr('No next direction has been established.','尚未建立下一方向。')]
   ];
   document.querySelector('[data-cx-overview-cards]').innerHTML=rows.map(([label,value])=>`<article class="cx-my-reality__overview-card"><small>${esc(label)}</small><strong>${esc(value)}</strong></article>`).join('');
+  const cards=document.querySelector('[data-cx-overview-cards]'),learning=document.createElement('a');learning.className='cx-my-reality__overview-card';learning.href='/account/?locale='+encodeURIComponent(locale())+'#my-learning';learning.textContent=tr('My learning · reopen purchased courses','我的学习 · 重开已购课程');cards.append(learning);
 }
 
 function block(title,items,emptyText){return `<section class="cx-my-reality__block"><h3 class="cx-heading">${esc(title)}</h3>${arr(items).length?listHtml(items):empty(emptyText)}</section>`}

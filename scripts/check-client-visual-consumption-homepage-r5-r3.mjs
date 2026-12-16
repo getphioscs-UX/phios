@@ -1,3 +1,5 @@
+import {acceptedCxHistoricalInput,validateAcceptedCustomerCx} from './lib/home-books-cx-exact-source-reception-r1.mjs';
+validateAcceptedCustomerCx();
 import {customerUiPhysicalRoute} from './lib/pr26-customer-ui-exact-source-reception-r1.mjs';
 import {retiredResearchTopicPath,wrapFinalReleaseWorker} from '../functions/_lib/final-release-scope.js';
 import {onRequest as currentRootRequest} from '../functions/_middleware.js';
@@ -58,7 +60,7 @@ const css = text(paths.css);
 const i18n = text(paths.i18n);
 const resolver = text(paths.resolver);
 const shell = text(paths.publicShell);
-const home = text(paths.home);
+const home = acceptedCxHistoricalInput('index.html',Buffer.from(text(paths.home))).toString();
 const library = text(paths.library);
 const pkg = effectivePackageScripts(readJson(paths.package));
 

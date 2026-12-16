@@ -3,3 +3,5 @@ import './account-auth.js';
 import './account-private-material.js';
 import './account-persons.js';
 import './financial-report-library.js';
+
+import './academy-my-learning.js';

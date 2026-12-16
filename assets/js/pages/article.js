@@ -150,11 +150,9 @@ async function render() {
 
   try {
     const locale = getLocale();
-    // Institution readings must not wait for the optional related catalogue.
-    const institutionReading = ['book4-article-018','book4-article-041'].includes(slug);
-    const [article, publishedArticles] = institutionReading
-      ? [await loadPublishedArticleBySlug(slug, locale), []]
-      : await Promise.all([loadPublishedArticleBySlug(slug, locale), loadPublishedArticles(locale)]);
+    // The selected admitted reading must not wait for the optional full catalogue.
+    const article = await loadPublishedArticleBySlug(slug, locale);
+    const publishedArticles = [];
     if(generation!==renderGeneration)return;
 
     if (!article) {
@@ -178,7 +176,7 @@ async function render() {
     appendAskEntry(article);
     hydrateKnowledgeSpineVisuals(root);
     // Preserve existing related navigation without replacing the active reading.
-    if (institutionReading) void loadPublishedArticles(locale).then(articles => {
+    void loadPublishedArticles(locale).then(articles => {
       if (generation !== renderGeneration || !articleElement.isConnected) return;
       const related = renderArticleDocument(document, article, {publishedArticles:articles, translate:t}).querySelector('.knowledge-related');
       if (related) {

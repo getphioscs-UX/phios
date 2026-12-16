@@ -1,12 +1,15 @@
 import {applyBookPublicationMetadata} from '../knowledge/book-publication-identity.js';
 import {renderBookPublicSamples} from '../knowledge/book-public-samples.js';
 import {englishPreviewForBook} from '../knowledge/book-english-preview-assets.js';
-import { getLocale, onLocaleChange, t } from '../i18n.js';
+import { getLocale, onLocaleChange, t, initializeI18n } from '../i18n.js';
 import {bookRoute,canonicalPartsForBook,loadSevenVolumeBooks,loadSevenVolumeParts,resolveSevenVolumeBookCover,resolveSevenVolumeBookHero} from '../web-production/public-surface-data-seven.js';
 import { buildCkaEntryHref, ckaEntryLabel } from '../knowledge/cka-entry-links.js';
 import {loadBook5PublicationMetadata,loadBook6PublicationMetadata} from '../knowledge/published-content.js';
 import {readBookArticleProgress} from '../knowledge/reading-progress.js';
 import {atlasStateFromUrl} from './civilization-atlas/atlas-url-state.js';
+
+initializeI18n({locale:document.documentElement.lang,persist:false});
+window.addEventListener('phios:localechange',event=>{initializeI18n({locale:event.detail?.locale||document.documentElement.lang,persist:false});});
 
 const root = document.querySelector('[data-wpr-book-volume]');
 const bookId = document.body.dataset.bookId || root?.dataset.bookId || 'book-7';
@@ -67,7 +70,8 @@ async function mountPublicBookPreview(host, locale, generation) {
   const actions = host.querySelector('.knowledge-actions');
   const link = document.createElement('a'); link.className='knowledge-action'; link.dataset.bookPreviewEntry=bookId;
   link.href=useEnglish?'#free-english-preview':'#free-samples';
-  link.textContent=useEnglish?(locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`):(sample.previewPages?.length?(locale==='zh-Hans'?'免费阅读预览':'Read Free Preview'):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
+  const selectedPageCount=sample.editions?.[useEnglish?'en':'zh-Hans']?.pages?.length||sample.previewPages?.length||0;
+  link.textContent=useEnglish?(locale==='zh-Hans'?`免费试读 · 英文 · ${selectedPageCount}页`:`Read Free Preview · English · ${selectedPageCount} pages`):(selectedPageCount?(locale==='zh-Hans'?`免费试读 · 简体中文 · ${selectedPageCount}页`:`Read Free Preview · Simplified Chinese · ${selectedPageCount} pages`):(locale==='zh-Hans'?'查看本册封面':'View book cover'));
   if (useEnglish) { link.dataset.bookEnglishPreviewEntry=bookId; link.addEventListener('click',()=>requestAnimationFrame(()=>maintainInitialPreviewAnchor(host))); }
   actions?.append(link);
   if (english && !useEnglish) { const choice=document.createElement('a'); choice.className='knowledge-action'; choice.dataset.bookEnglishPreviewEntry=bookId; choice.href=location.pathname+'?locale=en&preview=en#free-english-preview'; choice.textContent=locale==='zh-Hans'?`免费阅读英文预览 · ${english.pages.length}页`:`Read Free Preview · English · ${english.pages.length} pages`; actions?.append(choice); }
@@ -105,6 +109,27 @@ function partMarkup(part, locale) {
       <div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(t(`knowledge.production.partState.${part.content_status || 'architecture-only'}`))}</p></div>
     </article>
   `;
+}
+
+
+function mountBookKnowledgeTopics(host,manifest,id,locale){
+ const zh=locale==='zh-Hans', records=manifest.records.filter(r=>r.locale===locale), last=readBookArticleProgress(id.toUpperCase());
+ host.replaceChildren();host.dataset.bookKnowledgeHub=id;
+ const h=document.createElement('h2');h.textContent=zh?'探索本册知识':'Explore the book’s knowledge';
+ const intro=document.createElement('p');intro.textContent=zh?`${manifest.parts.length} 个主题 · ${records.length} 篇文章。选择主题继续阅读；每篇文章保留书稿来源与页码。`:`${manifest.parts.length} topics · ${records.length} articles. Choose a topic; manuscript sources and page references remain with each article.`;
+ const controls=document.createElement('div');controls.className='book-topic-controls';
+ const input=document.createElement('input');input.type='search';input.placeholder=zh?'搜索文章与主题':'Search articles and topics';input.setAttribute('aria-label',input.placeholder);
+ const select=document.createElement('select');select.setAttribute('aria-label',zh?'知识主题':'Knowledge topic');
+ const all=document.createElement('option');all.value='';all.textContent=zh?'全部主题':'All topics';select.append(all);
+ for(const part of manifest.parts){const o=document.createElement('option');o.value=part.code;o.textContent=part.title[locale];select.append(o);}
+ const status=document.createElement('p');status.setAttribute('role','status');const groups=document.createElement('div');groups.className='book-topic-groups';
+ const render=()=>{groups.replaceChildren();let shown=0;const q=input.value.trim().toLocaleLowerCase();for(const part of manifest.parts){if(select.value&&part.code!==select.value)continue;
+ const rows=records.filter(r=>r.part===part.code&&(!q||[r.title,part.title[locale]].join(' ').toLocaleLowerCase().includes(q)));if(!rows.length)continue;shown+=rows.length;
+ const section=document.createElement('section');section.id='book-part-'+part.code.replace('.','-');section.className='book-topic';const heading=document.createElement('h3');heading.textContent=part.title[locale];section.append(heading);const grid=document.createElement('div');grid.className='book-topic-articles';
+ for(const row of rows){const a=document.createElement('a');a.className='book-topic-article';a.href=row.href+'?locale='+locale;const title=document.createElement('strong');title.textContent=row.title;a.append(title);const read=document.createElement('span');read.textContent=zh?'阅读文章 →':'Read article →';a.append(read);if(row.slug===last){a.setAttribute('aria-current','location');read.textContent=zh?'继续上次阅读 →':'Continue reading →';}grid.append(a);}section.append(grid);groups.append(section);}
+ status.textContent=zh?`显示 ${shown} 篇文章`:`${shown} articles shown`;};input.addEventListener('input',render);select.addEventListener('change',render);controls.append(input,select);host.append(h,intro,controls,status,groups);
+ // Preserve historic source-directory anchors without repeating the article catalogue.
+ const source=document.createElement('details');source.id='book-manuscript';source.className='book-source-note';const summary=document.createElement('summary');summary.textContent=zh?'书稿来源与阅读说明':'Manuscript sources and reading notes';const note=document.createElement('p');note.textContent=zh?'原书章节、版本与页码保留在对应文章的可折叠来源中；公开文章与完整书稿的权限保持区分。':'Original sections, editions and pages are preserved in each article’s collapsible sources. Public articles and full manuscripts retain their separate access boundaries.';source.append(summary,note);host.append(source);render();
 }
 
 async function render() {
@@ -145,8 +170,8 @@ async function render() {
     applyBookPublicationMetadata(book,locale,editionCover?.src||null);
     document.documentElement.lang = locale;
 
-    const heroVisual = cover
-      ? `<img src="${escapeHtml(cover.src)}" alt="" loading="eager">`
+    const heroVisual = editionCover
+      ? `<img src="${escapeHtml(editionCover.src)}" alt="" loading="eager">`
       : `<span class="wpr-volume-fallback wpr-volume-fallback--hero" aria-hidden="true"><span>Φ</span><strong>${String(book.volume).padStart(2,'0')}</strong></span>`;
 
     const crossVolume = book.cross_volume_sections?.includes('part-0-core-language')
@@ -155,8 +180,8 @@ async function render() {
 
     const saleReady = Number(book.volume)<=6 && book.status==='published' && book.content_status==='completed';
     const publicationActions = saleReady
-      ? `<span class="wpr-status">${escapeHtml(locale==='zh-Hans'?'公开试读 · 完整版购买状态见下方':'Public preview · full-book availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
-      : `<span class="wpr-status">${escapeHtml(bookId==='book-7'?(locale==='zh-Hans'?'中文原稿已完成；公开阅读、购买和知识解释按各自准入范围提供。':'The Chinese manuscript is complete. Public reading, purchase and knowledge explanations follow their separately admitted scopes.'):t('knowledge.production.futureVolumeBoundary'))}</span>`;
+      ? `<span class="wpr-status book-cx-status">${escapeHtml(locale==='zh-Hans'?'公开试读 · 完整版购买状态见下方':'Public preview · full-book availability below')}</span>${bookId==='book-5'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation')}</a>`:bookId==='book-6'?`<a class="knowledge-action knowledge-action--primary" href="#book-parts">${escapeHtml(locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration')}</a>`:''}`
+      : `<span class="wpr-status book-cx-status">${escapeHtml(bookId==='book-7'?(locale==='zh-Hans'?'中英文公开试读均已提供，完整版获取状态见下方。':'Free previews are available in English and Simplified Chinese. Full edition availability is shown below.'):t('knowledge.production.futureVolumeBoundary'))}</span>`;
     const readAction=['book-1','book-2','book-3','book-4'].includes(bookId)
       ? `<a class="knowledge-action knowledge-action--primary" data-book-read href="#structured-sources">${locale==='zh-Hans'?'阅读 · 来源与文章':'Read · sources and articles'}</a>` : '';
     const askHref = buildCkaEntryHref({
@@ -180,8 +205,8 @@ async function render() {
     if (persistentAtlas && root.contains(persistentAtlas)) root.insertAdjacentElement('afterend', persistentAtlas);
 
     root.innerHTML = `
-      <section class="knowledge-hero wpr-book-hero wpr-volume-${escapeHtml(book.volume)}">
-        <div class="knowledge-shell wpr-book-hero__grid">
+      <section class="knowledge-hero wpr-book-hero book-cx-hero wpr-volume-${escapeHtml(book.volume)}" style="--book-hero:url('${escapeHtml(cover?.src||'')}')">
+        <div class="knowledge-shell wpr-book-hero__grid book-cx-hero-grid">
           <div>
             <p class="knowledge-eyebrow">${escapeHtml(t('knowledge.production.volume', { volume: book.volume }))}</p>
             <h1>${escapeHtml(title)}</h1>
@@ -189,7 +214,7 @@ async function render() {
             <p>${escapeHtml(guideQuestion(bookId,locale))}</p>
             <div class="knowledge-actions">${readAction}${publicationActions}${atlasAction}<a class="knowledge-action" href="${escapeHtml(askHref)}" data-cka-contextual-entry="BOOK">${escapeHtml(askLabel)}</a><a class="knowledge-action" href="/books/">${escapeHtml(locale==='zh-Hans'?'查看全部八册':'All eight volumes')}</a></div>
           </div>
-          <figure class="wpr-book-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(t('knowledge.production.coverBoundary'))}</figcaption></figure>
+          <figure class="wpr-book-cover book-cx-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(locale==='zh-Hans'?'简体中文版本':'English edition')}</figcaption></figure>
         </div>
       </section>
       <section class="knowledge-section knowledge-section--paper" id="book-parts">
@@ -203,10 +228,12 @@ async function render() {
       </section>
     `;
 
+    const tabs=document.createElement('nav');tabs.className='book-cx-tabs';tabs.setAttribute('aria-label',locale==='zh-Hans'?'本册阅读导航':'Book reading navigation');
+    for(const [hash,en,zh] of [['book-main','Overview','概览'],['book-parts','Knowledge topics','知识主题'],['free-samples','Free preview','免费试读'],['r42-summary-figures','Summary figures','总结图'],['book-editions','Language editions','语言版本']]){const a=document.createElement('a');a.href='#'+hash;a.textContent=locale==='zh-Hans'?zh:en;tabs.append(a);}root.querySelector('.knowledge-hero').after(tabs);
     const editionsSection=document.createElement('section');editionsSection.id='book-editions';editionsSection.className='knowledge-section knowledge-section--paper';
     const editionsShell=document.createElement('div');editionsShell.className='knowledge-shell';editionsSection.append(editionsShell);
     const editionsHeading=document.createElement('h2');editionsHeading.textContent=locale==='zh-Hans'?'选择阅读版本':'Choose your reading edition';editionsShell.append(editionsHeading);
-    const editionCards=document.createElement('div');editionCards.className='wpr-edition-cards';editionsShell.append(editionCards);
+    const editionCards=document.createElement('div');editionCards.className='wpr-edition-cards book-cx-editions';editionsShell.append(editionCards);
     const editionVisuals=await Promise.all(['en','zh-Hans'].map(language=>resolveSevenVolumeBookCover(bookId,{locale:language})));
     if(generation!==renderGeneration)return;
     for(const [index,language] of ['en','zh-Hans'].entries()){
@@ -221,81 +248,10 @@ async function render() {
     for(const [href,label] of [['/academy/?course=AC-BOOK-'+String(book.volume).padStart(2,'0')+'&locale='+locale,locale==='zh-Hans'?'学院 · 本册导读与课程状态':'Academy · introduction and course status'],['/knowledge/',locale==='zh-Hans'?'探索相关知识':'Explore related knowledge'],['/professional/',locale==='zh-Hans'?'查看专业服务':'Explore professional services']]){const link=document.createElement('a');link.className='knowledge-action';link.href=href;link.textContent=label;continued.append(link);}editionsShell.append(continued);
     root.querySelector('.knowledge-hero').after(editionsSection);
 
-    if (bookId === 'book-5') {
-      const manifest = await loadBook5PublicationMetadata();
-      if (generation !== renderGeneration) return;
-      const records=manifest.records.filter(r=>r.locale===locale);
-      const currentSlug=readBookArticleProgress('BOOK-5');
-      const contents=root.querySelector('#book-parts .knowledge-shell');
-      contents.replaceChildren();
-      const heading=document.createElement('h2');heading.textContent=locale==='zh-Hans'?'阅读《世界如何分化》':'Read Reality Differentiation';contents.append(heading);
-      const intro=document.createElement('p');intro.textContent=locale==='zh-Hans'?'按十一部分阅读相关文章，也可在每篇文章下展开对应中文原文。':'Read the articles in eleven parts. Each article also opens its corresponding Chinese manuscript pages.';contents.append(intro);
-      for (const part of manifest.parts) {
-        const section=document.createElement('section');section.id='book-part-'+part.code.replace('.','-');
-        const h=document.createElement('h3');h.textContent=part.title[locale];section.append(h);
-        const list=document.createElement('ol');
-        for (const article of records.filter(r=>r.part===part.code)) {
-          const item=document.createElement('li'),link=document.createElement('a');link.href=article.href+'?locale='+locale;link.textContent=article.title;
-          if(article.slug===currentSlug){link.setAttribute('aria-current','location');link.textContent+=(locale==='zh-Hans'?' · 上次阅读':' · Last read');}
-          item.append(link);list.append(item);
-        }
-        section.append(list);contents.append(section);
-      }
-      const original=document.createElement('section');original.id='book-manuscript';original.className='knowledge-section';
-      const originalShell=document.createElement('div');originalShell.className='knowledge-shell';original.append(originalShell);
-      const originalHeading=document.createElement('h2');originalHeading.textContent=locale==='zh-Hans'?'原文目录':'Manuscript contents · Chinese original';originalShell.append(originalHeading);
-      for(const part of manifest.parts){
-        const group=document.createElement('details'),summary=document.createElement('summary');summary.textContent=part.title[locale];group.append(summary);
-        const list=document.createElement('ul');
-        for(const section of manifest.manuscriptContents||[]){if(section.part!==part.code)continue;
-          const item=document.createElement('li'),link=document.createElement('a');link.href=section.href+'?locale='+locale+'#'+section.anchor;link.textContent=section.heading;item.append(link);list.append(item);
-        }
-        group.append(list);originalShell.append(group);
-      }
-      root.querySelector('#book-parts').after(original);
-      const actions=root.querySelector('.knowledge-actions');
-      for(const [href,label] of [['#book-manuscript',locale==='zh-Hans'?'阅读原文':'Read manuscript (Chinese)'],['#book-parts',locale==='zh-Hans'?'阅读相关文章':'Browse articles'],['/search/?q='+encodeURIComponent(locale==='zh-Hans'?'文明':'civilization'),locale==='zh-Hans'?'搜索文明与历史':'Search civilizations and history']]){
-        const link=document.createElement('a');link.className='knowledge-action';link.href=href;link.textContent=label;actions.append(link);
-      }
-    }
-
-    if (bookId === 'book-6') {
-      const manifest = await loadBook6PublicationMetadata();
-      if (generation !== renderGeneration) return;
-      const records=manifest.records.filter(r=>r.locale===locale);
-      const currentSlug=readBookArticleProgress('BOOK-6');
-      const contents=root.querySelector('#book-parts .knowledge-shell');
-      contents.replaceChildren();
-      const heading=document.createElement('h2');heading.textContent=locale==='zh-Hans'?'阅读《世界如何重组》':'Read Reality Reconfiguration';contents.append(heading);
-      const intro=document.createElement('p');intro.textContent=locale==='zh-Hans'?'按七个编辑分组阅读 28 篇文章；85 个书稿章节继续作为完整来源结构，不被强制压缩成 85 篇重复文章。':'Read 28 articles across seven editorial groups. All 85 manuscript sections remain the complete source structure rather than being forced into 85 duplicate articles.';contents.append(intro);
-      for (const part of manifest.parts) {
-        const section=document.createElement('section');section.id='book-part-'+part.code.replace('.','-');
-        const h=document.createElement('h3');h.textContent=part.title[locale];section.append(h);
-        const list=document.createElement('ol');
-        for (const article of records.filter(r=>r.part===part.code)) {
-          const item=document.createElement('li'),link=document.createElement('a');link.href=article.href+'?locale='+locale;link.textContent=article.title;
-          if(article.slug===currentSlug){link.setAttribute('aria-current','location');link.textContent+=(locale==='zh-Hans'?' · 上次阅读':' · Last read');}
-          item.append(link);list.append(item);
-        }
-        section.append(list);contents.append(section);
-      }
-      const original=document.createElement('section');original.id='book-manuscript';original.className='knowledge-section';
-      const originalShell=document.createElement('div');originalShell.className='knowledge-shell';original.append(originalShell);
-      const originalHeading=document.createElement('h2');originalHeading.textContent=locale==='zh-Hans'?'第 13 部 · 85 节书稿结构':'Part 13 · 85-section manuscript structure';originalShell.append(originalHeading);
-      const originalBoundary=document.createElement('p');originalBoundary.textContent=locale==='zh-Hans'?'这里保留完整章节结构与文章映射；公开文章不会替代或改写完整书稿。':'This preserves the complete section structure and article mapping; public articles do not replace or rewrite the full manuscript.';originalShell.append(originalBoundary);
-      for(const part of manifest.parts){
-        const group=document.createElement('details'),summary=document.createElement('summary');summary.textContent=part.title[locale];group.append(summary);
-        const list=document.createElement('ul');
-        for(const section of manifest.manuscriptContents||[]){if(section.part!==part.code)continue;
-          const item=document.createElement('li'),link=document.createElement('a');link.href=section.href+'?locale='+locale+'#'+section.anchor;link.textContent=(section.title?.[locale]||section.title?.en||section.section);item.append(link);list.append(item);
-        }
-        group.append(list);originalShell.append(group);
-      }
-      root.querySelector('#book-parts').after(original);
-      const actions=root.querySelector('.knowledge-actions');
-      for(const [href,label] of [['#book-manuscript',locale==='zh-Hans'?'查看 85 节书稿结构':'View the 85-section manuscript structure'],['#book-parts',locale==='zh-Hans'?'浏览相关文章':'Browse articles'],['?atlas=overview#atlas',locale==='zh-Hans'?'探索文明重组图谱':'Explore Reconfiguration Atlas'],['?atlas=snapshots#atlas',locale==='zh-Hans'?'查看世界重组横切面':'View World Snapshots'],['?atlas=compare#atlas',locale==='zh-Hans'?'比较重组案例':'Compare Reconfigurations'],['?atlas=dossiers#atlas',locale==='zh-Hans'?'当代 Runtime':'Contemporary Runtime'],['?atlas=lived#atlas',locale==='zh-Hans'?'探索日常现实':'Explore Lived Reality'],['?atlas=search&q='+encodeURIComponent(locale==='zh-Hans'?'文明可能空间':'possibility space')+'#atlas',locale==='zh-Hans'?'探索未来可能空间':'Explore Future Possibilities'],['/search/?q='+encodeURIComponent(locale==='zh-Hans'?'文明重组':'civilization reconfiguration'),locale==='zh-Hans'?'搜索重组知识':'Search reconfiguration knowledge'],['/books/reality-observation/',locale==='zh-Hans'?'继续第七册 · 世界如何被观察':'Continue to Book VII · Reality Observation']]){
-        const link=document.createElement('a');link.className='knowledge-action';link.href=href;link.textContent=label;actions.append(link);
-      }
+    if (['book-5','book-6'].includes(bookId)) {
+      const manifest=await (bookId==='book-5'?loadBook5PublicationMetadata():loadBook6PublicationMetadata());
+      if(generation!==renderGeneration)return;
+      mountBookKnowledgeTopics(root.querySelector('#book-parts .knowledge-shell'),manifest,bookId,locale);
     }
 
     // Public static samples are independent of checkout and paid delivery.

@@ -6,7 +6,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import path from 'node:path';
 import {createSqliteD1Adapter,loadRuntimeMigrations} from './runtime-migration-loader.mjs';
 import {applyRuntimeMigrations} from '../functions/runtime/migrations/migration-runner.js';
-import {STRIPE_PRODUCT_REGISTRY,commerceSelection,standardBundleProducts,assertReportPriceParity,commerceOrderProduct} from '../functions/pws/commercial/stripe-product-registry.js';
+import {STRIPE_PRODUCT_REGISTRY as ACTUAL_STRIPE_PRODUCT_REGISTRY,commerceSelection,standardBundleProducts,assertReportPriceParity,commerceOrderProduct} from '../functions/pws/commercial/stripe-product-registry.js';
 import {isLanguageReport,validateOrderReportPresentation,reportContractId} from '../functions/commerce/report-presentation.js';
 import {quoteReportPresentation,resolveReportProduct} from '../functions/pws/commercial/report-successor-contract.js';
 import {commerceApi} from '../functions/commerce/commerce-stripe-api.js';
@@ -16,6 +16,7 @@ import {ownedReportPresentation,commerceAccountProjection,registerWebhookEvent,e
 import {sha256Hex} from '../functions/commerce/commerce-crypto.js';
 import {fiveMethodReportCapability} from '../functions/report-delivery/paid-report-production-capabilities.js';
 
+const STRIPE_PRODUCT_REGISTRY=ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY');assert.equal(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').length,9);assert(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').every(p=>p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'));
 const cases=[];async function test(name,fn){await fn();cases.push({name,status:'PASS',evidence:'local SQLite D1 adapter / injected Stripe HTTP fixture; not provider end-to-end'});}
 const isolatedCheckoutFixture=process.argv.includes('--isolated-checkout-fixture');
 if(isolatedCheckoutFixture&&!STRIPE_PRODUCT_REGISTRY.some(p=>p.offlineCheckoutFixture))throw Error('COMMERCE_FIXTURE_PRELOAD_REQUIRED');
