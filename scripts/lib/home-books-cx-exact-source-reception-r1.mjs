@@ -2,13 +2,32 @@
 import {parseHTML} from 'linkedom';import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';
 import {worldPublicAuditPredecessor} from './world-public-exact-audit-input-r1.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
-// Exact current bytes are attested by the finite transition record before original CX assertions run on their accepted predecessor. Current global pricing/Business behavior is tested separately.
 const historicalCxRead=(p,encoding)=>{const bytes=worldPublicAuditPredecessor(p,fs.readFileSync(p));return encoding?bytes.toString(encoding):bytes;};
 const raw=historicalCxRead('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/HOME-BOOKS-CX-EXACT-SOURCE-RECEPTION-R1.json');assert.equal(hash(raw),'58a824458cef8833ff05b0bb4e224f07866b7a666f81b1130ba032b60c4aee44','ACCEPTED_CX_RECORD_DRIFT');
 const record=JSON.parse(raw);assert.equal(record.authorityGranted,false);assert.equal(record.baselineCommit,'cef8d76971349229558ee280bc9aec7b9f31dc30');
-for(const row of record.rows)assert.equal(hash(worldPublicAuditPredecessor(row.path,historicalCxRead(row.path))),row.afterSHA256,'ACCEPTED_CX_SOURCE_DRIFT:'+row.path);
-for(const row of record.knowledgePins)assert.equal(hash(historicalCxRead(row.path)),row.sha256,'ACCEPTED_CX_KNOWLEDGE_BODY_DRIFT:'+row.path);
-export function acceptedCxHistoricalInput(path,bytes){bytes=worldPublicAuditPredecessor(path,bytes);const row=record.rows.find(r=>r.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
+// Exact Articles successor. The original receipt and every unrelated physical pin remain in force.
+const articleSuccessorRaw=fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/ARTICLES-CX-EXACT-SOURCE-SUCCESSOR-R1.json');
+assert.equal(hash(articleSuccessorRaw),'a7f78ed369e3b2516d38f214a2bcbb33cd09dde2d7fcf2609ba175b3308aa5a3','ARTICLES_CX_SUCCESSOR_RECORD_DRIFT');
+const articleSuccessor=JSON.parse(articleSuccessorRaw);
+assert.equal(articleSuccessor.authorityGranted,false);
+assert.equal(hash(fs.readFileSync('content/knowledge/public/successors/book5-publication-v1/human-acceptance-successor-v1.json')),articleSuccessor.bookVAcceptanceSHA256,'ARTICLES_CX_BOOK_V_ACCEPTANCE_DRIFT');
+const articleSurface='assets/customer-ui/js/surfaces/article.js';
+const articlePins=new Map([[articleSurface,record.rows.find(row=>row.path===articleSurface).afterSHA256],...record.knowledgePins.map(row=>[row.path,row.sha256])]);
+const articleRows=new Map(articleSuccessor.rows.map(row=>[row.path,row]));
+assert.equal(articleSuccessor.rows.length,141);
+assert.equal(articleRows.size,articlePins.size);
+for(const [path,sha] of articlePins)assert.equal(articleRows.get(path)?.beforeSHA256,sha,'ARTICLES_CX_PREDECESSOR_DRIFT:'+path);
+const articleBefore=Buffer.from(articleRows.get(articleSurface).beforeBase64,'base64');
+assert.equal(hash(articleBefore),articlePins.get(articleSurface));
+function verifiedArticleSuccessorInput(path,bytes){
+ const successor=articleRows.get(path);
+ if(!successor)return bytes;
+ assert.equal(hash(bytes),successor.afterSHA256,'ARTICLES_CX_PHYSICAL_SUCCESSOR_DRIFT:'+path);
+ return path===articleSurface?articleBefore:bytes;
+}
+for(const row of record.rows)assert.equal(hash(row.path===articleSurface?verifiedArticleSuccessorInput(row.path,fs.readFileSync(row.path)):historicalCxRead(row.path)),row.afterSHA256,'ACCEPTED_CX_SOURCE_DRIFT:'+row.path);
+for(const row of record.knowledgePins)assert.equal(hash(fs.readFileSync(row.path)),articleRows.get(row.path).afterSHA256,'ACCEPTED_CX_KNOWLEDGE_BODY_DRIFT:'+row.path);
+export function acceptedCxHistoricalInput(path,bytes){if(path!==articleSurface)bytes=worldPublicAuditPredecessor(path,bytes);if(path===articleSurface && hash(bytes)===articleRows.get(path).afterSHA256)bytes=verifiedArticleSuccessorInput(path,bytes);const row=record.rows.find(r=>r.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
 export function validateAcceptedCustomerCx(){
  const doc=parseHTML(historicalCxRead('index.html','utf8')).document;
  assert.equal(doc.querySelectorAll('main h1').length,1);assert.equal(doc.querySelectorAll('#methodGrid a').length,8);assert(doc.querySelector('main.cx-home-r2 #six-perspectives'));for(const id of ['subjects','tools','bookGrid','academyGrid','question'])assert(doc.getElementById(id));
@@ -17,7 +36,7 @@ export function validateAcceptedCustomerCx(){
  validateAcademyLearningCx();
  return {sourceFiles:record.rows.length,unchangedKnowledgeBodies:record.knowledgePins.length,authorityGranted:false};}
 
-export function acceptedCxVerifiedPhysicalInput(path,bytes){bytes=worldPublicAuditPredecessor(path,bytes);const row=record.rows.find(r=>r.path===path);if(row)assert.equal(hash(bytes),row.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return acceptedCxHistoricalInput(path,bytes);}
+export function acceptedCxVerifiedPhysicalInput(path,bytes){if(path!==articleSurface)bytes=worldPublicAuditPredecessor(path,bytes);const row=record.rows.find(r=>r.path===path);if(path===articleSurface)verifiedArticleSuccessorInput(path,bytes);else if(row)assert.equal(hash(bytes),row.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return acceptedCxHistoricalInput(path,bytes);}
 export function paidAcademyPriorInput(path,bytes){bytes=sixPerspectivesPriorInput(path,bytes);const row=record.paidAcademySuccessor?.rows.find(x=>x.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
 export function validatePaidAcademyPhysicalSource(){const s=record.paidAcademySuccessor;assert.equal(s.ownerDecision,'OWNER_ACADEMY_PAID_VIDEO_COMMERCIAL_INTEGRATION_R1_20261216');assert.equal(s.checkoutOpened,false);assert.equal(s.languageRightsAssumed,false);for(const r of s.rows)assert.equal(hash(sixPerspectivesPriorInput(r.path,historicalCxRead(r.path))),r.afterSHA256,'ACADEMY_PAID_SOURCE_DRIFT:'+r.path);}
 export function validateAcademyLearningCx(){
