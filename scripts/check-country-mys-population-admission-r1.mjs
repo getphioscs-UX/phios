@@ -1,10 +1,14 @@
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';import assert from 'node:assert/strict';import path from 'node:path';import {pathToFileURL} from 'node:url';
 const ROOT=process.cwd(); const {resolveCodex3PublicAnswer}=await import(pathToFileURL(path.join(ROOT,'functions/customer-projection/codex3-public-answer.js')));
 const {admittedCountryAnswerRow,readCountryEvidence}=await import(pathToFileURL(path.join(ROOT,'functions/_lib/world-country-evidence.js')));
 const T=ROOT;
+// Preserve the original exact dated contract against its immutable real source.
+// Current global consumption is independently tested by check-world-country-global-r1.mjs.
+const archivedPointer=JSON.parse(execFileSync('git',['show','96b3868aa7abcf980fd56de7ae194ae8f4890e33:content/world/world-country-public-evidence-current.json'],{encoding:'utf8'}));assert.equal(archivedPointer.sha256,'e81c7b00eb6f2cb2a339174a029600e7aa081cf90cdb3b7f80d4ca4566a56727');
 let providerCalls=0;globalThis.fetch=()=>{providerCalls++;throw Error('NETWORK_NOT_ALLOWED')};
-const env={ASSETS:{fetch:async req=>{let p=T+new URL(req.url).pathname;return fs.existsSync(p)?new Response(fs.readFileSync(p)):new Response('',{status:404})}}};
+const env={ASSETS:{fetch:async req=>{if(new URL(req.url).pathname==='/content/world/world-country-public-evidence-current.json')return Response.json(archivedPointer);let p=T+new URL(req.url).pathname;return fs.existsSync(p)?new Response(fs.readFileSync(p)):new Response('',{status:404})}}};
 const checks=[];for(const [question,locale]of [['Malaysia population in 2024','en'],['马来西亚2024年人口是多少？','zh-Hans']]){const r=await resolveCodex3PublicAnswer({question,locale,env});assert.equal(r.mode,'PUBLIC_SOURCE_FACT');assert.equal(r.sourceBinding.metrics[0].value,35557673);assert.equal(r.sourceBinding.currentnessClaimed,false);assert.ok(r.sourceBinding.requestedMeasure);assert.equal(r.sourceBinding.sourceUpdatedAt,'2026-10-08');assert.equal(r.sourceBinding.retrievedAt,'2026-11-03T09:50:40.765Z');assert.equal(r.sourceBinding.publicationStatus,'EXACT_DATED_INDICATOR_ADMITTED_NOT_WHOLE_SNAPSHOT');assert.match(r.view.answer.text,/35,557,673/);assert.match(r.view.answer.text,/2024/);assert.equal(r.execution.providerCalls,0);checks.push({question,locale,status:'PASS',answer:r.view.answer.text,sources:r.view.basedOn.sources});}
 for(const q of ['Malaysia population in 2023','Malaysia population today','Malaysia GDP in 2024','Singapore population in 2024','Malaysia population in 2024 and GDP']){const r=await resolveCodex3PublicAnswer({question:q,locale:'en',env});assert.notEqual(r?.mode,'PUBLIC_SOURCE_FACT',q);checks.push({question:q,status:'NOT_ADMITTED_AS_NUMBER',mode:r?.mode});}
 const snapshot=await readCountryEvidence(env,'https://phios.local',{explicitYear:2024});assert.ok(admittedCountryAnswerRow(snapshot,{countryCode:'MYS',indicatorId:'SP.POP.TOTL',year:2024}));assert.equal(admittedCountryAnswerRow({...snapshot,runtimeSourceMeta:{...snapshot.runtimeSourceMeta,sha256:'0'.repeat(64)}},{countryCode:'MYS',indicatorId:'SP.POP.TOTL',year:2024}),null);assert.equal(providerCalls,0);
-console.log(JSON.stringify({status:'PASS',checks:checks.length+1,providerCalls}));
+console.log(JSON.stringify({scope:'IMMUTABLE_HISTORICAL_SINGLE_FACT_CONTRACT_NOT_CURRENT_GLOBAL_ACCEPTANCE',status:'PASS',checks:checks.length+1,providerCalls}));
