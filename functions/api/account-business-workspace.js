@@ -1,0 +1,4 @@
+import {businessPrivateWorkspace} from '../profile/business-private-workspace-r1.js';
+const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'no-referrer'};
+export async function onRequestPost(context){try{const raw=await context.request.text();if(new TextEncoder().encode(raw).length>200000)return Response.json({ok:false,code:'BUSINESS_SOURCE_TOO_LARGE'},{status:413,headers});return Response.json(await businessPrivateWorkspace(context,JSON.parse(raw)),{headers});}catch(e){return Response.json({ok:false,code:e.code||'BUSINESS_SOURCE_UNAVAILABLE'},{status:e.status||503,headers});}}
+export function onRequestGet(){return Response.json({ok:false,code:'BUSINESS_PRIVATE_POST_REQUIRED'},{status:405,headers});}

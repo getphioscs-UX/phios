@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import {installMethodNativeIntakeR2} from './method-native-intake-r2.js';
 import {resolveUnifiedPublicVisual} from '../../../js/public-v2/unified-public-visual-resolver.js';
 import {hydrateCustomerAssets} from '../assets.js';
@@ -21,7 +22,7 @@ function renderOffer(){
  node.dataset.cxEn=en;node.dataset.cxZh=cn;node.textContent=zh()?cn:en;
 }
 if(root){
- fetch('/api/commerce-catalog',{credentials:'omit',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok||data.success!==true||!Array.isArray(data.products))throw Error('CATALOG_UNAVAILABLE');publicOffer=data;renderOffer();}).catch(()=>renderOffer());
+ const loadSalesCatalogue=()=>{fetch(commerceCatalogUrl(),{credentials:'omit',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok||data.success!==true||!Array.isArray(data.products))throw Error('CATALOG_UNAVAILABLE');publicOffer=data;renderOffer();}).catch(()=>renderOffer());};loadSalesCatalogue();window.addEventListener('phios:salescurrencychange',loadSalesCatalogue);
  const reader=root.querySelector('[data-bazi-reader]'),pages=[...reader.querySelectorAll('[data-bazi-page-panel]')],select=reader.querySelector('[data-bazi-page]'),prev=reader.querySelector('[data-bazi-prev]'),next=reader.querySelector('[data-bazi-next]'),original=reader.querySelector('[data-bazi-original]'),status=reader.querySelector('[data-bazi-reader-status]');
  let selected=0;
  function readerState(){

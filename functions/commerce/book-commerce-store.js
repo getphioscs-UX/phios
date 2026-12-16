@@ -38,15 +38,15 @@ export async function ensureCommerceProducts(env, clock=Date.now) {
     ON CONFLICT(product_id) DO UPDATE SET active=excluded.active,title=excluded.title,language=excluded.language,format=excluded.format,amount_minor=excluded.amount_minor,qa_price_id=excluded.qa_price_id,qa_product_id=excluded.qa_product_id,updated_at=excluded.updated_at`)
     .bind(p.productId,p.title,p.fulfillmentType,p.amountMinor,now,p.category,p.billingType,p.qaPriceId,p.qaProductId,p.active?1:0,p.language||'bilingual');}));
 }
-export async function createCommerceOrder({env,customerId,productId,selectedProducts,idempotencyKeyHash,requestHash,locale,context={},clock=Date.now}){
+export async function createCommerceOrder({env,customerId,productId,selectedProducts,idempotencyKeyHash,requestHash,locale,context={},currency='MYR',clock=Date.now}){
   // Future-order boundary only. Historical order/read/webhook owners stay readable.
   if(productId==='COM-REPORT-PROFILE-FULL')throw Object.assign(Error(commerceProduct(productId).checkoutBlockedReason),{code:commerceProduct(productId).checkoutBlockedReason,status:409});
   await ensureCommerceProducts(env,clock);
-  const p=commerceStripeProduct(continuityRefillProduct(commerceProduct(productId),context),commerceEnvironment(env)), db=dbFrom(env), now=nowIso(clock);
+  const p=commerceStripeProduct(continuityRefillProduct(commerceProduct(productId),context),commerceEnvironment(env),currency), db=dbFrom(env), now=nowIso(clock);
   await db.prepare(`INSERT OR IGNORE INTO commerce_checkout_attempts
     (checkout_attempt_id,product_id,idempotency_key_hash,status,locale,created_at,updated_at,customer_id,selected_products_json,order_state,amount_minor,currency,qa_price_id,request_hash,environment,context_json)
-    VALUES (?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,'MYR',?9,?10,?12,?11)`)
-    .bind(randomId('ord_'),productId,idempotencyKeyHash,locale,now,customerId,JSON.stringify(selectedProducts),context.reportPresentation?.amountMinor??p.amountMinor,p.qaPriceId,requestHash,JSON.stringify(context),commerceEnvironment(env)).run();
+    VALUES (?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,${p.currency==='USD'?'?13':"'MYR'"},?9,?10,?12,?11)`)
+    .bind(randomId('ord_'),productId,idempotencyKeyHash,locale,now,customerId,JSON.stringify(selectedProducts),context.reportPresentation?.amountMinor??p.amountMinor,p.qaPriceId,requestHash,JSON.stringify(context),commerceEnvironment(env),...(p.currency==='USD'?['USD']:[])).run();
   const order=await db.prepare('SELECT * FROM commerce_checkout_attempts WHERE idempotency_key_hash=?1').bind(idempotencyKeyHash).first();
   if(order.customer_id!==customerId||order.request_hash!==requestHash) throw Object.assign(new Error('Idempotency key conflicts with another request.'),{status:409,code:'idempotency_conflict'});
   return order;
@@ -116,11 +116,11 @@ export async function fulfillCommerceOrder({env,order,session,eventId,clock=Date
   const paidState=human||p.category==='BOOK'||subscription?'FULFILLMENT_PENDING':'FULFILLED';
   const statements=[db.prepare(`INSERT OR IGNORE INTO commerce_purchases
     (purchase_id,product_id,checkout_attempt_id,stripe_checkout_session_id,stripe_payment_intent_id,stripe_customer_id,currency,amount_minor,purchase_state,paid_at,created_at,updated_at,customer_id)
-    VALUES (?1,?2,?3,?4,?5,?6,'MYR',?7,'purchased',?8,?8,?8,?9)`)
-    .bind(purchaseId,p.productId,order.checkout_attempt_id,session.id,typeof session.payment_intent==='string'?session.payment_intent:session.payment_intent?.id||null,typeof session.customer==='string'?session.customer:session.customer.id,actualPaid,now,order.customer_id),
+    VALUES (?1,?2,?3,?4,?5,?6,${order.currency==='USD'?'?10':"'MYR'"},?7,'purchased',?8,?8,?8,?9)`)
+    .bind(purchaseId,p.productId,order.checkout_attempt_id,session.id,typeof session.payment_intent==='string'?session.payment_intent:session.payment_intent?.id||null,typeof session.customer==='string'?session.customer:session.customer.id,actualPaid,now,order.customer_id,...(order.currency==='USD'?['USD']:[])),
     db.prepare(`UPDATE commerce_checkout_attempts SET status='paid',order_state=?2,updated_at=?3 WHERE checkout_attempt_id=?1 AND order_state NOT IN ('REFUNDED','PARTIALLY_REFUNDED','FULFILLED')`).bind(order.checkout_attempt_id,paidState,now),
     db.prepare(`INSERT OR IGNORE INTO commerce_receipts (receipt_id,receipt_number,purchase_id,receipt_json,issued_at) VALUES (?1,?2,?3,?4,?5)`)
-      .bind(`rcp_${order.checkout_attempt_id}`,`PHI-${order.environment||'QA'}-${order.checkout_attempt_id}`,purchaseId,JSON.stringify({purchaseId,productId:p.productId,productTitle:p.title,currency:'MYR',amountMinor:actualPaid,displayAmount:actualPaid/100,...(paidAmounts?{controlledPayment:paidAmounts}:{}),reportPresentation:orderReportPresentation(order),issuedAt:now,paymentStatus:'paid',environment:order.environment||'QA'}),now)];
+      .bind(`rcp_${order.checkout_attempt_id}`,`PHI-${order.environment||'QA'}-${order.checkout_attempt_id}`,purchaseId,JSON.stringify({purchaseId,productId:p.productId,productTitle:p.title,currency:order.currency||'MYR',amountMinor:actualPaid,displayAmount:actualPaid/100,...(paidAmounts?{controlledPayment:paidAmounts}:{}),reportPresentation:orderReportPresentation(order),issuedAt:now,paymentStatus:'paid',environment:order.environment||'QA'}),now)];
   if(!human&&!subscription&&p.fulfillmentType!=='CONTINUITY_QUOTA_REFILL'){
     const selected=p.productId.includes('BUNDLE')?JSON.parse(order.selected_products_json):[];
     for(const e of commerceOrderEntitlements(order)) statements.push(db.prepare(`INSERT OR IGNORE INTO digital_entitlements
@@ -167,14 +167,14 @@ export async function refundCommerceOrder(env,object,{fetcher}={}){
   const revocationAdmitted=p?.product_id==='COM-SUBSCRIPTION-MONTHLY'||(!p&&(invoiceId||modernMember))?await sourceRevocationAdmitted(env):false;
   if(modernMember){
    if(!revocationAdmitted)throw Object.assign(Error('CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED'),{code:'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED',status:503});
-   const found=await findPaidInvoiceForPaymentIntent(env,id,{fetcher,amountMinor:1900,currency:'myr'});invoiceId=found.invoiceId;
+   const found=await findPaidInvoiceForPaymentIntent(env,id,{fetcher,amountMinor:object.amount,currency:object.currency});invoiceId=found.invoiceId;
   }
-  const source=revocationAdmitted&&invoiceId?await db.prepare(`SELECT q.*,s.stripe_customer_id,o.environment,p.amount_minor,p.product_id,p.customer_id,p.checkout_attempt_id,p.purchase_state FROM continuity_quota_units q JOIN commerce_subscriptions s ON s.stripe_subscription_id=q.stripe_subscription_id AND s.customer_id=q.owner_account_id JOIN commerce_purchases p ON p.purchase_id=q.purchase_id AND p.customer_id=q.owner_account_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id AND o.customer_id=q.owner_account_id WHERE q.grant_kind='INVOICE' AND q.grant_source_id=?1 AND s.stripe_customer_id=?2 AND o.environment=?3 AND p.product_id='COM-SUBSCRIPTION-MONTHLY'`).bind(invoiceId,customerId||'',commerceEnvironment(env)).first():null;
+  const source=revocationAdmitted&&invoiceId?await db.prepare(`SELECT q.*,s.stripe_customer_id,o.environment,p.amount_minor,p.currency,p.product_id,p.customer_id,p.checkout_attempt_id,p.purchase_state FROM continuity_quota_units q JOIN commerce_subscriptions s ON s.stripe_subscription_id=q.stripe_subscription_id AND s.customer_id=q.owner_account_id JOIN commerce_purchases p ON p.purchase_id=q.purchase_id AND p.customer_id=q.owner_account_id JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id AND o.customer_id=q.owner_account_id WHERE q.grant_kind='INVOICE' AND q.grant_source_id=?1 AND s.stripe_customer_id=?2 AND o.environment=?3 AND p.product_id='COM-SUBSCRIPTION-MONTHLY'`).bind(invoiceId,customerId||'',commerceEnvironment(env)).first():null;
   if(!p&&source)p=await db.prepare('SELECT * FROM commerce_purchases WHERE purchase_id=?1 AND customer_id=?2').bind(source.purchase_id,source.owner_account_id).first();
   if(!p){if(invoiceId)throw Object.assign(Error(revocationAdmitted?'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED':'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED'),{code:revocationAdmitted?'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED':'CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED',status:503});return null;}
   if(revocationAdmitted&&p.product_id==='COM-SUBSCRIPTION-MONTHLY'&&Number(object.amount_refunded)===p.amount_minor){
-   if(!source||source.purchase_id!==p.purchase_id||source.purchase_state!=='purchased'||source.amount_minor!==1900||object.currency!=='myr'||object.amount!==1900||object.refunded!==true||!/^ch_[A-Za-z0-9]+$/.test(object.id||'')||!id)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED'),{code:'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED',status:503});
-   const payload=JSON.stringify({chargeId:object.id,invoiceId,paymentIntentId:id,ownerAccountId:source.owner_account_id,subscriptionId:source.stripe_subscription_id,environment:commerceEnvironment(env),currency:'myr',amountMinor:1900,refundedAmountMinor:1900});
+   if(!source||source.purchase_id!==p.purchase_id||source.purchase_state!=='purchased'||source.amount_minor!==p.amount_minor||source.currency!==p.currency||object.currency!==(p.currency||'MYR').toLowerCase()||object.amount!==p.amount_minor||object.refunded!==true||!/^ch_[A-Za-z0-9]+$/.test(object.id||'')||!id)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED'),{code:'CONTINUITY_REFUND_SOURCE_RECONCILIATION_REQUIRED',status:503});
+   const payload=JSON.stringify({chargeId:object.id,invoiceId,paymentIntentId:id,ownerAccountId:source.owner_account_id,subscriptionId:source.stripe_subscription_id,environment:commerceEnvironment(env),currency:(p.currency||'MYR').toLowerCase(),amountMinor:p.amount_minor,refundedAmountMinor:p.amount_minor});
    if(source.revoked_at){if(source.revocation_source_id!==object.id||source.revocation_payload_json!==payload)throw Object.assign(Error('CONTINUITY_REFUND_SOURCE_CONFLICT'),{code:'CONTINUITY_REFUND_SOURCE_CONFLICT',status:409});return {orderId:p.checkout_attempt_id,sourceId:invoiceId,sourceRevoked:true,replay:true};}
    await db.prepare('UPDATE continuity_quota_units SET revoked_at=?1,revocation_source_id=?2,revocation_payload_json=?3 WHERE quota_unit_id=?4 AND owner_account_id=?5 AND revoked_at IS NULL').bind(new Date().toISOString(),object.id,payload,source.quota_unit_id,source.owner_account_id).run();
    const stored=await db.prepare('SELECT revocation_source_id,revocation_payload_json FROM continuity_quota_units WHERE quota_unit_id=?1 AND owner_account_id=?2').bind(source.quota_unit_id,source.owner_account_id).first();
@@ -182,7 +182,7 @@ export async function refundCommerceOrder(env,object,{fetcher}={}){
    return {orderId:p.checkout_attempt_id,sourceId:invoiceId,sourceRevoked:true};
   }
   const amount=Number(object.amount_refunded), now=new Date().toISOString();
-  if(object.currency!=='myr'||!Number.isInteger(amount)||amount<0||amount>p.amount_minor) throw Object.assign(new Error('Refund mismatch.'),{status:422,code:'refund_mismatch'});
+  if(object.currency!==(p.currency||'MYR').toLowerCase()||!Number.isInteger(amount)||amount<0||amount>p.amount_minor) throw Object.assign(new Error('Refund mismatch.'),{status:422,code:'refund_mismatch'});
   await db.batch([
     db.prepare('UPDATE commerce_purchases SET refunded_amount_minor=MAX(refunded_amount_minor,?2),refunded_at=?3,updated_at=?3 WHERE purchase_id=?1').bind(p.purchase_id,amount,now),
     db.prepare(`UPDATE commerce_checkout_attempts SET order_state=CASE WHEN ?2>=?4 THEN 'REFUNDED' ELSE 'PARTIALLY_REFUNDED' END,review_required=1,updated_at=?3 WHERE checkout_attempt_id=?1 AND order_state<>'REFUNDED'`).bind(p.checkout_attempt_id,Math.max(p.refunded_amount_minor,amount),now,p.amount_minor),

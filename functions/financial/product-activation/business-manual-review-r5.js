@@ -20,7 +20,7 @@ export function compareBusinessManualReviews(previous,current,{sameEntityConfirm
  if(!sameEntityConfirmed||a.companyLabel!==b.companyLabel)reasons.push('SAME_ENTITY_CONFIRMATION_REQUIRED');
  for(const key of ['currency','accountingBasis','consolidationBoundary'])if(a[key]!==b[key])reasons.push(key.toUpperCase()+'_MISMATCH');
  const days=c=>(Date.parse(c.periodEnd)-Date.parse(c.periodStart))/86400000+1;
- if(days(a)!==days(b))reasons.push('PERIOD_LENGTH_MISMATCH');if(!(a.periodEnd<b.periodStart||b.periodEnd<a.periodStart))reasons.push('OVERLAPPING_PERIODS');
+ if(days(a)!==days(b))reasons.push('PERIOD_LENGTH_MISMATCH');if(!(a.periodEnd<b.periodStart||b.periodEnd<a.periodStart))reasons.push('OVERLAPPING_PERIODS');else if(b.periodEnd<a.periodStart)reasons.push('REVERSED_PERIOD_ORDER');
  const values=r=>new Map([...r.analysis.metrics,...r.analysis.derived].map(m=>[m.id,m]));const pa=values(previous),cb=values(current),compatible=!reasons.length;
  return {compatible,reasons,sourceKind:'MANUAL_SELF_DECLARATION_NOT_VERIFIED_ENTITY',previous:a,current:b,rows:[...new Set([...pa.keys(),...cb.keys()])].map(id=>{const p=pa.get(id),c=cb.get(id),before=p?.value??null,after=c?.value??null,known=compatible&&before!==null&&after!==null;return {id,unit:p?.unit||c?.unit,before,after,difference:known?after-before:null,relativeChange:known&&before>0&&p?.unit!=='RATIO'?(after-before)/before:null};}),providerCalls:0};
 }

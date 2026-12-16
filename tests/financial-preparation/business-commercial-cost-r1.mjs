@@ -8,7 +8,8 @@ import {openProductCostEnvelope,reserveProductCost,settleProductCost} from '../.
 const sql=new DatabaseSync(':memory:');for(const m of loadRuntimeMigrations(process.cwd()).migrations)sql.exec(m.sql);sql.exec(fs.readFileSync('db/migrations/0015_product_cost_envelopes.sql','utf8'));
 const env={RUNTIME_DB:createSqliteD1Adapter(sql)},now=new Date().toISOString();
 for(const p of BUSINESS_PRODUCTS){
- const r=STRIPE_PRODUCT_REGISTRY.find(r=>r.productId===p.productId);assert(r.checkoutBlockedReason);assert.equal(r.livePriceId,null);assert.deepEqual(r.currencyPrices,p.prices);assert.equal(r.billingType,'ONE_TIME');
+ assert.equal(p.maxFileBytes,25000000);assert([20,40,80].includes(p.includedFollowups));assert.equal(p.maxFollowupMicroUsd,25000);assert.equal(p.targetFollowupMicroUsd,15000);assert.equal(p.normalFollowupBudgetMicroUsd+p.extraFollowupBudgetMicroUsd,p.capsMicroUsd.FOLLOWUP);assert([100000000,250000000,500000000].includes(p.maxUploadBytes));
+ const r=STRIPE_PRODUCT_REGISTRY.find(r=>r.productId===p.productId);assert(r.checkoutBlockedReason);assert.deepEqual([r.liveProductId,r.livePriceId],{"COM-BUSINESS-SNAPSHOT":["prod_VosiUTVEwX4qJb","price_1UnEx9B2F823WiPtxDIsvmSX"],"COM-BUSINESS-INTELLIGENCE":["prod_Vost1VRZ16CLNt","price_1UnF89B2F823WiPtDkQvjHtd"],"COM-BUSINESS-STRATEGIC-REVIEW":["prod_Vorysj9tsPAbkF","price_1UnEE7B2F823WiPth4iqYghq"]}[r.productId]);assert.deepEqual(r.currencyPrices,p.prices);assert.equal(r.billingType,'ONE_TIME');
  assert(businessContribution(p.key,{netRevenueMinor:p.prices.MYR}).minimumMet);assert.equal(businessContribution(p.key,{netRevenueMinor:p.prices.MYR}).targetMet,false);assert.equal(businessContribution(p.key,{netRevenueMinor:100}).minimumMet,false);
  for(const currency of ['MYR','USD'])assert(businessContribution(p.key,{netRevenueMinor:p.prices[currency],currency}).minimumMet);
  sql.prepare("INSERT INTO commerce_products(product_id,product_version,title,language,format,currency,amount_minor,source_object_key,created_at,updated_at) VALUES(?,'qa','Synthetic','en','REPORT','MYR',?,'',?,?)").run(p.productId,p.prices.MYR,now,now);
@@ -16,17 +17,21 @@ for(const p of BUSINESS_PRODUCTS){
  sql.prepare("INSERT INTO commerce_purchases(purchase_id,customer_id,product_id,checkout_attempt_id,stripe_checkout_session_id,currency,amount_minor,purchase_state,created_at,updated_at) VALUES(?,'owner',?,?,?,'MYR',?,'purchased',?,?)").run(p.key,p.productId,p.key,p.key,p.prices.MYR,now,now);
  sql.prepare("INSERT INTO digital_entitlements(entitlement_id,purchase_id,customer_id,product_id,subject_hash,granted_at,created_at,updated_at) VALUES(?,?,'owner',?,'synthetic',?,?,?)").run(p.key,p.key,p.productId,now,now,now);
  const envelope=await openProductCostEnvelope(env,{ownerAccountId:'owner',purchaseId:p.key,productId:p.productId});assert.equal(envelope.maximum_cost_micro_usd,p.capsMicroUsd.TECHNOLOGY);
- const payload=stage=>({spendStage:stage,sourceVersion:p.policyVersion,...(stage==='FOLLOWUP'?{maxOutputTokens:1500}:{})});
- const reserve=(id,stage,micro,extra={})=>reserveProductCost(env,{ownerAccountId:'owner',envelopeId:envelope.envelope_id,requestId:p.key+id,contextId:p.key,costClass:stage==='INFRASTRUCTURE'?'INFRASTRUCTURE':'MODEL',conservativeMaximumUSD:micro/1000000,payload:{...payload(stage),...extra}});
+ const payload=stage=>({spendStage:stage,sourceVersion:p.policyVersion,...(['FOLLOWUP','FOLLOWUP_INTERNAL'].includes(stage)?{maxOutputTokens:1500,followupPolicyVersion:p.followupPolicyVersion}:{})});
+ const reserve=(id,stage,micro,extra={},questionContext)=>reserveProductCost(env,{ownerAccountId:'owner',envelopeId:envelope.envelope_id,requestId:p.key+id,contextId:questionContext||(stage==='FOLLOWUP'?p.key+'/'+id:p.key),costClass:stage==='INFRASTRUCTURE'?'INFRASTRUCTURE':'MODEL',conservativeMaximumUSD:micro/1000000,payload:{...payload(stage),...extra}});
  await assert.rejects(reserve('bad','MODEL',100),/STAGE_REQUIRED/);
  await assert.rejects(reserve('long','FOLLOWUP',100,{maxOutputTokens:1501}),/FOLLOWUP_COST_LIMIT/);
- await assert.rejects(reserve('costly','FOLLOWUP',300001),/FOLLOWUP_COST_LIMIT/);
+ await assert.rejects(reserve('costly','FOLLOWUP',25001),/FOLLOWUP_COST_LIMIT/);
  const results=await Promise.allSettled([reserve('main','MAIN',p.capsMicroUsd.MAIN),reserve('extra','MAIN',1)]);assert.equal(results.filter(r=>r.status==='fulfilled').length,1);
  assert.equal((await reserve('main','MAIN',p.capsMicroUsd.MAIN)).newReservation,false);
  await assert.rejects(settleProductCost(env,{ownerAccountId:'owner',requestId:p.key+'main',measuredUSD:0,costBasis:'LOCAL_SYNTHETIC',payload:payload('REVIEW')}),/BINDING_IMMUTABLE/);
  await reserve('ocr','OCR',p.capsMicroUsd.OCR);await assert.rejects(reserve('ocr2','OCR',1),/LIMIT_OR_UNKNOWN/);
  await reserve('review','REVIEW',p.capsMicroUsd.REVIEW);
- for(let i=0;i<p.includedFollowups;i++)await reserve('q'+i,'FOLLOWUP',300000);
+ const normalRace=await Promise.allSettled([reserve('q0-a','FOLLOWUP',15000,{},p.key+'/q0'),reserve('q0-b','FOLLOWUP',15000,{},p.key+'/q0')]);assert.equal(normalRace.filter(x=>x.status==='fulfilled').length,1);
+ await reserve('q0-review','FOLLOWUP',10000,{},p.key+'/q0');await assert.rejects(reserve('q0-extra','FOLLOWUP',1,{},p.key+'/q0'),/LIMIT_OR_UNKNOWN/);
+ for(let i=1;i<p.includedFollowups;i++)await reserve('q'+i,'FOLLOWUP',25000);
+ await reserve('internal','FOLLOWUP_INTERNAL',p.extraFollowupBudgetMicroUsd);
+ await assert.rejects(reserve('internal-extra','FOLLOWUP_INTERNAL',1),/LIMIT_OR_UNKNOWN/);
  await assert.rejects(reserve('qoverflow','FOLLOWUP',1),/LIMIT_OR_UNKNOWN/);
  await reserve('infra','INFRASTRUCTURE',p.capsMicroUsd.INFRASTRUCTURE);
  assert.equal(sql.prepare('SELECT SUM(reserved_micro_usd) n FROM provider_product_cost_entries WHERE envelope_id=?').get(envelope.envelope_id).n,p.capsMicroUsd.TECHNOLOGY);

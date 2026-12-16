@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import {resolveCustomerAssetFromRegistry} from '../assets.js';
 /* Academy presentation only. Existing public NAV video owner is authoritative.
  * No Stripe checkout, new entitlement, private video URL or fake release state. */
@@ -10,6 +11,7 @@ const el=(tag,cls,value)=>{const e=document.createElement(tag);if(cls)e.classNam
 const featured=['AC-FND-03','AC-NAV-01','AC-BOOK-00','AC-FIN-01','AC-AST-BASIC','AC-PERS-01','AC-MET-AST'];
 const state={access:'ALL',series:'ALL',query:'',page:1,detail:null,catalogScroll:0};
 const academyHero=document.querySelector('[data-approved-visual="PHIOS-HERO-ACADEMY-v1.webp"]')?.cloneNode(true);
+let salesProducts=[];
 let manifest=null,nativeItems=new Map(),coverOverride=null,preview=false,coverAssets=null;
 function getTitle(r){return isZh()?r.titleZh:r.titleEn;}
 function getCover(r){
@@ -31,7 +33,7 @@ function nativeVideo(r){
  if(!/^[A-Za-z0-9_-]{11}$/.test(m)||v.embedUrl!=='https://www.youtube-nocookie.com/embed/'+m||v.youtubeUrl!=='https://www.youtube.com/watch?v='+m)return null;
  return v;
 }
-function price(r){return r.access==='FREE'?t('Free','免费'):r.pricingStatus==='OWNER_APPROVED_SALES_PRICE'&&Number.isSafeInteger(r.salesAmountMinor)?'RM'+(r.salesAmountMinor/100).toFixed(0):t('Price unavailable','价格暂未公布');}
+function price(r){if(r.access==='FREE')return t('Free','免费');const p=salesProducts.find(p=>p.category==='ACADEMY'&&p.courseId===r.id);return p&&Number.isSafeInteger(p.amountMinor)?new Intl.NumberFormat(isZh()?'zh-MY':'en-MY',{style:'currency',currency:p.currency}).format(p.amountMinor/100):t('Price unavailable','价格暂未公布');}
 function status(r){return nativeVideo(r)?t('Watch now','可观看'):r.access==='PAID'?t('Coming soon','即将上线'):t('Video in preparation','影片筹备中');}
 function safeRoute(route){if(typeof route!=='string'||!/^\/(?:academy|books|knowledge|account|subjects|perspectives|professional|reality)(?:\/|\?)/.test(route)||route.startsWith('//'))return null;return preview?'https://getphios.com'+route:route;}
 function button(label,on,cls=''){const b=el('button',cls,label);b.type='button';b.addEventListener('click',on);return b;}
@@ -101,3 +103,6 @@ let learningEpoch=0;
 async function showOwnedLearning(){const generation=++learningEpoch;if(!state.detail)return;const course=manifest?.items.find(c=>c.id===state.detail);if(course?.access!=='PAID')return;try{const res=await fetch('/api/academy-learning',{cache:'no-store',credentials:'same-origin'}),data=await res.json();if(generation!==learningEpoch||state.detail!==course.id||!res.ok||data.ok!==true)return;const right=data.courses?.find(c=>c.courseId===course.id);if(!right)return;const locale=isZh()?'zh-Hans':'en',box=root.querySelector('.av-media-status');if(!box)return;box.replaceChildren(el('strong','',t('Purchased course','已购课程')));if(!right.locales.includes(locale)){box.append(el('p','',t('This purchase does not include the selected video language.','此项购买不包含当前视频语言。')));return;}if(!right.playbackLocales?.includes(locale)){box.append(el('p','',t('Your purchase is recorded. This video is not available for playback yet.','购买记录已保存，此影片尚未开放播放。')));return;}const play=button(t('Open purchased video','打开已购视频'),()=>{const video=el('video','av-private-video');video.controls=true;video.preload='metadata';video.playsInline=true;video.src='/api/academy-video?course='+encodeURIComponent(course.id)+'&locale='+encodeURIComponent(locale);video.addEventListener('error',()=>{video.removeAttribute('src');video.load();box.replaceChildren(el('p','',t('The video is unavailable. Your purchase remains recorded; reopen from My Learning or contact support.','影片暂不可用，购买记录仍保留；请从我的学习重开或联系支持。')));},{once:true});box.replaceChildren(video);},'av-secondary');box.append(play);}catch{/* Keep the public course description when signed-out or unavailable. */}}
 window.addEventListener('phios:account-logout',()=>{learningEpoch++;root?.querySelectorAll('video').forEach(v=>{v.pause();v.removeAttribute('src');v.load();v.remove();});if(manifest)render();});
 boot();
+
+async function loadSalesPrices(){if(!root)return;try{const r=await fetch(commerceCatalogUrl(),{cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();salesProducts=data.products||[];}catch{salesProducts=[];}if(manifest)render();}
+window.addEventListener('phios:salescurrencychange',loadSalesPrices);loadSalesPrices();

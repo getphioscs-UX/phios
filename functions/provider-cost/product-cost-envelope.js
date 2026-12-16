@@ -13,7 +13,7 @@ export const PRODUCT_TOTAL_COST_USD=Object.freeze(Object.fromEntries(Object.valu
 const authority='DIRECT_OWNER_COMMERCIAL_AMENDMENT_2026-10-09_INCLUDING_FOUR_ASK';
 const fail=code=>{throw Object.assign(new Error(code),{code,status:409});};
 const micro=v=>{if(!Number.isFinite(v)||v<=0||v>100)fail('COST_ESTIMATE_INVALID');return Math.ceil(v*1e6);};
-const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputTokens','maxOutputTokens','providerRequests','retryCount','providerRequestId','latencyMs','currency','fxReference','estimateBasis','spendStage','sourceVersion','drawDigest','readingId','quotaUnit','billingPeriodStart','billingPeriodEnd','modelCostUSD','toolSearchCostUSD'];if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!keys.includes(k)||!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=400)))fail('COST_METADATA_INVALID');return JSON.stringify(value);};
+const metadata=value=>{const keys=['model','inputTokens','cachedTokens','outputTokens','maxOutputTokens','providerRequests','retryCount','providerRequestId','latencyMs','currency','fxReference','estimateBasis','spendStage','sourceVersion','followupPolicyVersion','drawDigest','readingId','quotaUnit','billingPeriodStart','billingPeriodEnd','modelCostUSD','toolSearchCostUSD'];if(!value||typeof value!=='object'||Array.isArray(value)||Object.entries(value).some(([k,v])=>!keys.includes(k)||!(v===null||typeof v==='boolean'||typeof v==='number'&&Number.isFinite(v)||typeof v==='string'&&v.length<=400)))fail('COST_METADATA_INVALID');return JSON.stringify(value);};
 export async function openProductCostEnvelope(env,{ownerAccountId,purchaseId,productId,economicsVersion},clock=Date.now){
  const version=reportEconomicsVersion(productId,{version:economicsVersion===undefined?(businessProduct(productId)?BUSINESS_POLICY_VERSION:COMMERCE_ECONOMICS_VERSION):economicsVersion});
  const policy=reportEconomics(productId,{version});
@@ -72,7 +72,7 @@ export async function settleProductCost(env,{ownerAccountId,requestId,measuredUS
  const safePayload=metadata(payload);
  const row=await db.prepare('SELECT x.* FROM provider_product_cost_entries x JOIN provider_product_cost_envelopes a ON a.envelope_id=x.envelope_id WHERE x.request_id=? AND a.owner_account_id=?').bind(requestId,ownerAccountId).first();if(!row||row.state!=='RESERVED')fail('COST_RESERVATION_REQUIRED');
  const reservedMetadata=JSON.parse(row.payload_json);
- if(reservedMetadata.sourceVersion===BUSINESS_POLICY_VERSION&&['spendStage','sourceVersion','maxOutputTokens'].some(key=>payload[key]!==reservedMetadata[key]))fail('BUSINESS_COST_BINDING_IMMUTABLE');
+ if(reservedMetadata.sourceVersion===BUSINESS_POLICY_VERSION&&['spendStage','sourceVersion','maxOutputTokens','followupPolicyVersion'].some(key=>payload[key]!==reservedMetadata[key]))fail('BUSINESS_COST_BINDING_IMMUTABLE');
  if(reservedMetadata.quotaUnit&&['quotaUnit','billingPeriodStart','billingPeriodEnd','model'].some(key=>payload[key]!==reservedMetadata[key]))fail('CONTINUITY_COST_BINDING_IMMUTABLE');
  const measured=Number.isFinite(measuredUSD)&&measuredUSD>=0?Math.ceil(measuredUSD*1e6):null;
  const valid=measured!==null&&measured<=row.reserved_micro_usd&&typeof costBasis==='string'&&costBasis.length>0;

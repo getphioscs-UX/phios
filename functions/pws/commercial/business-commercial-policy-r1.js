@@ -1,15 +1,16 @@
 // Owner Business Reality Intelligence Commercial Integration Master, 2026-12-16.
 // Consumed by the existing Commerce registry/economics; never an entitlement ledger.
 export const BUSINESS_POLICY_VERSION='BUSINESS-COST-R1';
+import {fixedUsdMinor} from './global-pricing-r1.js';
 const rows=[
- ['BUSINESS_SNAPSHOT',14900,3900,10,100,40,100,5000,50000,2,1,2.7,.7,.6,4,1,6,1],
- ['BUSINESS_INTELLIGENCE',29900,7900,25,300,100,250,20000,200000,4,2,5.4,1.4,1.2,8,2,12,3],
- ['BUSINESS_STRATEGIC_REVIEW',59900,15900,50,800,250,500,50000,500000,8,5,11,3.6,2.4,17,4,26,5]
+ ['BUSINESS_SNAPSHOT',14900,3900,10,100,40,100,5000,50000,20,1,2.7,.7,.6,4,1,6,1],
+ ['BUSINESS_INTELLIGENCE',29900,7900,25,300,100,250,20000,200000,40,2,5.4,1.4,1.2,8,2,12,3],
+ ['BUSINESS_STRATEGIC_REVIEW',59900,15900,50,800,250,500,50000,500000,80,5,11,3.6,2.4,17,4,26,5]
 ];
 export const BUSINESS_PRODUCTS=Object.freeze(rows.map(([key,myr,usd,files,pages,ocrPages,totalMB,spreadsheetRows,cells,questions,ocr,main,review,followup,llm,infrastructure,technology,scenarios])=>Object.freeze({
  key,productId:'COM-'+key.replaceAll('_','-'),policyVersion:BUSINESS_POLICY_VERSION,
- prices:Object.freeze({MYR:myr,USD:usd}),companyCount:1,maxFiles:files,maxDocumentPages:pages,maxOcrPages:ocrPages,maxFileBytes:25*1024*1024,maxUploadBytes:totalMB*1024*1024,maxSpreadsheetRows:spreadsheetRows,maxSpreadsheetCells:cells,
- includedFollowups:questions,followupValidityDays:30,maxFollowupOutputTokens:1500,maxFollowupMicroUsd:300000,scenarioCount:scenarios,
+ prices:Object.freeze({MYR:myr,USD:fixedUsdMinor(myr)}),companyCount:1,maxFiles:files,maxDocumentPages:pages,maxOcrPages:ocrPages,maxFileBytes:25000000,maxUploadBytes:totalMB*1000000,maxSpreadsheetRows:spreadsheetRows,maxSpreadsheetCells:cells,
+ includedFollowups:questions,followupValidityDays:30,maxFollowupOutputTokens:1500,maxFollowupMicroUsd:25000,targetFollowupMicroUsd:15000,followupPolicyVersion:'BUSINESS-FOLLOWUP-R2',normalFollowupBudgetMicroUsd:questions*25000,extraFollowupBudgetMicroUsd:questions*5000,scenarioCount:scenarios,
  capsMicroUsd:Object.freeze(Object.fromEntries(Object.entries({OCR:ocr,MAIN:main,REVIEW:review,FOLLOWUP:followup,LLM:llm,INFRASTRUCTURE:infrastructure,TECHNOLOGY:technology}).map(([k,v])=>[k,Math.round(v*1000000)])))
 })));
 export function businessProduct(reference){return BUSINESS_PRODUCTS.find(p=>p.key===reference||p.productId===reference)||null;}

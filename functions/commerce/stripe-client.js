@@ -63,7 +63,7 @@ export async function verifyCommerceQaPrice(env,product,fetcher){
  // Existing language PDFs use canonical inline RM89 price_data in checkout,
  // not a fabricated fixed Price ID. Verify the real registered Test Product;
  // book/language/edition are bound separately in the immutable order metadata.
- if(product?.category==='BOOK'&&product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&/^COM-BOOK-0[1-4]-(ZH|EN)$/.test(product.productId||'')){
+ if(product?.currency==='MYR'&&product?.category==='BOOK'&&product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&/^COM-BOOK-0[1-4]-(ZH|EN)$/.test(product.productId||'')){
   if(product.amountMinor!==8900||product.currency!=='MYR'||!/^prod_[A-Za-z0-9]+$/.test(product.qaProductId||''))throw Object.assign(Error('Sandbox book product binding is required.'),{status:503,code:'stripe_qa_book_product_binding_required'});
   const p=await stripeRequest(env,'/products/'+encodeURIComponent(product.qaProductId),{fetcher});
   if(p.id!==product.qaProductId||p.livemode!==false||p.active!==true)throw Object.assign(Error('Sandbox book product does not match its binding.'),{status:503,code:'stripe_qa_book_product_binding_mismatch'});
@@ -71,7 +71,7 @@ export async function verifyCommerceQaPrice(env,product,fetcher){
  }
  if(!/^price_[A-Za-z0-9]+$/.test(product?.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product?.qaProductId||''))throw Object.assign(Error('Sandbox price binding is required.'),{status:503,code:'stripe_qa_price_binding_required'});
  const p=await stripeRequest(env,`/prices/${encodeURIComponent(product.qaPriceId)}`,{fetcher});
- if(p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!=='myr'||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
+ if(!['MYR','USD'].includes(product.currency)||p.id!==product.qaPriceId||p.product!==product.qaProductId||p.livemode!==false||p.active!==true||p.currency!==product.currency.toLowerCase()||p.unit_amount!==product.amountMinor||Boolean(p.recurring)!==(product.billingType==='RECURRING')||(p.type!==undefined&&p.type!==(product.billingType==='RECURRING'?'recurring':'one_time'))||(product.billingType==='RECURRING'&&(p.recurring.interval!=='month'||(p.recurring.interval_count??1)!==1)))throw Object.assign(Error('Sandbox price does not match its confirmed binding.'),{status:503,code:'stripe_qa_price_binding_mismatch'});
  if(product.category==='BOOK'&&product.baseProductId&&(!p.metadata||p.metadata.commerce_product_id!==product.productId||p.metadata.language!==product.language||p.metadata.publication_book_code!=='BOOK-'+product.publicationVolume))throw Object.assign(Error('Sandbox book language identity does not match.'),{status:503,code:'stripe_qa_book_language_mismatch'});
  return{priceId:p.id,amountMinor:p.unit_amount,currency:p.currency,verified:true};
 }
@@ -152,8 +152,10 @@ export async function createCommerceCheckoutSession({env,product,order,customerI
   const mode=product.billingType==='RECURRING'?'subscription':'payment';
   const metadata={order_id:order.checkout_attempt_id,commerce_product_id:product.productId,customer_id:order.customer_id,environment:commerceEnvironment(env),schema_version:'COM-STRIPE-R1',selected_reports:order.selected_products_json};
   const body=new URLSearchParams({mode,customer:customerId,'line_items[0][price]':product.qaPriceId,'line_items[0][quantity]':'1',success_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}`,cancel_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}&checkout=cancelled`,locale:locale==='zh-Hans'?'zh':'en'});
-  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'){const b=JSON.parse(order.context_json||'{}').bookPdf;if(!b||b.productId!==product.productId||b.language!==product.language)throw Error('BOOK_PDF_METADATA_REQUIRED');Object.assign(metadata,{book_code:b.bookCode,book_language:b.language,book_source_sha256:b.sourceSha256});body.set('custom_text[submit][message]',`Full PDF · ${b.bookCode} · ${b.language==='en'?'English':'中文'} · RM89. Other languages sold separately.`);}
-    if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'){
+  // Fixed Owner prices must not be converted again by session-local Adaptive Pricing.
+  body.set('adaptive_pricing[enabled]','false');
+  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'){const b=JSON.parse(order.context_json||'{}').bookPdf;if(!b||b.productId!==product.productId||b.language!==product.language)throw Error('BOOK_PDF_METADATA_REQUIRED');Object.assign(metadata,{book_code:b.bookCode,book_language:b.language,book_source_sha256:b.sourceSha256});body.set('custom_text[submit][message]',`Full PDF · ${b.bookCode} · ${b.language==='en'?'English':'中文'} · ${product.currency==='USD'?'USD29':'RM89'}. Other languages sold separately.`);}
+    if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR'){
       body.delete('line_items[0][price]');body.set('line_items[0][price_data][currency]','myr');body.set('line_items[0][price_data][product]',product.qaProductId);body.set('line_items[0][price_data][unit_amount]','8900');
     }
     if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL'){
@@ -172,7 +174,7 @@ export async function createCommerceCheckoutSession({env,product,order,customerI
   if(presentation){
     for(const key of ['reportLanguageMode','reportLocale','pricingVersion','modifierRule','surchargeAmountMinor'])metadata[key]=String(presentation[key]);
     if(presentation.surchargeAmountMinor){
-      body.set('line_items[1][price_data][currency]','myr');
+      body.set('line_items[1][price_data][currency]',product.currency.toLowerCase());
       body.set('line_items[1][price_data][product]',product.qaProductId);
       body.set('line_items[1][price_data][unit_amount]',String(presentation.surchargeAmountMinor));
       body.set('line_items[1][quantity]','1');
@@ -283,7 +285,7 @@ export async function createStripeTestSignature(
 // Read-only, exact-payment lookup. No account-wide listing, invoice guess or refund write.
 export async function findPaidInvoiceForPaymentIntent(env,paymentIntentId,{fetcher,amountMinor,currency='myr'}={}){
  const fail=code=>{throw Object.assign(Error(code),{code,status:503});};
- if(!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId||'')||!Number.isSafeInteger(amountMinor)||amountMinor<=0||currency!=='myr')fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_INVALID');
+ if(!/^pi_[A-Za-z0-9]+$/.test(paymentIntentId||'')||!Number.isSafeInteger(amountMinor)||amountMinor<=0||!['myr','usd'].includes(currency))fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_INVALID');
  const query=new URLSearchParams({'payment[type]':'payment_intent','payment[payment_intent]':paymentIntentId,limit:'2'});
  const list=await stripeQaRequest(env,'/invoice_payments?'+query.toString(),{fetcher});
  if(list?.object!=='list'||!Array.isArray(list.data)||list.has_more!==false||list.data.length>1)fail('CONTINUITY_INVOICE_PAYMENT_LOOKUP_AMBIGUOUS');
@@ -298,8 +300,19 @@ export async function verifySymbolicCommercePrice(env,product,fetcher){
  if(!['COM-READING-TAROT-FULL','COM-READING-ICHING-FULL'].includes(product?.productId))throw Object.assign(Error('SYMBOLIC_PRICE_PRODUCT_REQUIRED'),{status:403,code:'SYMBOLIC_PRICE_PRODUCT_REQUIRED'});
  if(commerceEnvironment(env)==='QA')return verifyCommerceQaPrice(env,product,fetcher);
  requireStripeCommerce(env);
- if(!/^price_[A-Za-z0-9]+$/.test(product.livePriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(product.liveProductId||''))throw Object.assign(Error('SYMBOLIC_LIVE_PRICE_REQUIRED'),{status:503,code:'SYMBOLIC_LIVE_PRICE_REQUIRED'});
- const price=await stripeRequest(env,'/prices/'+encodeURIComponent(product.livePriceId),{fetcher});
- if(price.id!==product.livePriceId||price.product!==product.liveProductId||price.livemode!==true||price.active!==true||price.currency!=='myr'||price.unit_amount!==product.amountMinor||price.recurring||price.type&&price.type!=='one_time')throw Object.assign(Error('SYMBOLIC_LIVE_PRICE_MISMATCH'),{status:503,code:'SYMBOLIC_LIVE_PRICE_MISMATCH'});
+ const selected=commerceStripeProduct(product,'LIVE');
+ if(!/^price_[A-Za-z0-9]+$/.test(selected.qaPriceId||'')||!/^prod_[A-Za-z0-9]+$/.test(selected.qaProductId||''))throw Object.assign(Error('SYMBOLIC_LIVE_PRICE_REQUIRED'),{status:503,code:'SYMBOLIC_LIVE_PRICE_REQUIRED'});
+ const price=await stripeRequest(env,'/prices/'+encodeURIComponent(selected.qaPriceId),{fetcher});
+ if(price.id!==selected.qaPriceId||price.product!==selected.qaProductId||price.livemode!==true||price.active!==true||price.currency!==selected.currency.toLowerCase()||price.unit_amount!==selected.amountMinor||price.recurring||price.type&&price.type!=='one_time')throw Object.assign(Error('SYMBOLIC_LIVE_PRICE_MISMATCH'),{status:503,code:'SYMBOLIC_LIVE_PRICE_MISMATCH'});
+ return {priceId:price.id,amountMinor:price.unit_amount,currency:price.currency,verified:true};
+}
+// Academy keeps its own course/video/locale admission before this shared price check.
+// A verified Price alone never opens a course or grants a private asset.
+export async function verifyAcademyCommercePrice(env,product,fetcher){
+ if(product?.category!=='ACADEMY'||!product.courseId)throw Object.assign(Error('ACADEMY_PRICE_PRODUCT_REQUIRED'),{status:403,code:'ACADEMY_PRICE_PRODUCT_REQUIRED'});
+ if(commerceEnvironment(env)==='QA')return verifyCommerceQaPrice(env,product,fetcher);
+ requireStripeCommerce(env);const selected=commerceStripeProduct(product,'LIVE');
+ const price=await stripeRequest(env,'/prices/'+encodeURIComponent(selected.qaPriceId),{fetcher});
+ if(price.id!==selected.qaPriceId||price.product!==selected.qaProductId||price.livemode!==true||price.active!==true||price.currency!==selected.currency.toLowerCase()||price.unit_amount!==selected.amountMinor||price.recurring||price.type&&price.type!=='one_time')throw Object.assign(Error('ACADEMY_LIVE_PRICE_MISMATCH'),{status:503,code:'ACADEMY_LIVE_PRICE_MISMATCH'});
  return {priceId:price.id,amountMinor:price.unit_amount,currency:price.currency,verified:true};
 }

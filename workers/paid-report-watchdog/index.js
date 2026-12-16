@@ -1,4 +1,5 @@
 import {commercialReportsEnabled,requireCommercialReportRelease,requireCommercialReportOrder,commercialReportServiceContext} from '../../functions/report-delivery/report-commercial-admission-r1.js';
+import {purgeExpiredBusinessPrivateSources} from '../../functions/profile/business-private-workspace-r1.js';
 import {sweepPaidReports,runSandboxPaidReportTick} from '../../functions/report-delivery/paid-report-watchdog.js';
 import {p9Policy,requireP9Owner} from '../../functions/report-delivery/p9-canary-admission.js';
 import {createPaidReportRefundTransport} from '../../functions/commerce/paid-report-refund-transport.js';
@@ -19,4 +20,4 @@ export async function runCommercialReportWatchdog(env){
  return{state:'SCANNED_COMMERCIAL_SQL_JOBS',scanned:rows.length};
 }
 export async function runScheduledReportTick(env){return commercialReportsEnabled(env)?runCommercialReportWatchdog(env):env.PHIOS_QA_PAID_REPORT_WATCHDOG_ENABLED==='true'?runSandboxPaidReportTick(env):runP9Watchdog(env);}
-export default {async scheduled(controller,env,ctx){ctx.waitUntil(runScheduledReportTick(env));},fetch(){return new Response(null,{status:404});}};
+export default {async scheduled(controller,env,ctx){ctx.waitUntil(runScheduledReportTick(env));if(env.PHIOS_BUSINESS_SOURCE_RETENTION_ENABLED==='true')ctx.waitUntil(purgeExpiredBusinessPrivateSources(env));},fetch(){return new Response(null,{status:404});}};
