@@ -93,3 +93,32 @@ test('metadata-admitted Numerology and bundles add USD3 once, without folding th
   const p=commerceProduct(id),q=commerceReportQuote(p,{currency:'USD',reportLanguageMode:'BILINGUAL',reportLocale:'bilingual'},selected);assert.equal(q.baseAmountMinor,base);assert.equal(q.surchargeAmountMinor,300);assert.equal(q.amountMinor,base+300);assert.equal(q.baseMyrPresentation.surchargeAmountMinor,1000);
  }
 });
+
+import {ownedReportPresentation} from '../../functions/commerce/book-commerce-store.js';
+test('Financial four QA prices persist exact language rights and refund only the corresponding order', async()=>{
+ const sql=new DatabaseSync(':memory:');
+ try {
+  for(const m of loadRuntimeMigrations(process.cwd()).migrations) sql.exec(m.sql);
+  sql.exec('BEGIN IMMEDIATE');sql.exec(fs.readFileSync('db/migration-candidates/0024_global_sales_currency_r1.sql','utf8'));sql.exec('COMMIT');
+  const env={RUNTIME_DB:createSqliteD1Adapter(sql),STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_synthetic_no_network'};
+  const canonical=commerceProduct('COM-REPORT-FINANCIAL-FULL');
+  for(const currency of ['USD','MYR']) for(const bilingual of [false,true]){
+   const key=currency+(bilingual?'bi':'en'), customerId='qa-owner-'+key;
+   const product=commerceStripeProduct(canonical,'QA',currency);
+   const reportPresentation=commerceReportQuote(product,{currency,reportLocale:bilingual?'bilingual':'en',reportLanguageMode:bilingual?'BILINGUAL':'SINGLE'});
+   const order=await createCommerceOrder({env,customerId,productId:canonical.productId,selectedProducts:[],idempotencyKeyHash:key,requestHash:key,locale:'en',currency,context:{reportPresentation}});
+   const amount=currency==='USD'?(bilingual?2200:1900):(bilingual?7900:6900);
+   assert.equal(order.amount_minor,amount);assert.equal(order.qa_price_id,product.qaPriceId);
+   const session={id:'cs_test_fin_'+key,payment_status:'paid',payment_intent:'pi_test_fin_'+key,customer:'cus_test_fin_'+key};
+   await assert.rejects(fulfillCommerceOrder({env,order:{...order,amount_minor:amount+1},session}), /[Mm]ismatch/);
+   await fulfillCommerceOrder({env,order,session});await fulfillCommerceOrder({env,order,session});
+   const grant=await ownedReportPresentation(env,customerId,canonical.productId);
+   assert.deepEqual(grant.reportPresentation,reportPresentation);
+   assert.equal(await ownedReportPresentation(env,'another-account',canonical.productId),null);
+   assert.equal(sql.prepare('SELECT count(*) n FROM commerce_purchases WHERE checkout_attempt_id=?').get(order.checkout_attempt_id).n,1);
+   const charge={id:'ch_test_fin_'+key,payment_intent:session.payment_intent,customer:session.customer,currency:currency.toLowerCase(),amount,amount_refunded:amount,refunded:true};
+   await refundCommerceOrder(env,charge,{fetcher:async()=>{throw Error('UNEXPECTED_NETWORK');}});
+   assert.equal(await ownedReportPresentation(env,customerId,canonical.productId),null);
+  }
+ }finally{sql.close();}
+});

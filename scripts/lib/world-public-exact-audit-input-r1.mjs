@@ -1,6 +1,6 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const FILE="content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/WORLD-PUBLIC-FINITE-AUDIT-RECEPTION-R1.json",HASH="440133b045d0da367fa77a99de2e6672ffe3f271df76639afd433d0d798411c6";const raw=fs.readFileSync(FILE);assert.equal(sha(raw),HASH,'WORLD_AUDIT_RECORD_DRIFT');const record=JSON.parse(raw);
+const FILE="content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/WORLD-PUBLIC-FINITE-AUDIT-RECEPTION-R1.json",HASH="764d083dfa05f2ee9defea54ee8afb9127bcd1af606d43e61e68201d9e388c73";const raw=fs.readFileSync(FILE);assert.equal(sha(raw),HASH,'WORLD_AUDIT_RECORD_DRIFT');const record=JSON.parse(raw);
 assert.equal(record.auditOnly,true);assert.equal(record.runtimeAuthorityGranted,false);assert.equal(record.providerOrCostAuthorityGranted,false);assert.equal(record.base,'96b3868aa7abcf980fd56de7ae194ae8f4890e33');assert.equal(new Set(record.rows.map(r=>r.path)).size,record.rows.length);
 const rows=new Map(record.rows.map(r=>[r.path,r])),archive=new Map();
 // Audit-only finite source transition. Attest real current bytes on every use.

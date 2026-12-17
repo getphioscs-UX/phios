@@ -1,3 +1,4 @@
+import {validateOrderReportPresentation} from '../../commerce/report-presentation.js';
 import academyCatalog from '../../../content/academy/academy-learning-runtime/registries/video-catalog-presentation-v1.json';
 import {commerceStripeProduct} from '../../commerce/commerce-environment.js';
 import {BUSINESS_PRODUCTS,BUSINESS_POLICY_VERSION} from './business-commercial-policy-r1.js';
@@ -1115,7 +1116,12 @@ export function commerceOrderProduct(order){
  const registered=STRIPE_PRODUCT_REGISTRY.find(p=>p.productId===order?.product_id);
  const base=registered?commerceStripeProduct(registered,order?.environment||'QA',order?.currency||'MYR',{locale:JSON.parse(order.context_json||'{}').academyAccess?.purchasedLocale,priceId:order.qa_price_id}):registered;
  const current=base?continuityRefillProduct(base,JSON.parse(order.context_json||'{}')):base;
- if(order?.product_id==='COM-REPORT-FINANCIAL-FULL'&&current?.qaPriceId===order.qa_price_id&&current.amountMinor!==order.amount_minor)throw Object.assign(Error('Stored financial product amount not recognized.'),{status:422,code:'commerce_provider_mismatch'});
+ if(order?.product_id==='COM-REPORT-FINANCIAL-FULL'&&current?.qaPriceId===order.qa_price_id&&current.amountMinor!==order.amount_minor){
+  const presentation=validateOrderReportPresentation(current,order);
+  if(presentation?.pricingVersion!=='MULTILINGUAL-COMMERCIAL-R1'||presentation.reportLanguageMode!=='BILINGUAL'){
+   throw Object.assign(Error('Stored financial product amount not recognized.'),{status:422,code:'commerce_provider_mismatch'});
+  }
+ }
  if(current?.qaPriceId===order?.qa_price_id)return current;
  const historic=historicalRows.find(p=>p.productId===order?.product_id&&p.qaPriceId===order?.qa_price_id);
  if(!historic)throw Object.assign(Error('Stored product price not recognized.'),{status:422,code:'commerce_provider_mismatch'});
