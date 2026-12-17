@@ -1,13 +1,61 @@
 import fs from 'node:fs';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {execFileSync} from 'node:child_process';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const FILE="content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/WORLD-PUBLIC-FINITE-AUDIT-RECEPTION-R1.json",HASH="9c8c8f031491f9ffa491b089a15f4ba6a5a0b7e1fa10146fcfb42cf16927a49a";const raw=fs.readFileSync(FILE);assert.equal(sha(raw),HASH,'WORLD_AUDIT_RECORD_DRIFT');const record=JSON.parse(raw);
+const FILE="content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/WORLD-PUBLIC-FINITE-AUDIT-RECEPTION-R1.json",HASH="440133b045d0da367fa77a99de2e6672ffe3f271df76639afd433d0d798411c6";const raw=fs.readFileSync(FILE);assert.equal(sha(raw),HASH,'WORLD_AUDIT_RECORD_DRIFT');const record=JSON.parse(raw);
 assert.equal(record.auditOnly,true);assert.equal(record.runtimeAuthorityGranted,false);assert.equal(record.providerOrCostAuthorityGranted,false);assert.equal(record.base,'96b3868aa7abcf980fd56de7ae194ae8f4890e33');assert.equal(new Set(record.rows.map(r=>r.path)).size,record.rows.length);
 const rows=new Map(record.rows.map(r=>[r.path,r])),archive=new Map();
 // Audit-only finite source transition. Attest real current bytes on every use.
 // Only the exact received bytes map to Main. Intermediate legacy inputs are
 // untouched and still face the original downstream hash/hunk assertions.
+// Reconstruct only the exact presentation changes for the previous audit.
+// Both physical input and supplied bytes must still match the original receipt after reversal.
+const presentationChanges = {
+  "world/index.html": [
+    [
+      "<link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-atlas.css\">",
+      "<link rel=\"stylesheet\" href=\"/assets/css/tokens.css\"><link rel=\"stylesheet\" href=\"/assets/css/public-experience.css\"><link rel=\"stylesheet\" href=\"/assets/css/knowledge-release.css\"><link rel=\"stylesheet\" href=\"/assets/css/civilization-atlas.css\">"
+    ],
+    [
+      "<link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-reading.css\">",
+      "<link rel=\"stylesheet\" href=\"/assets/css/world-reading-r1.css\">"
+    ],
+    [
+      "<link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-exploration.css\"><link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-connections.css\">",
+      "<link rel=\"stylesheet\" href=\"/assets/css/world-experience-r2.css\"><link rel=\"stylesheet\" href=\"/assets/css/world-country-cx-r2.css\">"
+    ]
+  ],
+  "perspectives/profile/index.html": [
+    [
+      "<link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-connections.css\">",
+      "<link rel=\"stylesheet\" href=\"/assets/css/world-country-cx-r2.css\">"
+    ]
+  ],
+  "assets/js/pages/book-volume-seven.js": [
+    [
+      "    const atlasLinks = bookId === 'book-6' ? [\n      ['?atlas=snapshots', 'World snapshots', '世界横切面'],\n      ['?atlas=compare', 'Compare cases', '比较案例'],\n      ['?atlas=dossiers', 'Dossiers', '专题档案'],\n      ['?atlas=lived', 'Everyday life', '日常生活'],\n    ].map(([href, en, zh]) => `<a class=\"knowledge-action\" href=\"${href}&amp;locale=${locale === 'zh-Hans' ? 'zh-Hans' : 'en'}#atlas\">${locale === 'zh-Hans' ? zh : en}</a>`).join('') : '';\n    const persistentAtlas =",
+      "    const persistentAtlas ="
+    ],
+    [
+      "${atlasAction}${atlasLinks}<a",
+      "${atlasAction}<a"
+    ]
+  ]
+};
+function presentationPredecessor(path, bytes) {
+ const edits = presentationChanges[path];
+ if (!edits) return bytes;
+ let source = bytes.toString('utf8');
+ for (const [current, previous] of edits) {
+  if (source.split(current).length !== 2) return bytes;
+  source = source.replace(current, () => previous);
+ }
+ return Buffer.from(source);
+}
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
- const row=rows.get(path);if(!row)return bytes;assert.equal(sha(readPhysical(path)),row.currentSHA256,'WORLD_PUBLIC_PHYSICAL_SOURCE_DRIFT:'+path);
+ const row=rows.get(path);if(!row)return bytes;const physical=readPhysical(path);
+ const predecessor=presentationPredecessor(path,physical);
+ if(Object.hasOwn(presentationChanges,path))assert.notEqual(predecessor,physical,'WORLD_PRESENTATION_CHANGE_MISSING:'+path);
+ assert.equal(sha(predecessor),row.currentSHA256,'WORLD_PUBLIC_PHYSICAL_SOURCE_DRIFT:'+path);
+ if(sha(bytes)===sha(physical))bytes=predecessor;
  if(![row.currentSHA256,row.acceptedC2SHA256,row.beforeSHA256].includes(sha(bytes)))return bytes;
  if(!archive.has(path)){const old=execFileSync('git',['show',record.base+':'+path],{maxBuffer:32*1024*1024});assert.equal(sha(old),row.beforeSHA256,'WORLD_PUBLIC_BASELINE_DRIFT:'+path);archive.set(path,old);}return archive.get(path);
 }

@@ -202,6 +202,12 @@ async function render() {
         ? `<a class="knowledge-action" href="#atlas">${escapeHtml(locale==='zh-Hans'?'文明重组图谱':'Reconfiguration Atlas')}</a>`
         : '';
 
+    const atlasLinks = bookId === 'book-6' ? [
+      ['?atlas=snapshots', 'World snapshots', '世界横切面'],
+      ['?atlas=compare', 'Compare cases', '比较案例'],
+      ['?atlas=dossiers', 'Dossiers', '专题档案'],
+      ['?atlas=lived', 'Everyday life', '日常生活'],
+    ].map(([href, en, zh]) => `<a class="knowledge-action" href="${href}&amp;locale=${locale === 'zh-Hans' ? 'zh-Hans' : 'en'}#atlas">${locale === 'zh-Hans' ? zh : en}</a>`).join('') : '';
     const persistentAtlas = bookId === 'book-5' ? document.querySelector('[data-civilization-atlas-root]') : null;
     if (persistentAtlas && root.contains(persistentAtlas)) root.insertAdjacentElement('afterend', persistentAtlas);
 
@@ -213,7 +219,7 @@ async function render() {
             <h1>${escapeHtml(title)}</h1>
             <p class="knowledge-hero__lead">${escapeHtml(subtitle)}</p>
             <p>${escapeHtml(guideQuestion(bookId,locale))}</p>
-            <div class="knowledge-actions">${readAction}${publicationActions}${atlasAction}<a class="knowledge-action" href="${escapeHtml(askHref)}" data-cka-contextual-entry="BOOK">${escapeHtml(askLabel)}</a><a class="knowledge-action" href="/books/">${escapeHtml(locale==='zh-Hans'?'查看全部八册':'All eight volumes')}</a></div>
+            <div class="knowledge-actions">${readAction}${publicationActions}${atlasAction}${atlasLinks}<a class="knowledge-action" href="${escapeHtml(askHref)}" data-cka-contextual-entry="BOOK">${escapeHtml(askLabel)}</a><a class="knowledge-action" href="/books/">${escapeHtml(locale==='zh-Hans'?'查看全部八册':'All eight volumes')}</a></div>
           </div>
           <figure class="wpr-book-cover book-cx-cover"><div>${heroVisual}</div><figcaption>${escapeHtml(locale==='zh-Hans'?'简体中文版本':'English edition')}</figcaption></figure>
         </div>

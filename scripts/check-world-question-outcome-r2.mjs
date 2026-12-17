@@ -3,8 +3,31 @@ import{WORLD_COUNTRIES,countryCandidates,countriesInQuestion}from '../assets/js/
 import{parseWorldQuestion,publicWorldQuestion,worldQuestionTarget}from '../assets/js/pages/civilization-atlas/world-journey-state-r3.js';
 import{worldQuestionEvidence}from '../assets/js/pages/civilization-atlas/world-question-outcome.js';
 const rows=[],test=(name,fn)=>{try{fn();rows.push({name,status:'PASS'});}catch(e){rows.push({name,status:'FAIL',error:e.message});}},json=p=>JSON.parse(fs.readFileSync(p)),geo=json('content/civilization-atlas/geography/world-selection-geometry-r2.json').features,cases=json('content/civilization-atlas/cases/civilization-case-registry-v1.json').cases,readings=json('content/civilization-atlas/search/world-search-index-v1.json').rows.filter(r=>r.type==='published-reading');
-test('original geography identities preserved',()=>assert.deepEqual(WORLD_COUNTRIES.filter(c=>c.id!=='SGP'),geo.map(({id,iso2,name})=>({id,iso2,name}))));
-test('Singapore identity only without invented geometry',()=>assert.deepEqual(WORLD_COUNTRIES.find(c=>c.id==='SGP'),{id:'SGP',iso2:'SG',name:{zh:'新加坡',en:'Singapore'},geometryAvailable:false,source:'https://api.worldbank.org/v2/country/SG?format=json'}));
+// Keep the original geometry and Singapore source checks against their
+// immutable 177-entry publication, then check the complete current directory.
+import {execFileSync} from 'node:child_process';
+const baseline=execFileSync('git',['show','96b3868aa7abcf980fd56de7ae194ae8f4890e33:assets/js/pages/civilization-atlas/world-country-search.js'],{encoding:'utf8'});
+const legacyFeatures=JSON.parse(baseline.match(/export const WORLD_COUNTRIES=(\[.*\]);/)[1]);
+test('original geography identities preserved',()=>assert.deepEqual(legacyFeatures,geo.map(({id,iso2,name})=>({id,iso2,name}))));
+test('Singapore identity only without invented geometry',()=>{
+ assert.ok(baseline.includes("WORLD_COUNTRIES.push({id:'SGP',iso2:'SG',name:{zh:'新加坡',en:'Singapore'},geometryAvailable:false,source:'https://api.worldbank.org/v2/country/SG?format=json'});"));
+ assert.deepEqual(WORLD_COUNTRIES.find(c=>c.id==='SGP'),{id:'SGP',iso2:'SG',name:{zh:'新加坡',en:'Singapore'},geometryAvailable:false,isoRegistered:true});
+});
+test('current directory retains every original identity and only the original geometries',()=>{
+ const directory=json('content/civilization-atlas/geography/world-selection-geometry-r2.json').countryDirectory;
+ assert.equal(directory.source,'ISO_3166_1_DIRECTORY_WITH_THREE_RETAINED_MAP_REGIONS');
+ assert.deepEqual(WORLD_COUNTRIES,directory.countries);
+ assert.equal(new Set(WORLD_COUNTRIES.map(c=>c.id)).size,252);
+ assert.equal(WORLD_COUNTRIES.length,252);
+ assert.equal(WORLD_COUNTRIES.filter(c=>c.isoRegistered).length,249);
+ const mapped=WORLD_COUNTRIES.filter(c=>c.geometryAvailable);
+ assert.equal(mapped.length,176);
+ assert.equal(legacyFeatures.length,176);
+ for(const original of legacyFeatures){
+  const {id,iso2,name}=mapped.find(c=>c.id===original.id);
+  assert.deepEqual({id,iso2,name},original);
+ }
+});
 for(const value of ['马来西亚','Malaysia','MYS','MY'])test('country exact '+value,()=>assert.equal(countryCandidates(value)[0].id,'MYS'));
 for(const value of ['新加坡','Singapore','SGP','SG'])test('country exact '+value,()=>assert.equal(countryCandidates(value)[0].id,'SGP'));
 test('partial ambiguous names not silently chosen',()=>assert.ok(countryCandidates('Mala').length>1));test('unknown country no fallback',()=>assert.equal(countryCandidates('ZZQ-never-country').length,0));test('question comparison follows original order',()=>assert.deepEqual(countriesInQuestion('Compare Singapore and Malaysia').map(c=>c.id),['SGP','MYS']));

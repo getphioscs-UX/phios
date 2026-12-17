@@ -700,6 +700,8 @@ for(const [id,parent,myrPrice,usdPrice,amountMinor,billingType] of [["COM-SERVIC
 }
 // Public course descriptions/prices do not enable private-video checkout.
 for(const p of rows.filter(p=>p.category==='ACADEMY')){const course=academyCatalog.items.find(c=>c.id===p.courseId);if(!course)throw Error('ACADEMY_CANONICAL_COURSE_MISSING');Object.assign(p,{catalogVisible:true,title:course.titleEn,titleZh:course.titleZh});}
+// Exact existing QA Financial product; USD19 Price created once after absence readback. No delivery admission.
+{const p=rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL');p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,QA:Object.freeze({USD:Object.freeze({environment:'QA',currency:'USD',stripeProductId:'prod_VHPtDLeg1UajcN',priceId:'price_1UnIfiBEKXJyHMkKFnic8PlY',amountMinor:1900,billingType:'ONE_TIME',verified:true,evidenceRef:'FINANCIAL_QA_USD19_PRICE_20261216'})})});}
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze({...row,...(row.currency==='MYR'?{currencyPrices:productSalesPrices(row),salesPricingVersion:GLOBAL_PRICING_VERSION,primarySalesCurrency:'USD'}:{})})));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);

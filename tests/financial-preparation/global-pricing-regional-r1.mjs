@@ -76,6 +76,7 @@ import {commerceReportQuote,validateOrderReportPresentation} from '../../functio
 import {quoteReportPresentation} from '../../functions/pws/commercial/report-successor-contract.js';
 test('Financial optional language quotes and exact Checkout wire: USD19/22 and MYR69/79',async()=>{
  const canonical=commerceProduct('COM-REPORT-FINANCIAL-FULL');
+ const qaUSD=commerceStripeProduct(canonical,'QA','USD');assert.equal(qaUSD.qaPriceId,'price_1UnIfiBEKXJyHMkKFnic8PlY');assert.equal(qaUSD.qaProductId,'prod_VHPtDLeg1UajcN');assert.equal(qaUSD.amountMinor,1900);
  const legacy=quoteReportPresentation('FINANCIAL_FULL_REPORT',{reportLanguageMode:'BILINGUAL',reportLocale:'bilingual'},[],'FINANCE-RM69-2026-10-20',true);assert.equal(legacy.amountMinor,6900);assert.equal(legacy.reportLanguageMode,'BILINGUAL');assert.deepEqual(validateOrderReportPresentation(canonical,{currency:'MYR',amount_minor:6900,context_json:JSON.stringify({reportPresentation:legacy}),selected_products_json:'[]'}),legacy);
  for(const currency of ['USD','MYR'])for(const bilingual of [false,true]){
   const product=commerceStripeProduct(canonical,'LIVE',currency),input={currency,reportLocale:bilingual?'bilingual':'en',reportLanguageMode:bilingual?'BILINGUAL':'SINGLE'},quote=commerceReportQuote(product,input);
