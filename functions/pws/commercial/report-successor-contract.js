@@ -5,7 +5,7 @@ import {quoteReportPresentation as historicalQuote,eligibleReportIds as historic
 const freeze=v=>{if(v&&typeof v==='object'){Object.values(v).forEach(freeze);Object.freeze(v);}return v;};
 export const REPORT_COMMERCE_CONTRACT_ID='phi-os.pws.report-commerce-successor.v1';
 const version='1.3.0',effectiveAt='2026-10-27T00:00:00.000Z';
-const singles=[...Object.values(CURRENT_COMMERCE_ECONOMICS),HISTORICAL_COMMERCE_ECONOMICS['COM-WILL-WRITING']].filter(p=>p.methodId).map(p=>{
+const singles=[...Object.values(CURRENT_COMMERCE_ECONOMICS),HISTORICAL_COMMERCE_ECONOMICS['COM-WILL-WRITING']].filter(p=>p.methodId&&p.policyVersion!=='BUSINESS-COST-R1').map(p=>{
  const name=p.productId.startsWith('COM-REPORT-')?p.productId.slice(11,-5):p.productId.startsWith('COM-READING-')?p.productId.slice(12,-5):'WILL';
  const newPurchaseDefault=p.methodId!=='PROFILE'&&!RETIRED_COMMERCE_PRODUCTS.includes(p.productId);
  return {productId:`${name}_FULL_REPORT`,productCode:`${name.toLowerCase()}-full-report`,methodId:p.methodId,kind:p.methodId==='CROSS'?'SYNTHESIS':'SINGLE_METHOD',newPrimaryPromotion:newPurchaseDefault,newPurchaseDefault,amountMinor:p.amountMinor,currency:'MYR',bilingualOnly:p.bilingualOnly,bundleEligible:STANDARD_BUNDLE_PRODUCTS.includes(p.productId),entitlementKey:`report:${name.toLowerCase()}:full`,selection:null};
@@ -26,6 +26,12 @@ export function normalizeReportPresentation(input={}) {
  return freeze({reportLanguageMode,reportLocale});
 }
 export function quoteReportPresentation(productId,input,selectedProductIds=[],pricingVersion=productId==='CROSS_FULL_REPORT'?CROSS_FULL_ECONOMICS_VERSION:productId==='FINANCIAL_FULL_REPORT'?'FINANCE-RM69-2026-10-20':['TAROT_FULL_REPORT','ICHING_FULL_REPORT'].includes(productId)?'PERSONAL-EVIDENCE-READING-R1.2':REPORT_LANGUAGE_PRICING_VERSION, historicalOrder=false) {
+ if(pricingVersion==='MULTILINGUAL-COMMERCIAL-R1'){
+  const amounts={TAROT_FULL_REPORT:1900,ICHING_FULL_REPORT:3900,FINANCIAL_FULL_REPORT:6900,NUMEROLOGY_FULL_REPORT:5900,BUNDLE_2:15900,BUNDLE_3:21900};
+  if(!Object.hasOwn(amounts,productId))throw Error('MULTILINGUAL_PRODUCT_NOT_ADMITTED');const plan=mapReportEntitlements(productId,selectedProductIds);
+  const presentation=normalizeReportPresentation(input),baseAmountMinor=amounts[productId],surchargeAmountMinor=presentation.reportLanguageMode==='BILINGUAL'?1000:0;
+  return freeze({...presentation,productId,currency:'MYR',baseAmountMinor,surchargeAmountMinor,amountMinor:baseAmountMinor+surchargeAmountMinor,pricingVersion,modifierRule:surchargeAmountMinor?'INDIVIDUAL_BILINGUAL':'SINGLE_NO_SURCHARGE',selectedProductIds:plan.selectedProductIds});
+ }
  if(productId==='CROSS_FULL_REPORT'&&[CROSS_FULL_ECONOMICS_VERSION,REPORT_LANGUAGE_PRICING_VERSION].includes(pricingVersion)){
   const presentation=normalizeReportPresentation(input),plan=mapReportEntitlements(productId,selectedProductIds);
   const baseAmountMinor=pricingVersion===CROSS_FULL_ECONOMICS_VERSION?39900:29900;

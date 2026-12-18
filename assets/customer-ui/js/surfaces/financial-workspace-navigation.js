@@ -1,0 +1,17 @@
+import {tr,esc,reRenderOnLocale} from './runtime-ui.js';
+export function installFinancialWorkspaceNavigation(form,draftHost){
+ const main=form.closest('main'),records=main.querySelector('#financial-records'),business=main.querySelector('#business-finance-review'),will=main.querySelector('#estate-planning');if(!records||!will)return;
+ draftHost.classList.add('cx-container','cx-section--tight');records.after(draftHost);
+ const nav=document.createElement('nav');nav.className='cx-container cx-financial-workspaces';nav.id='financial-workspace';nav.setAttribute('aria-label',tr('Financial workspaces','财务工作区'));main.querySelector('.cx-p1-hero').after(nav);
+ const groups={everyday:[records,draftHost],reports:[form.closest('.cx-r13-intake-shell').closest('section'),main.querySelector('#financial-start'),main.querySelector('#financial-preparation'),main.querySelector('[data-cx-financial-results]'),main.querySelector('#finance-report-preview-title')?.closest('section')],business:[business,main.querySelector('#business-services')],will:[will]};
+ for(const [mode,nodes]of Object.entries(groups))for(const node of nodes.filter(Boolean))node.dataset.financialPane=mode;
+ const anchors={everyday:'financial-records',reports:'financial-preparation',business:'business-finance-review',will:'estate-planning'};let active='everyday';
+ function activate(mode){active=mode;for(const [key,nodes]of Object.entries(groups))for(const node of nodes.filter(Boolean)){node.dataset.financialPaneActive=String(key===active);node.inert=key!==active;}render();}
+ function render(){const labels={everyday:tr('Everyday finances','日常财务'),reports:tr('Reports & review','报告与复核'),business:tr('Business finances','企业财务'),will:tr('Free Will preparation','免费遗嘱准备')};if(!nav.children.length)nav.innerHTML=Object.keys(labels).map(mode=>`<button type="button" class="cx-button" data-financial-workspace="${mode}"></button>`).join('');for(const a of nav.querySelectorAll('[data-financial-workspace]')){const mode=a.dataset.financialWorkspace;a.textContent=labels[mode];a.classList.toggle('cx-button--secondary',active!==mode);if(active===mode)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');}}
+ nav.addEventListener('click',e=>{const a=e.target.closest('[data-financial-workspace]');if(!a||!nav.contains(a))return;e.preventDefault();e.stopPropagation();const href='#'+anchors[a.dataset.financialWorkspace];if(location.hash!==href)history.pushState(history.state,'',href);activate(a.dataset.financialWorkspace);document.getElementById(anchors[active])?.scrollIntoView({block:'start',behavior:'instant'});});
+ function fromHash(){let target;try{target=document.getElementById(decodeURIComponent(location.hash.slice(1)));}catch{}const pane=target?.closest('[data-financial-pane]');if(pane)activate(pane.dataset.financialPane);else if(location.hash==='#financial-workspace'||!location.hash)activate('everyday');if(target)target.scrollIntoView({block:'start',behavior:'instant'});}
+ main.querySelectorAll('.cx-p1-hero a[href="#financial-start"]').forEach(a=>a.href='#financial-records');
+ const open=e=>{if(['everyday','reports','business','will'].includes(e.detail?.mode))activate(e.detail.mode);};
+ window.addEventListener('phios:financial-workspace-open',open);window.addEventListener('hashchange',fromHash);window.addEventListener('popstate',fromHash);reRenderOnLocale(render);activate('everyday');fromHash();
+ return {open:activate};
+}

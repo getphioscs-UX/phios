@@ -352,7 +352,18 @@ export function topicRoute(question,locale='en',selected=null){
  const wt=worldQuestionTarget(question,{selected:selected==='world'});if(wt){const lang=locale==='zh-Hans'?'zh-Hans':'en',zh=lang==='zh-Hans',generic=wt.journey==='landing',title=zh?'世界探索':'World exploration';const targetURL=new URL(wt.href,'https://getphios.com');targetURL.searchParams.set('locale',lang);const href=targetURL.pathname+targetURL.search+targetURL.hash;return {outcome:generic?'TOPIC_PATHWAYS':'MATCHED_CAPABILITY',worldPresentation:wt.journey,topicIds:['world'],selectedTopic:'world',candidates:[],href,primaryAction:{href,label:zh?'开始探索世界':'Start exploring World'},clarification:zh?'按你明确选择的公开主题进入对应工作区；没有生成或保存个人资料。':'Open the workspace for your explicit public topic. No personal information has been generated or saved.',navigationActions:[{href:'/world/?worldJourney=now&locale='+lang,label:zh?'选择地区，查看事实与来源年份':'Choose a region; check facts and dates'},{href:'/world/?worldJourney=connections&locale='+lang,label:zh?'理解网络、城市与经济联系':'Explore networks, cities and economic connections'},{href:'/knowledge/?locale='+lang,label:zh?'搜索更多公开知识':'Search more published knowledge'}],providerCalls:0,generationMode:'DETERMINISTIC',boundaries:{automaticPersistence:false,methodChosenByClientRouter:false}};}
 
  const zh=locale==='zh-Hans',q=String(question||'').normalize('NFKC').trim().replace(/(?:不要|不想|不需要|别推荐|不是问|don't want|do not want|not asking about|not interested in)\s*[^，,。.;；!?！？]*(?=[，,。.;；!?！？]|$)/ig,'');
- if(!q)return null;const matches=CUSTOMER_TOPICS.filter(t=>selected?t.id===selected:new RegExp(t.pattern,'i').test(q));if(!matches.length)return null;
+ if(!q)return null;
+ // Topic browsing yields to the server router when the text already supplies
+ // both a personal concern and a distinct financial decision, or asks to
+ // organize financial inputs. Explicit topic selection remains browse-only.
+ if(!selected){
+  const finances=/收入|支出|收支|预算|现金流|\b(?:income|expenses?|cash flow|budget)\b/i.test(q);
+  const relationship=/关系|丈夫|伴侣|夫妻|\b(?:husband|wife|partner|spouse|relationship)\b/i.test(q);
+  const organize=/整理|梳理|记录|\b(?:organi[sz]e|track|record)\b/i.test(q);
+  const referenceRequest=/什么是|是什么意思|在哪里读|哪里读|文章|有什么不同|比较|\b(?:what is|what are|where.*read|articles?|definition|difference|compare)\b/i.test(q);
+  if(referenceRequest||(finances&&(relationship||organize)))return null;
+ }
+ const matches=CUSTOMER_TOPICS.filter(t=>selected?t.id===selected:new RegExp(t.pattern,'i').test(q));if(!matches.length)return null;
  const t=matches[0],choices=matches.length>1&&!selected?matches.map(t=>({label:t.name[locale],labels:t.name,topicId:t.id})):t.choices.map(c=>({href:c.href,label:c.label[locale],labels:c.label}));
  if(matches.length===1&&t.id==='world'&&/马来西亚|malaysia/i.test(q))choices[0].href='/world/?locale='+locale+'#v=2&region=MYS&topic=economy';
  return {outcome:'TOPIC_PATHWAYS',candidates:[],topicIds:matches.map(t=>t.id),selectedTopic:t.id,clarification:matches.length>1&&!selected?(zh?'你提到了几个方面，想先探索哪一个？':'You mentioned several areas. Which would you like to explore first?'):(zh?'先选一个方向。这里提供相关阅读和入口，不会分析你的个人状况。':'Choose a direction. These are related readings and entrances, not an assessment of your situation.'),navigationActions:choices,sourceTitle:t.sourceTitle[locale],providerCalls:0,providerInvoked:false,generationMode:'DETERMINISTIC',href:choices[0].href||'/knowledge/',boundaries:{methodChosenByClientRouter:false,automaticPersistence:false}};

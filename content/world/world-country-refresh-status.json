@@ -1,13 +1,24 @@
 {
   "schemaVersion": "WORLD_COUNTRY_REFRESH_STATUS_V1",
   "status": "PARTIAL_SUCCESS",
-  "checkedAt": "2026-11-03T09:51:37.100Z",
-  "activeSourceVersion": "1edce37f44ec20c44bde268b59a83cd3828eae84b40cfacadca72214f50d6fd0",
-  "successfulIndicators": 13,
+  "checkedAt": "2026-12-16T02:45:00.376756+00:00",
+  "activeSourceVersion": "4dd724e73d1399b1220fb6f847ddca2cb73827587da6f3e3532f26f10a4a4432",
+  "successfulIndicators": 31,
   "failedIndicators": [
     {
       "indicatorId": "GC.BAL.CASH.GD.ZS",
-      "state": "CURRENT_SOURCE_DATA_ERROR_ARCHIVE57_NOT_ADMITTED"
+      "reason": "HTTP Error 502: Bad Gateway; OFFICIAL_BULK:HTTP Error 502: Bad Gateway",
+      "state": "SOURCE_READ_FAILED"
+    },
+    {
+      "indicatorId": "NY.GDP.PETR.RT.ZS",
+      "reason": "HTTP Error 502: Bad Gateway",
+      "state": "SOURCE_READ_FAILED"
+    },
+    {
+      "indicatorId": "AG.PRD.FOOD.XD",
+      "reason": "SOURCE_DATASET_NOT_WORLD_DEVELOPMENT_INDICATORS; OFFICIAL_BULK:HTTP Error 502: Bad Gateway",
+      "state": "SOURCE_READ_FAILED"
     }
   ],
   "automaticRefreshEnabled": false,

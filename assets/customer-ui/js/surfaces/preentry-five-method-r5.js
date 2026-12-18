@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import{installMethodNativeIntakeR2}from'./method-native-intake-r2.js';
 import{hydrateCustomerAssets}from'../assets.js';
 import{PREENTRY_METHODS,preentryStartRoute,preentryFullOffer}from'./preentry-five-method-r5-model.js';
@@ -29,7 +30,7 @@ async function render(){
 }
 if(method){
  const interactionCopy=fetch('/assets/customer-ui/media/preentry-r5/'+method.slug+'/interaction.json').then(r=>r.ok?r.json():null).then(v=>{copy=v;interaction();}).catch(()=>{});
- fetch('/api/commerce-catalog',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('CATALOG_UNAVAILABLE');return r.json();}).then(j=>{if(j.success===true&&Array.isArray(j.products)){catalog=j;access();}}).catch(()=>{});
+ const loadSalesCatalogue=()=>{fetch(commerceCatalogUrl(),{cache:'no-store'}).then(r=>{if(!r.ok)throw Error('CATALOG_UNAVAILABLE');return r.json();}).then(j=>{if(j.success===true&&Array.isArray(j.products)){catalog=j;access();}}).catch(()=>{});};loadSalesCatalogue();window.addEventListener('phios:salescurrencychange',loadSalesCatalogue);
  new MutationObserver(()=>{if(root.dataset.contentLocale!==locale())render();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  await render();
  addEventListener('scroll',()=>{const candidates=[...root.querySelectorAll('section[id]')];if(candidates.length){const current=candidates.find(e=>{const r=e.getBoundingClientRect();return r.top<=120&&r.bottom>120;})||candidates.reduce((a,b)=>Math.abs(a.getBoundingClientRect().top-120)<Math.abs(b.getBoundingClientRect().top-120)?a:b);readingSection=current.id;}},{passive:true});

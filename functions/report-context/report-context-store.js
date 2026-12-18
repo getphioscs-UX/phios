@@ -17,15 +17,18 @@ const aad=(owner,person,id)=>enc.encode(JSON.stringify(['REPORT_CONTEXT_R1',owne
 export async function saveContextRecord(context,kind,payload,{idempotencyKey=null,symbolicAccess=null}={}){
  if(symbolicKinds.has(kind)&&symbolicAccess!==symbolicOwnerAccess)fail('SYMBOLIC_CONTEXT_TYPED_OWNER_REQUIRED',403);
  const owner=personIdentity(context).userId;if(payload.ownerAccountId!==owner)fail('REALITY_BRIEF_OWNER_MISMATCH',403);
+ if(kind==='BUSINESS_PRIVATE_PROFILE_R1'&&(payload.schemaVersion!==kind||!/^business-private:[a-f0-9]{64}$/.test(payload.businessSubjectId||'')||!Number.isFinite(Date.parse(payload.expiresAt))))fail('BUSINESS_CONTEXT_CONTRACT_INVALID',422);
  // Navigation account context is explicitly not a canonical person. Preserve
  // the existing encrypted owner and schema; no second database or person row.
  const anchor=contextAnchor(kind,payload);
  if(idempotencyKey!==null&&(kind!=='NAVIGATION'||payload.schemaVersion!=='SUBJECT-CONTINUITY-CANDIDATE-R3'||payload.formalAdmission!==false||typeof idempotencyKey!=='string'||!idempotencyKey||idempotencyKey.length>200||!['localhost','127.0.0.1'].includes(new URL(context.request.url).hostname)))fail('CONTEXT_IDEMPOTENT_SCOPE_NOT_ADMITTED',403);
- const raw=JSON.stringify(payload),payloadDigest=await digest(raw),id=symbolicKinds.has(kind)?payload.contextRecordId:idempotencyKey!==null?'CTX-NAV-'+await digest(owner+'|'+idempotencyKey+'|'+payloadDigest):kind==='BRIEF'?payload.realityBriefId:kind==='INTENT'?payload.contextIntentId:crypto.randomUUID(),iv=crypto.getRandomValues(new Uint8Array(12)),key='private-report-context/'+id+(symbolicKinds.has(kind)?'/'+crypto.randomUUID():'')+'.json';
+ const raw=JSON.stringify(payload),payloadDigest=await digest(raw),id=symbolicKinds.has(kind)?payload.contextRecordId:idempotencyKey!==null?'CTX-NAV-'+await digest(owner+'|'+idempotencyKey+'|'+payloadDigest):kind==='BRIEF'?payload.realityBriefId:kind==='INTENT'?payload.contextIntentId:crypto.randomUUID(),iv=crypto.getRandomValues(new Uint8Array(12)),key=(kind==='BUSINESS_PRIVATE_PROFILE_R1'?'private-business-context/':'private-report-context/')+id+(symbolicKinds.has(kind)?'/'+crypto.randomUUID():'')+'.json';
  if(idempotencyKey!==null){const prior=await context.env.RUNTIME_DB.prepare('SELECT * FROM report_context_records WHERE record_id=?').bind(id).first();if(prior){if(prior.owner_account_id!==owner||prior.record_kind!==kind||prior.payload_digest!==payloadDigest||prior.person_id!==anchor)fail('CONTEXT_IDEMPOTENCY_CONFLICT',409);await loadContextRecord(context,id,kind);return id;}}
  const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:contextAad(owner,anchor,id,kind)},await encryptionKey(context.env),enc.encode(raw));
- await context.env.PRIVATE_REPORTS.put(key,JSON.stringify({iv:b64(iv),ciphertext:b64(new Uint8Array(ciphertext))}),{httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'}});
- await context.env.RUNTIME_DB.prepare((idempotencyKey!==null?'INSERT OR IGNORE':'INSERT')+' INTO report_context_records(record_id,owner_account_id,person_id,record_kind,object_key,payload_digest,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,owner,anchor,kind,key,payloadDigest,new Date().toISOString()).run();if(idempotencyKey!==null)await loadContextRecord(context,id,kind);return id;
+ try{
+ await context.env.PRIVATE_REPORTS.put(key,JSON.stringify({iv:b64(iv),ciphertext:b64(new Uint8Array(ciphertext))}),{httpMetadata:{contentType:'application/json',cacheControl:'private, no-store'},...(kind==='BUSINESS_PRIVATE_PROFILE_R1'?{customMetadata:{businessProfileVersion:kind,businessSubjectId:payload.businessSubjectId,expiresAt:payload.expiresAt}}:{})});
+ await context.env.RUNTIME_DB.prepare((idempotencyKey!==null?'INSERT OR IGNORE':'INSERT')+' INTO report_context_records(record_id,owner_account_id,person_id,record_kind,object_key,payload_digest,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,owner,anchor,kind,key,payloadDigest,new Date().toISOString()).run();if(idempotencyKey!==null)await loadContextRecord(context,id,kind);
+ }catch(error){if(kind==='BUSINESS_PRIVATE_PROFILE_R1'&&context.env.PRIVATE_REPORTS?.delete)await context.env.PRIVATE_REPORTS.delete(key);throw error;}return id;
 }
 export async function loadContextRecord(context,id,kind,symbolicAccess=null){
  if(symbolicKinds.has(kind)&&symbolicAccess!==symbolicOwnerAccess)fail('SYMBOLIC_CONTEXT_TYPED_OWNER_REQUIRED',403);
@@ -87,8 +90,8 @@ export async function consumeOwnedRealityBrief(context,id,personId,locale){
 // constructor-only server dependencies; no request body can select a resolver.
 const symbolicKinds=new Set(['SYMBOLIC_CONTEXT','SYMBOLIC_CONTEXT_CONFIRMATION','SYMBOLIC_CONTEXT_REVOKE','SYMBOLIC_CONTEXT_COMMIT','PAID_SYMBOLIC_CONTEXT','PAID_SYMBOLIC_CONTEXT_COMMIT','PAID_SYMBOLIC_CONTEXT_REVOKE']);
 const symbolicOwnerAccess=Object.freeze({});
-const contextAnchor=(kind,payload)=>symbolicKinds.has(kind)?payload.readingAnchor:kind==='NAVIGATION'&&!payload.personId?'ACCOUNT_CONTEXT':payload.personId;
-const contextAad=(owner,anchor,id,kind)=>symbolicKinds.has(kind)?enc.encode(JSON.stringify(['REPORT_CONTEXT_R1','SYMBOLIC_CONTEXT_R1',kind,owner,anchor,id])):aad(owner,anchor,id);
+const contextAnchor=(kind,payload)=>symbolicKinds.has(kind)?payload.readingAnchor:kind==='BUSINESS_PRIVATE_PROFILE_R1'?'BUSINESS_CONTEXT:'+payload.businessSubjectId:kind==='NAVIGATION'&&!payload.personId?'ACCOUNT_CONTEXT':payload.personId;
+const contextAad=(owner,anchor,id,kind)=>symbolicKinds.has(kind)?enc.encode(JSON.stringify(['REPORT_CONTEXT_R1','SYMBOLIC_CONTEXT_R1',kind,owner,anchor,id])):kind==='BUSINESS_PRIVATE_PROFILE_R1'?enc.encode(JSON.stringify(['REPORT_CONTEXT_R1',kind,owner,anchor,id])):aad(owner,anchor,id);
 export function createSymbolicPreparationContextOwner({resolveOriginalReading,resolveRetentionAuthority}={}){
  const dependencies=()=>{if(typeof resolveOriginalReading!=='function'||typeof resolveRetentionAuthority!=='function')fail('SYMBOLIC_CONTEXT_OWNER_NOT_INSTALLED',503);};
  const native=async context=>{

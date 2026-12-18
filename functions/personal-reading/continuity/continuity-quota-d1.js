@@ -2,6 +2,7 @@ import {sourceRevocationAdmitted} from './continuity-source-revocation-admission
 import {isContinuityPaidInvoiceProof} from '../../commerce/continuity-paid-invoice-proof-r1.js';
 import {requireLegacyContinuityRoute} from './membership-production-gate.js';
 import {commerceEnvironment} from '../../commerce/commerce-environment.js';
+import {commerceOrderProduct} from '../../pws/commercial/stripe-product-registry.js';
 import {reserveProductCost,settleProductCost} from '../../provider-cost/product-cost-envelope.js';
 import {settleProviderUsage} from '../../provider-cost/provider-cost-ledger.js';
 import {CONTINUITY_COMMERCIAL_AUTHORITY as authority,continuityModelPreflight} from './continuity-commercial-authority.js';
@@ -26,8 +27,12 @@ export async function grantContinuityQuota(env,{ownerAccountId,subscriptionId,so
  if((!verifiedInvoice&&periodEnd!==sub.current_period_end)||periodEnd>sub.paid_until)fail('CONTINUITY_PERIOD_MISMATCH');
  if(kind==='INVOICE'&&!verifiedInvoice&&sourceId!==sub.last_invoice_id)fail('CONTINUITY_PAID_INVOICE_REQUIRED');
  const db=env.RUNTIME_DB,basePurchase='pur_'+sub.order_id,envelopeId='CONTINUITY-'+sub.stripe_subscription_id,unitId='CONTQUOTA-'+kind+'-'+sourceId,now=new Date(clock()).toISOString();
- const paid=await db.prepare(`SELECT o.context_json,o.product_id,p.amount_minor FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.purchase_id=?1 AND p.customer_id=?2 AND o.customer_id=?2 AND o.environment=?3 AND p.purchase_state='purchased' AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(purchaseId,ownerAccountId,commerceEnvironment(env)).first();
- if(!paid||paid.product_id!==authority.productId||paid.amount_minor!==1900)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
+ const paid=await db.prepare(`SELECT o.*,p.amount_minor AS purchased_amount_minor,p.currency AS purchased_currency FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.purchase_id=?1 AND p.customer_id=?2 AND o.customer_id=?2 AND o.environment=?3 AND p.purchase_state='purchased' AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(purchaseId,ownerAccountId,commerceEnvironment(env)).first();
+ if(!paid||paid.product_id!==authority.productId)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
+ if(paid.currency==='USD'){
+  let sale;try{sale=commerceOrderProduct(paid);}catch{fail('CONTINUITY_PAID_PURCHASE_REQUIRED');}
+  if(paid.purchased_amount_minor!==sale.amountMinor||paid.amount_minor!==sale.amountMinor||paid.purchased_currency!==sale.currency||paid.currency!==sale.currency||paid.qa_price_id!==sale.qaPriceId)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
+ }else if((paid.currency||'MYR')!=='MYR'||(paid.purchased_currency||'MYR')!=='MYR'||paid.purchased_amount_minor!==1900)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
  if(kind==='REFILL'){const target=JSON.parse(paid.context_json||'{}').continuityRefill;if(target?.subscriptionId!==subscriptionId||target.periodStart!==periodStart||target.periodEnd!==periodEnd||sourceId!==purchaseId)fail('CONTINUITY_REFILL_PURCHASE_MISMATCH');}
  await db.batch([
   db.prepare(`INSERT OR IGNORE INTO provider_product_cost_envelopes (envelope_id,owner_account_id,purchase_id,product_id,maximum_cost_micro_usd,authority_version,created_at) VALUES (?1,?2,?3,'COM-SUBSCRIPTION-MONTHLY',3000000,?4,?5)`).bind(envelopeId,ownerAccountId,basePurchase,authority.schemaVersion,now),

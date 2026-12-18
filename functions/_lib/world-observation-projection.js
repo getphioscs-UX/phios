@@ -7,7 +7,30 @@ export function countryObservationEnvelope(row){
  const admitted=!!evidence;return {observationId:row.id,subject:{subjectId:row.subjectId,type:'COUNTRY',countryCode:row.countryCode,spatialLevel:'COUNTRY'},observationClass:'MEASUREMENT',knowledgeState:admitted?'CANONICAL_HISTORY':'UNKNOWN',observedAt:String(row.year),retrievedAt:row.retrievedAt,sourceRefs:[{id:'WDI:'+row.indicatorId,url:row.sourceUrl,metadataUrl:row.metadataUrl,sourceVersion:row.sourceDigest,datasetUpdatedAt:row.sourceUpdatedAt,publicationDate:row.publicationDate,licenseStatus:row.licenseStatus}],lineage:{sourceClass:'OFFICIAL_DATASET',providerId:'WORLD_BANK',rawSnapshotRef:(row.snapshotPath||'content/world/world-country-public-evidence-r1.json')+'#'+row.id,claimRefs:evidence?[evidence.claimId]:[],evidenceRefs:evidence?[evidence.claimId]:[],rreReadoutRef:null,transformationRefs:[OBSERVATION_P2_VERSION],archiveValidationReferenceTime:row.retrievedAt,validationMode:'PINNED_SOURCE_REFERENCE_TIME_REPLAY_NOT_A_HISTORICAL_ACTION_RECORD',archiveAdmissionState:admission?.admissionState||'NOT_ADMITTED',currentnessClaimed:false},measurement:{objectDefinition:row.indicatorDefinition,indicatorId:row.indicatorId,value:admitted?row.value:null,unit:row.unit,currency:row.currency,priceBasis:row.priceBasis,scale:'COUNTRY',baseline:null,window:{start:row.year,end:row.year,samplingFrequency:'ANNUAL'},resolution:'SOURCE_REPORTED_STATISTICAL_YEAR_LABEL_ONLY',calibration:null,comparability:admitted&&row.domain!=='PUBLIC_FISCAL'?'PARTIALLY_COMPARABLE':'UNKNOWN',error:{known:false,description:row.estimateBasis||'Source measurement error not supplied.'},missingness:{state:admitted?'SOURCE_VALUE_AVAILABLE':'MISSING_OR_UNADMITTED',description:admitted?'Source-reported dated value; not a live observation.':'No substitute or zero is inserted.'}},uncertainty:{state:'PARTIAL_BOUND',description:row.coverage||'Country-specific reporting method and exact annual boundaries require source review.',unresolved:['NO_CURRENT_WORLD_STATE_INFERENCE','NO_CAUSALITY','NO_POLICY_CONCLUSION',...(row.domain==='PUBLIC_FISCAL'?['GOVERNMENT_COVERAGE_NOT_VERIFIED']:[])]},boundary:{publicOnly:true,personalFact:false,privateWrite:false,liveMarketFact:false,forecast:false,currentData:false,signalThresholdEvaluated:false},admission:{state:admitted?'ARCHIVAL_CWA_SOURCE_BOUND':'NOT_ADMITTED',licenseVerified:!!licensed,archival:true},projectionVersion:row.projectionVersion,dimensionIds:row.dimensionIds,title:row.title,sourceObservationRef:row.id};
 }
 export function worldObservationObject(row){const e=countryObservationEnvelope(row);return {id:row.id,subjectId:row.subjectId,type:'admitted-measurement',indicatorId:row.indicatorId,title:{en:row.countryCode+' · '+row.title.en+' · '+row.year,'zh-Hans':row.countryCode+' · '+row.title['zh-Hans']+' · '+row.year},unit:row.unit,value:e.measurement.value,currency:row.currency,priceBasis:row.priceBasis,frequency:row.frequency?.toUpperCase()||null,definitionVersion:row.metadataDigest,sourceVersion:row.sourceDigest,scope:row.domain,spatialLevel:'COUNTRY',methodology:row.metadataDigest,source:row.sourceUrl,time:{start:row.year,end:row.year},comparisonBasis:[row.indicatorId,row.unit,row.priceBasis,row.metadataDigest,row.sourceDigest].join('|'),admission:e.admission.state,fiscalCoverageVerified:row.domain==='PUBLIC_FISCAL'?false:null,version:row.projectionVersion,region:row.countryCode,state:Number.isFinite(row.value)?'DATED_SOURCE_VALUE':'MISSING_SOURCE_VALUE',href:'/perspectives/profile/?subjectType=COUNTRY&country='+row.countryCode+'&dimension='+(row.dimensionIds[0]||'identity')+'&year='+row.year,observationEnvelopeRef:e.observationId};}
-export function countryObservationProjection(country,{start=null,end=null}={}){
+// P2 publishes the original 14 series from 2019 onward. Dated profile
+// requests use the full indicator set and the source's own history.
+const p2Indicators = new Set([
+  'SP.POP.TOTL',
+  'NY.GDP.MKTP.CD',
+  'NY.GDP.MKTP.KD.ZG',
+  'FP.CPI.TOTL.ZG',
+  'SL.EMP.TOTL.SP.ZS',
+  'NE.TRD.GNFS.ZS',
+  'SP.URB.TOTL.IN.ZS',
+  'EG.ELC.ACCS.ZS',
+  'EG.FEC.RNEW.ZS',
+  'IT.NET.USER.ZS',
+  'GC.REV.XGRT.GD.ZS',
+  'GC.XPN.TOTL.GD.ZS',
+  'GC.DOD.TOTL.GD.ZS',
+  'GC.BAL.CASH.GD.ZS',
+]);
+export function countryObservationProjection(country, options){
+ const {start=null,end=null}=options ?? {};
+ if (options === undefined) {
+  const rows=country.rows.filter(row=>p2Indicators.has(row.indicatorId));
+  return countryObservationProjection({...country,rows},{start:2019});
+ }
  const known=r=>r.qualityState==='OBSERVED'&&Number.isFinite(r.value),rangeStart=start??(end?Math.min(end,country.sourceRange?.start??end):country.sourceRange?.start)??Math.min(...country.rows.map(r=>r.year)),maxKnown=Math.max(...country.rows.filter(known).map(r=>r.year)),rangeEnd=end??(Number.isFinite(maxKnown)?maxKnown:country.sourceRange?.end),rows=country.rows.filter(r=>r.year>=rangeStart&&r.year<=rangeEnd),ids=[...new Set(rows.map(r=>r.indicatorId))],latest=ids.map(id=>{const group=(end?rows:country.rows).filter(r=>r.indicatorId===id).sort((a,b)=>b.year-a.year);return end?group.find(r=>r.year===end)||group[0]:group.find(known)||group[0];}).filter(Boolean);
  return {schemaVersion:OBSERVATION_P2_VERSION,owner:'WORLD_EVIDENCE',sourceVersion:country.sourceVersion,subject:country.identity,scope:'REGISTERED_COUNTRY_SOURCE_DATED_OBSERVATIONS',envelopes:latest.map(countryObservationEnvelope),comparisonObjects:[...new Map([...rows,...latest].map(r=>[r.id,r])).values()].map(worldObservationObject),trends:ids.map(id=>{const group=rows.filter(r=>r.indicatorId===id),eligible=group.filter(known),first=eligible[0]?.year??rangeStart,last=eligible.at(-1)?.year??rangeEnd;return {indicatorId:id,title:group[0].title,...describeWorldObservationSeries(group.map(worldObservationObject),{start:first,end:last})};}),runtimeReadoutBoundary:{rreCurrentWorldDerivation:false,signalClassification:false,universalCountryScore:false,globalSnapshot:false},providerCalls:0,productionWrites:0};
 }

@@ -30,6 +30,8 @@ if(!name){
   const literal='functions/api/method-reading/[method].js';
   const target=name==='literal-exists'?literal:record.immutableAuthorities[0].path;
   const body=Buffer.from('Isolated negative fixture; never an accepted immutable source.'),object=crypto.createHash('sha1').update(Buffer.from('blob '+body.length+'\0')).update(body).digest('hex');
+  // Load real audit-only predecessor dependencies before installing the isolated Git transport fixture.
+  const {validateMain096ReceiverGovernance}=await import('./lib/ppr-five-method-preentry-successor.mjs');
   let calls=0;
   cp.execFileSync=(file,args)=>{
     assert.equal(file,'git','Negative fixture cannot invoke another executable');calls++;
@@ -49,7 +51,6 @@ if(!name){
     return name==='blob-tail'?Buffer.concat([result,Buffer.from('unexpected')]):result;
   };
   syncBuiltinESMExports();
-  const {validateMain096ReceiverGovernance}=await import('./lib/ppr-five-method-preentry-successor.mjs');
   const options={readCurrent:path=>fs.readFileSync(path)};
   if(name==='record-drift')options.recordBytes=Buffer.concat([recordBytes,Buffer.from('\n')]);
   if(name==='custom-git')options.readGit=()=>Buffer.from('unexpected historical blob');

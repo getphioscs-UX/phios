@@ -1,10 +1,12 @@
 import {loadOwnedDraft,draftApi} from './financial-will-draft-store.js';
+import {adaptRecordedFinancialSource} from '../financial/product-activation/recorded-financial-source-r1.js';
 import {digest} from './oidc-auth.js';
 import {requireFinancialGrant} from '../professional/consent/financial-purpose-grants.js';
 const fail=code=>{throw Object.assign(new Error(code),{code,status:409});};
 const financialSections=['assets','liabilities','guarantees'];
 export async function willIntentDigest(payload){const p=structuredClone(payload);delete p.financialSource;delete p.financialImport;delete p.financialImportConsent;for(const section of financialSections)delete p.sections?.[section];return digest(JSON.stringify(p));}
 function mapping(payload,scopes){
+ payload=adaptRecordedFinancialSource(payload,{purpose:'WILL_IMPORT'}).input;
  const inv=payload.inventory;if(!inv)fail('SAVED_STRUCTURED_INVENTORY_REQUIRED');
  const sections={};for(const key of financialSections.filter(x=>scopes.includes(x))){sections[key]={status:'PARTIAL',items:(inv[key]||[]).map(r=>({label:r.label||'',assetId:r.assetId||r.liabilityId||r.recordId||'',...(key==='assets'?{category:r.type||'OTHER',estateInclusion:'UNKNOWN'}:{}),value:r.representation==='EXACT'&&r.disclosureState==='SELF_REPORTED'?r.value:null,currency:r.currency||payload.baseCurrency,documentLocation:r.documentReference||''}))};}
  return sections;

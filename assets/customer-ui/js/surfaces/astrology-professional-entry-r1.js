@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import {AST_ENTRY_COPY,AST_ENTRY_SOURCES} from './astrology-professional-copy-r1.js';
 import {astrologyTeachingDiagram} from './astrology-professional-diagrams-r1.js';
 import {installMethodNativeIntakeR2} from './method-native-intake-r2.js';
@@ -110,7 +111,7 @@ function renderReader(){
  holder.querySelector('[data-ast-page-prev]').onclick=()=>{pageIndex--;renderReader();};holder.querySelector('[data-ast-page-next]').onclick=()=>{pageIndex++;renderReader();};holder.querySelector('[data-ast-page-zoom]').onclick=()=>showZoom(img.cloneNode(true));
 }
 if(root){
- fetch('/api/commerce-catalog',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>{if(x?.success===true&&Array.isArray(x.products)){catalog=x;renderOffer();}}).catch(()=>{});
+ const loadSalesCatalogue=()=>{fetch(commerceCatalogUrl(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(x=>{if(x?.success===true&&Array.isArray(x.products)){catalog=x;renderOffer();}}).catch(()=>{});};loadSalesCatalogue();window.addEventListener('phios:salescurrencychange',loadSalesCatalogue);
  fetch('/content/web-production/registries/commerce-product-visuals-v1.json').then(r=>r.ok?r.json():null).then(x=>{const matches=x?.assets?.filter(v=>v.productId==='COM-REPORT-ASTROLOGY-FULL'&&v.publicDisplayPolicy?.state==='DISPLAY_WITH_PRODUCT_BOUNDARIES')||[];if(matches.length===1){productVisual=matches[0];renderOffer();}}).catch(()=>{});
  render();new MutationObserver(()=>{prepareNative();ensureResultEnhancements();}).observe(root,{childList:true,subtree:true});
  addEventListener('phios:localechange',render);

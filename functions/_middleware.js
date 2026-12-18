@@ -149,7 +149,7 @@ export async function onRequest(context) {
       return nativeApiMiddleware(scoped);
     }catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}
   }
-  if(entryUrl.pathname==='/api/account-financial-will-drafts'&&context.request.method==='POST'){
+  if(entryUrl.pathname==='/api/account-financial-will-drafts'&&context.request.method==='POST'&&maintenanceMode(context.env.PHIOS_D1_MAINTENANCE_MODE)!=='OFF'){
     if(!isolatedCustomerScope(context)||context.env.PHIOS_ISOLATED_NATIVE_DRAFT_WRITES!=='true')return maintenanceResponse();
     const readOnly=guardD1Binding(context.env.RUNTIME_DB,'READ_ONLY');
     Object.defineProperty(context.env,'RUNTIME_DB',{value:readOnly,writable:false,configurable:false,enumerable:true});

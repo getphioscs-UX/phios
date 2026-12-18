@@ -1,3 +1,4 @@
+import {currentWorldQuestion} from '../../../js/pages/civilization-atlas/world-journey-state-r3.js';
 import {installScamAskControls,renderScamAskReview} from './scam-ask-controls.js';
 import {installAskServiceStatus} from './public-service-status.js';
 import {publicEntryAnswer} from '../../../js/pages/public-entry-answer.js';
@@ -9,6 +10,7 @@ import {arr,esc,locale,postJson,reRenderOnLocale,setStatus,tr} from './runtime-u
 import {handoffToMyReality} from '../handoff.js';
 import {installCapabilityOverview,renderEntryResult} from '../../../js/ask-entry-ui.js';
 
+function worldSelectionFromURL(){try{const raw=new URL(location.href).searchParams.get('worldScope');if(!raw||raw.length>4000)return null;const s=JSON.parse(raw);return s&&typeof s==='object'&&!Array.isArray(s)?s:null;}catch{return null;}}
 let view=null, seedLoading=false, seedFailed=false, followUp=null;
 const empty=message=>`<div class="cx-p1-empty">${esc(message)}</div>`;
 const CX_R31_HANDOFF_ROUTES=Object.freeze({RELATIONSHIP:'/perspectives/relationship/',PROFILE:'/perspectives/profile/',FINANCIAL:'/professional/financial/',SPECIALIST:'/perspectives/',PROFESSIONAL:'/professional/'});
@@ -18,6 +20,7 @@ const sourceClassLabel=value=>({
   OFFICIAL_REFERENCE:tr('Official reference','官方参考'),
   GOVERNED_KNOWLEDGE:tr('PHI OS knowledge','PHI OS 知识'),
   CURRENT_PUBLIC_FACT:tr('Current public information','当前公共信息'),
+  DATED_PUBLIC_REFERENCE:tr('Dated public source','注明时期的公共来源'),
   CURRENT_REALITY:tr('Current situation','当前处境'),
   SELF_REPORTED_CURRENT_REALITY:tr('Your current situation','你提供的当前处境'),
   SYMBOLIC_INTERPRETIVE:tr('Interpretive reading','解释性读取'),
@@ -156,6 +159,7 @@ function temporalCard(label,items,current=false){
 }
 
 function renderTemporal(){
+  if(view?.publicDatedObservations?.length){document.querySelector('[data-cx-current-vs-stable]').innerHTML='<div class="cx-p1-callout"><strong>'+esc(tr('Dated public observations','注明时期的公共观察'))+'</strong>'+view.publicDatedObservations.map(r=>'<p>'+esc(r.country)+' · '+esc(r.title)+' · '+esc(r.period)+'</p>').join('')+'<p>'+esc(tr('Statistical periods and source retrieval dates are different. These observations are not live quotes or personal findings.','统计期间与来源读取日期不同；这些观察不是实时报价或对个人的判断。'))+'</p></div>';const n=document.querySelector('[data-cx-current-facts-disclosure]');if(n)n.innerHTML='';return;}
   const temporal=view?.answerStructure?.currentVsStable||{};
   document.querySelector('[data-cx-current-vs-stable]').innerHTML=temporalCard(tr('Current / time-sensitive','当前／时间敏感'),temporal.current,true)+temporalCard(tr('Reference / generated earlier','参考／较早生成'),temporal.stable,false);
   const facts=view?.currentFacts||{};
@@ -341,7 +345,8 @@ function boot(){
     form.dataset.askState='RETRIEVING';
     try{
       entryResult.hidden=true;
-      const payload=await postJson('/api/customer-contextual-ask',{question,task:form.elements.askTask.value,followUpContext:followUp?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
+      const worldSelection=followUp?.worldPublicContext||(new URL(location.href).searchParams.has('worldContext')?worldSelectionFromURL()||currentWorldQuestion()?.publicEvidenceSelection||currentWorldQuestion():null);const worldContext=worldSelection?{countries:worldSelection.countries||[worldSelection.resolvedCountryCode].filter(Boolean),indicators:worldSelection.indicators||[],period:worldSelection.period||worldSelection.requestedPeriod||null}:null;
+      const payload=await postJson('/api/customer-contextual-ask',{...(worldContext?{worldPublicContext:worldContext,worldPreviousContext:worldContext}:{}),question,task:form.elements.askTask.value,followUpContext:followUp?.publicReceipt?{publicReceipt:followUp.publicReceipt||null,parentAnswerId:followUp.answerContext?.answerId,groundingBundleId:followUp.knowledgeContext?.groundingBundleId,followUpDepth:followUp.depth+1}:null,locale:locale(),guidedRouting:true,methodGuidanceRequested:form.elements.guidedRoutingMode.value==='GUIDE',...selection,...(selectedMethod?{selectedMethod}:{}),guidedContext:guided,contextConsent:{CURRENT_REALITY:form.elements.currentRealityConsent.checked===true},...(scamControls.request()||{})},{timeoutMs:25000});
       view=payload.scam?{...payload.view,scamReview:payload.scam}:payload.view;followUp=payload.followUp||null;
       form.dataset.askState=['SUFFICIENT','PARTIAL','INSUFFICIENT','AMBIGUOUS','CONTRADICTORY'].includes(view?.qualityOutcome)?view.qualityOutcome:(view?.state||'IDLE');
       render();

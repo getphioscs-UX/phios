@@ -14,6 +14,8 @@ export function createVersionStore(options = {}) {
         SELECT COALESCE(MAX(version_number), 0) AS value
         FROM pws_registry_versions WHERE object_id = ?1
       `).bind(objectId).first();
+      const expected=input.expected_version;
+      if(expected!==undefined&&(!Number.isSafeInteger(expected)||expected<0||Number(latest?.value||0)!==expected))throw Object.assign(Error('PWS_VERSION_CONFLICT'),{code:'PWS_VERSION_CONFLICT',status:409});
       const record = {
         version_id: requiredText(input.version_id || createId('ver'), 'version_id'),
         object_id: objectId,
@@ -28,16 +30,20 @@ export function createVersionStore(options = {}) {
       if (!/^[a-f0-9]{64}$/.test(record.checksum)) {
         throw new TypeError('checksum must be a lowercase SHA-256 value.');
       }
-      await db.prepare(`
+      const statement=db.prepare(expected===undefined?`
         INSERT INTO pws_registry_versions (
           version_id, object_id, version_number, schema_version, payload_json,
           checksum, status, created_by, created_at
         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-      `).bind(
+      `:`INSERT INTO pws_registry_versions(version_id,object_id,version_number,schema_version,payload_json,checksum,status,created_by,created_at)
+         SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9 WHERE COALESCE((SELECT MAX(version_number) FROM pws_registry_versions WHERE object_id=?2),0)=?10`);
+      const args=[
         record.version_id, record.object_id, record.version_number,
         record.schema_version, JSON.stringify(record.payload), record.checksum,
         record.status, record.created_by, record.created_at
-      ).run();
+      ];if(expected!==undefined)args.push(expected);
+      const inserted=await statement.bind(...args).run();
+      if(expected!==undefined&&(inserted.meta?.changes??inserted.changes)!==1)throw Object.assign(Error('PWS_VERSION_CONFLICT'),{code:'PWS_VERSION_CONFLICT',status:409});
       return record;
     },
     async list(objectId) {

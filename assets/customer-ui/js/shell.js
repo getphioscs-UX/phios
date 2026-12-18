@@ -1,3 +1,4 @@
+import {installSalesCurrencyControls} from './sales-currency.js';
 const customerStyle=document.createElement('link');customerStyle.rel='stylesheet';customerStyle.href='/assets/customer-ui/customer-experience.css';document.head.append(customerStyle);
 const r5NavigationStyle=document.createElement('link');r5NavigationStyle.rel='stylesheet';r5NavigationStyle.href='/assets/css/navigation-r5.css';document.head.append(r5NavigationStyle);
 import {knowledgeNavigationIntent} from './navigation-intent.js';
@@ -187,6 +188,7 @@ export async function initializeCustomerShell(scope = document) {
   installCustomerDialogs(scope);
   installNavigationToggle(scope.querySelector('.cx-shell-header'), scope);
   installLocaleControls(scope);
+  installSalesCurrencyControls(scope);
   installSearchDrawerNavigation(scope);
   installAskDrawerNavigation(scope);
   installExpandableFigures(scope);

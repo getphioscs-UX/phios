@@ -1,4 +1,5 @@
 import {financialStatementPeriod} from '../account/financial-statement-rows-r1.js';
+import {recordedFinancialSnapshot} from '../account/financial-recorded-data-r1.js';
 import {calculateLoan,calculateRental,calculateRentalPortfolio} from '../financial/calculation-runtime/customer-finance-tools.js';
 import {loadOwnedDraft} from '../account/financial-will-draft-store.js';
 import {requireSameOrigin} from '../account/oidc-auth.js';
@@ -12,6 +13,10 @@ export async function onRequestPost(context){
   const body=JSON.parse(raw);if(body.consent!==true) return reply({ok:false,code:'FINANCIAL_REALITY_PROCESSING_CONSENT_REQUIRED'},403);
   const ref=body.savedDraftRef;if(!ref||ref.sourceKind!=='SAVED_INTAKE'||!Number.isInteger(ref.version))return reply({ok:false,code:'SAVED_DRAFT_REFERENCE_REQUIRED'},422);
   const source=await loadOwnedDraft(context,{draftId:ref.draftId,version:ref.version,expectedRef:ref,kind:'FINANCIAL'});
+  if(source.payload.recordedData){
+   const recordedSnapshot=recordedFinancialSnapshot(source.payload.recordedData,{asOfDate:source.payload.asOfDate});
+   return reply({ok:true,savedDraftRef:source.savedDraftRef,recordedSnapshot,governance:{providerCalls:0,canonicalFdrWrite:false,exactSavedRevision:true,derivedFromSavedRecords:true}});
+  }
   const policyResponse=await context.env.ASSETS.fetch(new Request(new URL('/content/financial/analysis-runtime/policies/financial-analysis-policy-set-base-v1.json',context.request.url)));
   if(!policyResponse.ok)return reply({ok:false,code:'FAR_POLICY_UNAVAILABLE'},503);
   const statementPeriod=financialStatementPeriod(source.payload);

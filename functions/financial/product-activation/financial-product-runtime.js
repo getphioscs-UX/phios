@@ -5,6 +5,7 @@ import { calculateFinancialProjection } from '../calculation-runtime/financial-c
 import { calculateCustomerFinancialProjection } from '../calculation-runtime/financial-calculation-customer-v2.js';
 import { analyzeFinancialStructure } from '../analysis-runtime/financial-analysis-runtime.js';
 import { sha256 } from '../calculation-runtime/stable-digest.js';
+import {adaptRecordedFinancialSource,bindRecordedFinancialSnapshot} from './recorded-financial-source-r1.js';
 
 export const FINANCIAL_PRODUCT_SCHEMA='PHI-OS-FINANCIAL-RUNTIME-PRODUCT-v1.0.0';
 const num=v=>v===''||v==null?null:['number','string'].includes(typeof v)?Number(v):NaN;
@@ -30,7 +31,8 @@ export async function buildQuickFinancialSnapshot(input={}){
 async function emptyAssumptionSet(asOfDate){const set={schemaVersion:'PHI-OS-FCR-ASSUMPTION-SET-v1.0.0',assumptionSetId:'AS-QUICK-NO-HIDDEN-DEFAULTS',version:'1.0.0',effectiveDate:asOfDate,sourceLabel:'Quick Financial Reality — no hidden assumptions',scenarioCode:'BASE',assumptions:[]};return {...set,digest:await sha256(set)};}
 function valueOf(metric){const v=metric?.value;if(!v||v.kind==='UNKNOWN')return null;if(v.kind==='RANGE')return {min:v.min,max:v.max};return v.value;}
 export async function runFinancialProduct({input={},analysisPolicySet,calculationPolicy,includeOwnerEvidence=false}={}){
-  const snapshot=await (input.inventory?buildCustomerInventorySnapshot(input):buildQuickFinancialSnapshot(input)); const assumptions=input.inventory?await buildCustomerAssumptionSet(input.inventory.assumptions||[],snapshot.asOfDate):await emptyAssumptionSet(snapshot.asOfDate);
+  const recordedSource=adaptRecordedFinancialSource(input);input=recordedSource.input;if(recordedSource.recorded)calculationPolicy='CUSTOMER_RECORDED_OUTFLOW_V3';
+  const snapshot=await bindRecordedFinancialSnapshot(await (input.inventory?buildCustomerInventorySnapshot(input):buildQuickFinancialSnapshot(input)),recordedSource.recorded); const assumptions=input.inventory?await buildCustomerAssumptionSet(input.inventory.assumptions||[],snapshot.asOfDate):await emptyAssumptionSet(snapshot.asOfDate);
   const fcr=await (calculationPolicy?calculateCustomerFinancialProjection:calculateFinancialProjection)({calculationId:`FCR-${snapshot.snapshotId}`,scenarioCode:'BASE',fdrSnapshot:snapshot,assumptionSet:assumptions,calculationPolicy,requestedEngines:input.inventory?undefined:['NET_WORTH','LIQUIDITY','CASH_FLOW','DEBT','ALLOCATION']});
   const far=analysisPolicySet?await analyzeFinancialStructure({analysisId:`FAR-${snapshot.snapshotId}`,fcrResult:fcr,fdrSnapshot:snapshot,analysisPolicySet,comparisonResults:[]}):null;
   const metrics={netWorth:valueOf(fcr.engines.NET_WORTH?.metrics?.netWorth),grossAssets:valueOf(fcr.engines.NET_WORTH?.metrics?.grossAssets),totalLiabilities:valueOf(fcr.engines.NET_WORTH?.metrics?.liabilities),monthlyIncome:valueOf(fcr.engines.CASH_FLOW?.metrics?.declaredIncome||fcr.engines.CASH_FLOW?.metrics?.grossIncome),monthlyExpenses:valueOf(fcr.engines.CASH_FLOW?.metrics?.expenses),cashFlowSurplus:valueOf(fcr.engines.CASH_FLOW?.metrics?.surplus),cashFlowDeficit:valueOf(fcr.engines.CASH_FLOW?.metrics?.deficit),liquidityMonths:valueOf(fcr.engines.LIQUIDITY?.metrics?.monthsOfExpenses),debtServiceRatio:valueOf(fcr.engines.DEBT?.metrics?.debtServiceRatio)};

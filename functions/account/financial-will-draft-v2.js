@@ -1,4 +1,5 @@
 import {financialStatementPeriod} from './financial-statement-rows-r1.js';
+import {validateRecordedData,recordedFinancialSnapshot} from './financial-recorded-data-r1.js';
 import {validateFinancialWillDraft} from './financial-will-draft-schema.js';
 import {assertNoPersistedIdentity} from './person-use-policy.js';
 import {validateToolScenarios} from '../financial/calculation-runtime/customer-finance-tools.js';
@@ -17,6 +18,7 @@ export function validateDraftVersion(kind,payload,version){
  if(version!==FW_V2)invalid('DRAFT_SCHEMA_UNSUPPORTED');
  assertNoPersistedIdentity(payload);
  const copy=structuredClone(payload),legacy=structuredClone(payload);
+ if(kind==='FINANCIAL'&&'recordedData' in copy){validateRecordedData(copy.recordedData);if(copy.baseCurrency!==copy.recordedData.currency)invalid('FINANCIAL_RECORDED_CURRENCY_SELECTION_INVALID');recordedFinancialSnapshot(copy.recordedData,{asOfDate:copy.asOfDate});if(copy.statementRows!==undefined)invalid('FINANCIAL_PERIOD_SOURCE_OVERLAP');delete legacy.recordedData;}
  if(kind==='FINANCIAL'&&'monthlyIncomeBasis' in copy){if(!['NET','GROSS','UNSPECIFIED'].includes(copy.monthlyIncomeBasis))invalid('FINANCIAL_INCOME_BASIS_INVALID');delete legacy.monthlyIncomeBasis;}
  if(kind==='FINANCIAL'&&'statementRows' in copy){financialStatementPeriod(copy);delete legacy.statementRows;}
  if(kind==='FINANCIAL'&&'publicationFacts' in copy){validatePublicationFacts(copy.publicationFacts);delete legacy.publicationFacts;}

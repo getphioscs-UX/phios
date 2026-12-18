@@ -405,20 +405,7 @@ export async function runAskPhiosPipeline({ input, request, env = {}, depth = DE
   const relevanceEstablished=grounding.coverageDecision?.answerCompositionEligible===true && !projection.answer?.epistemicReading && !grounding.groundingBundle?.sources?.some(s=>s.sourceType==='STRUCTURED_KNOWLEDGE_OBJECT'||s.bookId==='BOOK-7'||s.bookCode==='BOOK-7'||/^KN-B7-/.test(s.nodeCode||''));
   // Facts/source-native units stay deterministic. Only a server-admitted public
   // organization request may consume the shared monthly Free ledger.
-  const executionPolicy=publicAskExecutionPolicy({env});
-  let publicProvider=null;
-  if(executionPolicy.providerAllowed&&relevanceEstablished){try{
-    publicProvider=await createFreeAskPublicProvider({env,publicFollowUpContext:isVerifiedPublicKnowledgeFollowUp(input?.publicFollowUpContext)?input.publicFollowUpContext:null,transportActor:freeAskTransportActor,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,sourceNativeAnswered:acceptedSourceNativeUnit});
-  }catch{/* Account/policy/ledger failure preserves the original deterministic answer. */}}
-  const kir = publicProvider ? await runKirR2ProductionProjection({
-    question: input?.question || grounding.groundingBundle?.question?.text || '',
-    locale: input?.locale || grounding.groundingBundle?.question?.locale || 'zh-Hans',
-    env,
-    upstreamGroundedAnswer: projection?.answer?.content?.directAnswer || null,
-    upstreamGroundingBundle: {...grounding.groundingBundle,sources:freeAskPublicSources(grounding.groundingBundle)},
-    provider:publicProvider
-  }) : {status:executionPolicy.providerAllowed?'FREE_ASK_DIRECT_OR_UNAVAILABLE':'KNOWLEDGE_BASIC_PROVIDER_PROHIBITED',applied:false};
-  const freeAskReceipt=publicProvider?.freeAskReceipt?.()||{providerCalls:0,providerInvoked:false,model:null,usageState:'NOT_INVOKED'};
+  const {kir,freeAskReceipt}=await composePublicEvidenceAnswer({env,question:input?.question||'',locale:input?.locale||'zh-Hans',bundle:grounding.groundingBundle,projection,coverageDecision:grounding.coverageDecision,transportActor:freeAskTransportActor,sourceNativeAnswered:acceptedSourceNativeUnit,eligible:relevanceEstablished,publicFollowUpContext:isVerifiedPublicKnowledgeFollowUp(input?.publicFollowUpContext)?input.publicFollowUpContext:null});
   const kirApplied = kir?.applied === true && kir?.result?.answer?.providerInvoked === true;
   const kirAnswer = kirApplied ? kir.result.answer.text : null;
   const ptrcContract = grounding.intake?.requestContract || null;
@@ -475,3 +462,13 @@ export async function runAskPhiosPipeline({ input, request, env = {}, depth = DE
 }
 
 export const KAP_ANSWER_DEPTHS = Object.freeze(Object.keys(DEPTHS));
+
+
+// Shared public evidence composition seam. World and Knowledge reuse the same
+// KIR gateway, transport actor, admission reader and single monthly SQL ledger.
+export async function composePublicEvidenceAnswer({env={},question='',locale='en',bundle={},projection={},coverageDecision={},transportActor=null,sourceNativeAnswered=false,eligible=true,publicFollowUpContext=null,providerOptions={}}={}){
+ const executionPolicy=publicAskExecutionPolicy({env});let provider=null;
+ if(executionPolicy.providerAllowed&&eligible){try{provider=await createFreeAskPublicProvider({...providerOptions,env,question,locale,bundle,projection,coverageDecision,transportActor,sourceNativeAnswered,publicFollowUpContext});}catch{}}
+ const kir=provider?await runKirR2ProductionProjection({question,locale,env,upstreamGroundedAnswer:projection?.answer?.content?.directAnswer||null,upstreamGroundingBundle:{...bundle,sources:freeAskPublicSources(bundle)},provider}):{status:executionPolicy.providerAllowed?'FREE_ASK_DIRECT_OR_UNAVAILABLE':'KNOWLEDGE_BASIC_PROVIDER_PROHIBITED',applied:false};
+ return {kir,freeAskReceipt:provider?.freeAskReceipt?.()||{providerCalls:0,providerInvoked:false,model:null,usageState:'NOT_INVOKED'}};
+}

@@ -61,10 +61,17 @@ jobs:
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-commerce-live-selection-r1.mjs
           node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-public-composition-guided-compatibility-r2.mjs
       - name: Global fraud R5 current rules, real handlers, DOM and version boundaries
+        # The World tests use only actual local public assets and synthetic
+        # transport/SQLite; no real Provider response is supplied or requested.
         env:
           REPORT_PROVIDER_LIVE_ALLOWED: 'false'
           REPORT_ZERO_COST_REPLAY: 'true'
         run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs --test tests/fraud/*.test.mjs
+      - name: World measure identity and complete public comparison evidence
+        run: |
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-world-measure-binding-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-world-country-global-r1.mjs
+          node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/check-world-complete-evidence-r1.mjs
       - run: npm run check:ptrc:machine
       - run: npm run build:pages
       - run: npm run check

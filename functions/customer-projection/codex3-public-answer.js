@@ -96,7 +96,7 @@ export async function resolveCodex3PublicAnswer({question,locale='en',body={},co
   if(!definition&&!scenarioRange)return null;
   const year=parsed.requestedPeriod?.start===parsed.requestedPeriod?.end?parsed.requestedPeriod?.start:null;
   try{
-   const snapshot=await readCountryEvidence(env,origin,{explicitYear:year}),meta=snapshot.runtimeSourceMeta;
+   const snapshot=await readCountryEvidence(env,origin,{explicitYear:year,countries:[parsed.resolvedCountryCode]}),meta=snapshot.runtimeSourceMeta;
    if(scenarioRange)return make({paragraphs:[
     t('For ','对于 ')+(parsed.resolvedCountryName||parsed.resolvedCountryCode)+' · '+period.start+'–'+period.end+t(', how the country will change remains Unknown here; I cannot provide a verified outlook from the currently available evidence.','，这里尚不能根据现有证据核实国家将如何变化；具体结果仍为未知。'),
     t('Historical observations describe measured past periods; current facts need a stated source date. The registered country source is not admitted for a numerical answer here, so no values or trend have been substituted.','历史观测说明已经测量的过去期间，当前事实需要明确的来源日期。已登记国家来源尚未获准在此提供数值答案，因此没有代入数值或趋势。'),

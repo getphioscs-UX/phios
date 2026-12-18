@@ -56,7 +56,7 @@ export function normalizeKirGroundingSources({groundingBundle=null,articleSource
     contentBearing:Boolean(plain(s.text||s.excerpt)),
     scopeMatch:s.scopeMatch===true,
     ...(Number.isInteger(s.retrievalTier)&&s.retrievalTier>=0&&s.retrievalTier<=3?{retrievalTier:s.retrievalTier}:{}),
-    upstreamAuthority:s.sourceType==='PUBLISHED_CANONICAL_ARTICLE'?'PUBLISHED_ARTICLE_AUTHORITY':s.sourceType?.startsWith('CIVILIZATION_ATLAS_')?'STRUCTURED_ATLAS_AUTHORITY':'REVIEWED_MANUSCRIPT_AUTHORITY'
+    upstreamAuthority:s.sourceType==='CURRENT_AUTHORITY'?'ADMITTED_PUBLIC_CURRENT_AUTHORITY':s.sourceType==='PUBLISHED_CANONICAL_ARTICLE'?'PUBLISHED_ARTICLE_AUTHORITY':s.sourceType?.startsWith('CIVILIZATION_ATLAS_')?'STRUCTURED_ATLAS_AUTHORITY':'REVIEWED_MANUSCRIPT_AUTHORITY'
   })).filter(x=>x.contentBearing);
   return [...fromBundle,...(articleSources||[])];
 }

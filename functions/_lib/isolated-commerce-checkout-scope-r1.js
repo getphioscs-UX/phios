@@ -15,10 +15,50 @@ const ORIGIN='https://qa.phios-github.pages.dev',ACCOUNT='acct_1UFr0TBEKXJyHMkK'
 const bindings=new WeakMap(),norm=q=>q.trim().replace(/\s+/g,' '),fail=(code,status=503)=>{throw Object.assign(Error(code),{code,status});};
 const registryBeforeWillRetirement='e2b5a96a77c175bb4a7b4be53b8e946ab8dd41a6277e983b02551351ffe3a394';
 const registryAfterWillRetirement='043cb89604deaf26002f8fb766af99235c03afdbae45e926f208b58109d07a04';
+// Admit this exact registered catalog, then replay the historical checks
+// on copies only. Catalog visibility never confers checkout capability.
+const globalCatalogDigest='033e2677285b1032a6ca1c8d24049b2dc198ebc9045e328715c00c523b062bf6';
+const previousCourseTitles=[
+ 'Cross-Perspective Reading','Basic I Ching Reading','Basic Tarot Reading',
+ 'PHI Configuration Reading','Human Design Chart Reading','Numerology Calculation & Reading',
+ 'Zi Wei Dou Shu Chart Reading','Bazi Chart Reading','Astrology Chart Reading'
+];
+async function previousIsolatedCatalog(){
+ const catalog=STRIPE_PRODUCT_REGISTRY;
+ if(await sha256Hex(JSON.stringify(catalog))!==globalCatalogDigest)fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const business=catalog.filter(p=>p.category==='BUSINESS_ANALYSIS');
+ if(business.length!==3||business.some(p=>p.catalogVisible!==false||p.qaPriceId!==null||p.qaProductId!==null||
+  p.checkoutBlockedReason!=='BUSINESS_DOCUMENT_PROVIDER_AND_DELIVERY_ADMISSION_REQUIRED'))fail('QA_COMMERCE_REGISTRY_DRIFT');
+ let course=0;
+ return catalog.filter(p=>p.category!=='BUSINESS_ANALYSIS').map(product=>{
+  const {currencyPriceBindings,currencyPrices,salesPricingVersion,primarySalesCurrency,
+   multilingualPricingVersion,bilingualDeliveryReady,...prior}=product;
+  if(['COM-SERVICE-NATURAL-HEALER','COM-SERVICE-CASH-FLOW-GAME','COM-SERVICE-FINANCIAL-CONSULTATION'].includes(product.productId)){
+   prior.liveProductId=null;
+   prior.livePriceId=null;
+  }
+  if(product.productId==='COM-REPORT-FINANCIAL-FULL'){
+   if(product.checkoutBlockedReason!=='FINANCE_RM69_DELIVERY_ADMISSION_REQUIRED'||bilingualDeliveryReady!==false||
+      currencyPriceBindings?.QA?.USD?.environment!=='QA'||currencyPriceBindings.QA.USD.amountMinor!==1900)fail('QA_COMMERCE_REGISTRY_DRIFT');
+   delete prior.livePriceVerificationRequired;
+   delete prior.financialPriceReadVerification;
+   prior.livePriceId=null;
+   prior.bilingualOnly=true;
+   prior.checkoutBlockedReason='FINANCE_RM69_PRICE_AND_DELIVERY_BINDING_REQUIRED';
+  }
+  if(product.category==='ACADEMY'){
+   delete prior.titleZh;
+   prior.title='PHI OS Academy — '+previousCourseTitles[course++];
+   prior.catalogVisible=false;
+  }
+  return prior;
+ });
+}
 export async function assertIsolatedCommerceRegistry(){
- const academy=STRIPE_PRODUCT_REGISTRY.filter(row=>row.category==='ACADEMY');
- if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='5a5e6926a1ee4202f512650d37445c7fc2388fb6f1cdc81ccac9e0db1859e912'||academy.length!==9||academy.some(p=>p.catalogVisible!==false||p.checkoutBlockedReason!=='ACADEMY_VIDEO_RELEASE_REQUIRED'||p.qaProductId!==null||p.qaPriceId!==null))fail('QA_COMMERCE_REGISTRY_DRIFT');
- const rows=STRIPE_PRODUCT_REGISTRY.filter(row=>row.category!=='ACADEMY');
+ const previousCatalog=await previousIsolatedCatalog();
+ const academy=previousCatalog.filter(row=>row.category==='ACADEMY');
+ if(await sha256Hex(JSON.stringify(previousCatalog))!=='5a5e6926a1ee4202f512650d37445c7fc2388fb6f1cdc81ccac9e0db1859e912'||academy.length!==9||academy.some(p=>p.catalogVisible!==false||p.checkoutBlockedReason!=='ACADEMY_VIDEO_RELEASE_REQUIRED'||p.qaProductId!==null||p.qaPriceId!==null))fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const rows=previousCatalog.filter(row=>row.category!=='ACADEMY');
  if(await sha256Hex(JSON.stringify(rows))!==registryAfterWillRetirement)fail('QA_COMMERCE_REGISTRY_DRIFT');
  const previous=rows.map(row=>{
   if(row.productId!=='COM-WILL-WRITING')return row;

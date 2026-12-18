@@ -22,7 +22,11 @@ const A=createRequire(path.join(temp,'loader.cjs'))('./root.cjs');
 const sqlite=new DatabaseSync(':memory:');sqlite.exec('PRAGMA foreign_keys=ON');
 const native=L.createSqliteD1Adapter(sqlite),statementOwners=new WeakMap();let writeAttempts=0;
 function wrap(sql,statement){const p={bind(...v){return wrap(sql,statement.bind(...v));},first:(...v)=>statement.first(...v),all:(...v)=>statement.all(...v),run(...v){if(!/^(SELECT|PRAGMA)/.test(sql.trim()))writeAttempts++;return statement.run(...v);}};statementOwners.set(p,statement);return p;}
-const db={prepare:sql=>wrap(sql,native.prepare(sql)),exec:sql=>native.exec(sql),batch:list=>{writeAttempts+=list.length;return native.batch(list.map(x=>statementOwners.get(x)||x));}};
+const paidLookups=[];
+const db={prepare:sql=>{
+ if(sql.includes('p.amount_minor AS purchased_amount_minor'))paidLookups.push(sql);
+ return wrap(sql,native.prepare(sql));
+},exec:sql=>native.exec(sql),batch:list=>{writeAttempts+=list.length;return native.batch(list.map(x=>statementOwners.get(x)||x));}};
 const {registry,migrations}=L.loadRuntimeMigrations(ROOT),candidates=registry.candidates.filter(m=>[19,20,21,22].includes(m.version)).map(m=>({...m,schema_id:m.schema_id||'local-webhook-scope-fixture.'+m.name,immutable:true,sql:fs.readFileSync(path.join(ROOT,m.file),'utf8')}));
 // Fixture-only hydration; original registry remains inactive and unchanged.
 assert.deepEqual(candidates.map(m=>m.version),[19,20,21,22]);
@@ -53,11 +57,52 @@ await test('old event.created with freshly signed delivery reaches original Memb
 await test('stale delivery signature rejects before writes; unknown SQL remains denied',async()=>{
  const before=writeAttempts,gets=syntheticGets;const r=await send(event('evt_WebhookR2Stale','checkout.session.completed',session),Math.floor(Date.now()/1000)-301);assert(r.status>=400);assert.equal((await r.clone().json()).code,'stripe_signature_stale');assert.equal(writeAttempts,before);assert.equal(syntheticGets,gets);const future=await send(event('evt_WebhookR2Future','checkout.session.completed',session,Math.floor(Date.now()/1000)+400));assert(future.status>=400);assert.equal(writeAttempts,before);assert.equal(syntheticGets,gets);assert.equal(A.isIsolatedStripeWebhookSqlAllowed('UPDATE users SET role=\'admin\''),false);
 });
+await test('altered signatures and LIVE events cannot reach isolated QA writes',async()=>{
+ const before=writeAttempts,gets=syntheticGets;
+ const raw=JSON.stringify(event('evt_WebhookR2Tampered','checkout.session.completed',session));
+ const signature=await A.createStripeTestSignature(raw,secret,Math.floor(Date.now()/1000));
+ const bad=await A.onRequest({env,request:new Request(ORIGIN+'/api/stripe-webhook',{method:'POST',headers:{'content-type':'application/json','stripe-signature':signature},body:raw+' '}),data:{},fetch:fetcher,next:()=>new Response('unexpected')});
+ assert.ok(bad.status>=400&&bad.status<500);
+ const live=await send({...event('evt_WebhookR2Live','checkout.session.completed',session),livemode:true});
+ assert.ok(live.status>=400&&live.status<500);
+ assert.equal(writeAttempts,before);
+ assert.equal(syntheticGets,gets);
+});
+await test('replayed signed checkout does not duplicate ownership, receipts or credits',async()=>{
+ const replay=await send(event('evt_WebhookR2Checkout','checkout.session.completed',session));
+ assert.equal(replay.status,200);
+ assert.equal((await replay.json()).replay,true);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_purchases').get().n,1);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_receipts').get().n,1);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM continuity_quota_units').get().n,0);
+});
 const refund=event('evt_WebhookR2Refund','charge.refunded',{id:'ch_WebhookR2',customer:sub.customer,payment_intent:'pi_WebhookR2',amount:1900,amount_refunded:1900,refunded:true,currency:'myr',livemode:false});
 await test('refund without admitted22 is typed503 before commercial writes or avoidable network; invoice default remains valid',async()=>{
  for(const selected of [undefined,'CONTINUITY_SOURCE_REVOCATION_V22']){if(selected)env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION=selected;else delete env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION;const before=writeAttempts,gets=syntheticGets,r=await send(refund);assert.equal(r.status,503);assert(['QA_WEBHOOK_REFUND_SCHEMA_REQUIRED','CONTINUITY_SOURCE_REVOCATION_SCHEMA_NOT_ADMITTED'].includes((await r.clone().json()).code));assert.equal(writeAttempts,before);assert.equal(syntheticGets,gets);assert.equal(sqlite.prepare('SELECT review_required FROM commerce_checkout_attempts').get().review_required,0);}
  delete env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION;
  const r=await send(event('evt_WebhookR2Invoice','invoice.paid',invoice('in_WebhookR2Current',now,end)));assert.equal(r.status,200,await r.clone().text());assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM continuity_quota_units').get().n,1);
+});
+await test('paid membership lookup preserves owner, environment and currency; duplicate invoice is idempotent',async()=>{
+ const lookup=paidLookups.at(-1);
+ assert.ok(lookup);
+ assert.equal(A.isIsolatedStripeWebhookSqlAllowed(lookup),true);
+ for(const clause of ['p.customer_id=?2','o.customer_id=?2','o.environment=?3','o.review_required=0']){
+  assert.ok(lookup.includes(clause));
+  assert.equal(A.isIsolatedStripeWebhookSqlAllowed(lookup.replace(clause,'1=1')),false);
+ }
+ const lookupPaid=(...args)=>native.prepare(lookup).bind(...args).first();
+ const purchase='pur_ord_WebhookR2';
+ assert.equal(await lookupPaid(purchase,'another-owner','QA'),null);
+ assert.equal(await lookupPaid(purchase,metadata.customer_id,'LIVE'),null);
+ assert.equal(await lookupPaid('pur_other',metadata.customer_id,'QA'),null);
+ const paid=await lookupPaid(purchase,metadata.customer_id,'QA');
+ assert.equal(paid.currency,'MYR');
+ assert.equal(paid.purchased_currency,paid.currency);
+ assert.equal(paid.purchased_amount_minor,paid.amount_minor);
+ const replay=await send(event('evt_WebhookR2Invoice','invoice.paid',invoice('in_WebhookR2Current',now,end)));
+ assert.equal(replay.status,200);
+ assert.equal((await replay.json()).replay,true);
+ assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM continuity_quota_units').get().n,1);
 });
 await test('admitted FULL refund preserves other period; rollback flag removal blocks zero-write; original replay stays idempotent',async()=>{
  await A.applyRuntimeMigrations({db,migrations:[...migrations,...candidates]});env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION='CONTINUITY_SOURCE_REVOCATION_V22';

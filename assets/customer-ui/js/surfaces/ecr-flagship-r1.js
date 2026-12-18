@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import {installMethodNativeIntakeR2} from './method-native-intake-r2.js';
 import {renderPhiMandalaVisual,installPhiMandalaInteractions} from '../specialists/ecr/mandala-renderer.js';
 import {ASK_CAPABILITIES} from '../../../js/ask-entry-capabilities.js';
@@ -159,7 +160,7 @@ if(root){
  root.addEventListener('input',e=>{if(e.target.matches('[data-ef-note]'))state.note=e.target.value;if(e.target.matches('[data-ef-r4-reality-note]'))state.r4RealityNote=e.target.value;});
  root.addEventListener('error',e=>{if(e.target.tagName!=='IMG')return;const im=e.target;if(im.closest('[data-free-front-matter]')){setTimeout(()=>{const owner=im.closest('details'),note=owner?.lastElementChild;if(owner?.dataset.imageState==='failed'&&note?.tagName==='P')note.textContent=t('此固定页暂时无法读取，请按输入区域显示的当前服务状态继续。','This page could not be loaded. Check the current service status in the input area before continuing.');},0);return;}if(im.dataset.efFigureFallback&&im.dataset.efFallbackUsed!=='true'){im.dataset.efFallbackUsed='true';im.src=im.dataset.efFigureFallback;return;}im.hidden=true;if(im.dataset.efR2Image){const fallback=im.parentElement.querySelector('[data-ef-scene-fallback],[data-ef-hero-art]');if(fallback){fallback.hidden=false;return;}}if(im.parentElement.querySelector('.ef-image-fallback'))return;const s=document.createElement('span');s.className='ef-image-fallback';s.textContent=t('图像暂未载入，仍可浏览说明。','Image unavailable; the description remains available.');im.parentElement.append(s);},true);
  new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
- fetchJson('/api/commerce-catalog').then(v=>{catalog=v;if(data&&presentation)renderQuote();}).catch(()=>{});
+ const loadSalesCatalogue=()=>{fetchJson(commerceCatalogUrl()).then(v=>{catalog=v;if(data&&presentation)renderQuote();}).catch(()=>{});};loadSalesCatalogue();window.addEventListener('phios:salescurrencychange',loadSalesCatalogue);
  const loaded=await Promise.allSettled([fetchJson('/assets/customer-ui/media/ecr-deep-r2/public-explorer.json'),fetchJson('/assets/customer-ui/media/ecr-flagship-r1/presentation.json')]);
  data=loaded[0].status==='fulfilled'?loaded[0].value:null;presentation=loaded[1].status==='fulfilled'?loaded[1].value:null;
  if(data&&presentation)render();else root.querySelector('[data-ef-loading]').textContent=t('模型暂未载入，你仍可进入现有个人读取或稍后再试。','The model could not load. You can still use the existing personal reading or try again later.');

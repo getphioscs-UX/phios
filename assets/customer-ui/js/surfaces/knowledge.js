@@ -1,3 +1,4 @@
+import {commerceCatalogUrl} from '../sales-currency.js';
 import {historicalSearchRows} from '../../../js/pages/civilization-atlas/world-history-coverage-r1.js';
 import {rankPublicSearch} from '../search-ranking.js';
 import {knowledgeNavigationIntent} from '../navigation-intent.js';
@@ -54,7 +55,7 @@ function articleCard(article){
  const href=articleHref(article);
  const title=clean(article?.title)||tr('Untitled article','未命名文章');
  const date=clean(article?.publishedAt);
- return `<article class="cx-knowledge-article-card"><div class="cx-stack"><div class="cx-knowledge-meta-row"><span>${esc(tr('Article','文章'))}</span>${date?`<time datetime="${esc(date)}">${esc(date.slice(0,10))}</time>`:''}</div><h3 class="cx-heading-3">${esc(title)}</h3><p>${esc(article?.summary||article?.shortAnswer||'')}</p><div class="cx-meta">${esc(relatedLabel(article))}</div></div><div class="cx-cluster"><a class="cx-button cx-button--text" href="${esc(href)}">${esc(tr('Read article →','阅读文章 →'))}</a><a class="cx-button cx-button--quiet" href="${esc(askHref('ARTICLE',article.slug,title,href,clean(article?.publicationContext?.publicationBookCode||article?.publicationContext?.bookCode)))}">${esc(tr('Ask about this','针对这个提问'))}</a></div></article>`;
+ return `<article class="cx-knowledge-article-card"><div class="cx-stack"><div class="cx-knowledge-meta-row"><span>${esc(article.publicationScope==='INSTITUTION_INDEPENDENT_RESEARCH'?tr('Institution research','机构独立研究'):tr('Article','文章'))}</span>${date?`<time datetime="${esc(date)}">${esc(date.slice(0,10))}</time>`:''}</div><h3 class="cx-heading-3">${esc(title)}</h3><p>${esc(article?.summary||article?.shortAnswer||'')}</p><div class="cx-meta">${esc(relatedLabel(article))}</div></div><div class="cx-cluster"><a class="cx-button cx-button--text" href="${esc(href)}">${esc(tr('Read article →','阅读文章 →'))}</a><a class="cx-button cx-button--quiet" href="${esc(askHref('ARTICLE',article.slug,title,href,clean(article?.publicationContext?.publicationBookCode||article?.publicationContext?.bookCode)))}">${esc(tr('Ask about this','针对这个提问'))}</a></div></article>`;
 }
 async function articlesForLocale(){
  const key=locale();
@@ -84,17 +85,58 @@ function bookCard(book,catalogRecord,commerceProduct){
  const purchase=commerceReady?`<a class="cx-button" href="/account/?product=${encodeURIComponent(commerceProduct.productId)}#commerce">${esc(tr('Buy complete volume','购买完整书籍'))} · ${esc(price)}</a>`:'';
  return `<article class="cx-knowledge-book-card"><figure class="cx-knowledge-book-card__cover cx-visual"><img data-cx-seven-volume-asset="${esc(BOOK_ASSET[code])}" alt="${esc(title)}"><span class="cx-knowledge__asset-fallback cx-meta" data-cx-asset-fallback hidden>${esc(tr('This language edition cover is being prepared','此语言版本封面筹备中'))}</span></figure><div class="cx-knowledge-book-card__body"><div class="cx-knowledge-meta-row"><span>${esc(tr(`Volume ${book.volume}`,`第 ${book.volume} 册`))}</span><span>${esc(code==='BOOK-8'?tr('Operating volume · Not for public sale','运行卷 · 不对外出售'):code==='BOOK-7'?tr('Chinese manuscript complete · public scope listed separately','中文原稿已完成 · 公开范围另列'):published?tr('Published · complete','已出版 · 完整版'):clean(book.content_status).replaceAll('-',' '))}</span></div><h2 class="cx-heading-2">${esc(title)}</h2><p class="cx-knowledge-book-card__role">${esc(role)}</p>${subtitle&&subtitle!==role?`<p class="cx-meta">${esc(subtitle)}</p>`:''}${catalogRecord?.hasPublishedKnowledge?`<p class="cx-meta">${esc(tr(`${catalogRecord.publishedArticleCount} published articles`,`${catalogRecord.publishedArticleCount} 篇已发布文章`))}</p>`:''}<div class="cx-cluster">${purchase}<a class="cx-button cx-button--secondary" href="${esc(href)}">${esc(tr('Open volume','打开本册'))}</a><a class="cx-button cx-button--quiet" href="${esc(askHref('BOOK',code,title,href,code))}">${esc(tr('Ask about this','针对这册提问'))}</a></div></div></article>`;
 }
-async function renderBooks(){const node=$('[data-cx-book-grid]');if(!node)return;loading(node);try{const [registry,catalog,commerce]=await Promise.all([books(),discoveryCatalog().catch(()=>({books:[]})),fetchJson('/api/commerce-catalog').catch(()=>({products:[]}))]);const byCode=new Map((catalog.books||[]).map(record=>[record.bookCode,record]));const commerceByCode=new Map((commerce.products||[]).filter(p=>p.category==='BOOK').map(p=>[p.publicationBookCode,p]));node.innerHTML=(registry.books||[]).sort((a,b)=>Number(a.volume)-Number(b.volume)).map(book=>bookCard(book,byCode.get(book.bookCode),commerceByCode.get(book.bookCode))).join('');await hydrateSevenVolumeAssets(document)}catch{unavailable(node)}}
+async function renderBooks(){const node=$('[data-cx-book-grid]');if(!node)return;loading(node);try{const [registry,catalog,commerce]=await Promise.all([books(),discoveryCatalog().catch(()=>({books:[]})),fetchJson(commerceCatalogUrl()).catch(()=>({products:[]}))]);const byCode=new Map((catalog.books||[]).map(record=>[record.bookCode,record]));const commerceByCode=new Map((commerce.products||[]).filter(p=>p.category==='BOOK').map(p=>[p.publicationBookCode,p]));node.innerHTML=(registry.books||[]).sort((a,b)=>Number(a.volume)-Number(b.volume)).map(book=>bookCard(book,byCode.get(book.bookCode),commerceByCode.get(book.bookCode))).join('');await hydrateSevenVolumeAssets(document)}catch{unavailable(node)}}
 
 function articleVolume(article){const context=article?.publicationContext||{};if(Number.isInteger(context.publicationVolume))return String(context.publicationVolume);const code=clean(context.publicationBookCode||context.bookCode);const match=code.match(/BOOK-(\d+)/);return match?match[1]:'unknown'}
 function articleTopics(article){const tags=article?.taxonomy?.tags||[];const theme=clean(article?.taxonomy?.themeCode);return [...new Set([theme,...tags].map(clean).filter(Boolean))]}
+let articleFilterController;
 async function renderArticles(){
  const grid=$('[data-cx-article-grid]'),filters=$('[data-cx-article-filters]'),summary=$('[data-cx-article-summary]');if(!grid||!filters)return;loading(grid);
+ articleFilterController?.abort();
+ const controller=new AbortController();
+ articleFilterController=controller;
  try{const [list,taxonomy]=await Promise.all([articlesForLocale(),fetchJson('/content/knowledge/registry/themes.json').catch(()=>({themes:[]}))]);state.themes=taxonomy.themes||[];const volumeSelect=$('select[name="volume"]',filters),topicSelect=$('select[name="topic"]',filters);const volumes=[...new Set(list.map(articleVolume).filter(v=>/^\d+$/.test(v)))].sort((a,b)=>Number(a)-Number(b));const topics=[...new Set(list.flatMap(articleTopics))].sort((a,b)=>a.localeCompare(b));
+  if(controller.signal.aborted)return;
+  const previousVolume=volumeSelect.value,previousTopic=topicSelect.value;
   volumeSelect.innerHTML=`<option value="all">${esc(tr('All volumes','全部册别'))}</option>`+volumes.map(v=>`<option value="${esc(v)}">${esc(tr(`Volume ${v}`,`第 ${v} 册`))}</option>`).join('');topicSelect.innerHTML=`<option value="all">${esc(tr('All topics','全部主题'))}</option>`+topics.map(t=>`<option value="${esc(t)}">${esc(knowledgeTopicLabel(t,state.themes,locale()))}</option>`).join('');
-  const draw=()=>{const order=filters.elements?.order?.value||$('select[name="order"]',filters)?.value||'latest',volume=volumeSelect.value,topic=topicSelect.value;let visible=list.filter(a=>(volume==='all'||articleVolume(a)===volume)&&(topic==='all'||articleTopics(a).includes(topic)));visible=[...visible].sort(order==='latest'?((a,b)=>clean(b.publishedAt).localeCompare(clean(a.publishedAt))||Number(a.publicationOrder)-Number(b.publicationOrder)):((a,b)=>Number(a.publicationOrder)-Number(b.publicationOrder)));grid.innerHTML=visible.length?visible.map(articleCard).join(''):`<div class="cx-knowledge-state">${esc(tr('No published articles match these filters.','没有已发布文章符合这些筛选条件。'))}</div>`;if(summary)summary.textContent=tr(`${visible.length} published articles`,`${visible.length} 篇已发布文章`)};
-  filters.addEventListener('change',draw,{once:false});draw();
- }catch{unavailable(grid)}
+  volumeSelect.value=volumes.includes(previousVolume)?previousVolume:'all';
+  topicSelect.value=topics.includes(previousTopic)?previousTopic:'all';
+  const search=$('input[name="query"]',filters),pager=$('[data-cx-article-pages]');
+  const featured=$('[data-cx-articles-featured]');
+  const featuredSlugs=['direction-position-and-coordinates-form-navigation','projection-bias-distortion-stability-and-renewal',
+   'decision-choice-and-internal-conflict','finance-future-debt-capital-narrative-speculation'];
+  if(featured)featured.innerHTML=featuredSlugs.flatMap(slug=>list.filter(a=>a.slug===slug).map(articleCard)).join('');
+  let page=1;
+  const pageSize=pager?12:Infinity;
+  const draw=()=>{
+   const order=$('select[name="order"]',filters)?.value||'latest',volume=volumeSelect.value,topic=topicSelect.value;
+   const words=clean(search?.value).toLocaleLowerCase().split(/\s+/).filter(Boolean);
+   const visible=list.filter(a=>{
+    const text=[a.slug,a.title,a.summary,a.shortAnswer,relatedLabel(a),...articleTopics(a)].filter(Boolean).join(' ').toLocaleLowerCase();
+    return (volume==='all'||articleVolume(a)===volume)&&(topic==='all'||articleTopics(a).includes(topic))&&words.every(word=>text.includes(word));
+   }).sort(order==='latest'?((a,b)=>clean(b.publishedAt).localeCompare(clean(a.publishedAt))||Number(a.publicationOrder)-Number(b.publicationOrder)):((a,b)=>Number(a.publicationOrder)-Number(b.publicationOrder)));
+   const pages=Math.max(1,Math.ceil(visible.length/pageSize));
+   page=Math.min(page,pages);
+   const offset=pageSize===Infinity?0:(page-1)*pageSize;
+   const rows=visible.slice(offset,offset+pageSize);
+   grid.innerHTML=rows.length?rows.map(articleCard).join(''):`<div class="cx-knowledge-state">${esc(tr('No published articles match these filters.','没有已发布文章符合这些筛选条件。'))}</div>`;
+   if(summary)summary.textContent=tr(`${visible.length} published articles`,`${visible.length} 篇已发布文章`);
+   if(pager){
+    pager.hidden=pages===1;
+    $('button[data-page-delta="-1"]',pager).disabled=page===1;
+    $('button[data-page-delta="1"]',pager).disabled=page===pages;
+    $('[data-cx-article-page-label]',pager).textContent=tr(`Page ${page} of ${pages}`,`第 ${page} 页，共 ${pages} 页`);
+   }
+  };
+  const reset=()=>{page=1;draw()};
+  filters.addEventListener('change',reset,{signal:controller.signal});
+  search?.addEventListener('input',reset,{signal:controller.signal});
+  pager?.addEventListener('click',event=>{
+   const button=event.target.closest('button[data-page-delta]');
+   if(button&&!button.disabled){page+=Number(button.dataset.pageDelta);draw();}
+  },{signal:controller.signal});
+  draw();
+ }catch{if(!controller.signal.aborted)unavailable(grid)}
 }
 
 function figureCard(figure){const title=label(figure.title)||`Figure ${figure.figure_number}`;const route=`/figure?id=${encodeURIComponent(figure.figure_id)}`;return `<article class="cx-knowledge-figure-card" id="${esc(figure.figure_id)}"><div class="cx-knowledge-figure-card__mark"><strong>FIG ${esc(figure.figure_number)}</strong><span>${esc(tr(`Part ${figure.part}`,`第 ${figure.part} 部分`))}</span></div><div class="cx-stack"><div class="cx-knowledge-meta-row"><span>${esc(tr(`Book ${figure.book}`,`第 ${figure.book} 册`))}</span><span>${esc(clean(figure.status).replaceAll('-',' '))}</span></div><h3 class="cx-heading-3">${esc(title)}</h3><p>${esc(figure.purpose)}</p></div><div class="cx-cluster"><a class="cx-button cx-button--text" href="${esc(route)}">${esc(tr('Open figure →','打开图示 →'))}</a><a class="cx-button cx-button--quiet" href="${esc(askHref('FIGURE',figure.figure_id,title,route,`BOOK-${Number(figure.book)}`))}">${esc(tr('Ask about this','针对这张图提问'))}</a></div></article>`}
@@ -157,3 +199,5 @@ let rendering=false;
 async function boot(){if(rendering)return;rendering=true;try{await render()}finally{rendering=false}}
 window.addEventListener('phios:localechange',()=>boot());
 boot();
+
+window.addEventListener('phios:salescurrencychange',()=>{if(document.body.dataset.knowledgeView==='books')boot();else renderBooks();});

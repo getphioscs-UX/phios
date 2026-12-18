@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {localAccount} from './local-account.mjs';
+import {draftApi} from '../../functions/account/financial-will-draft-store.js';
+import {onRequestPost as summaryApi} from '../../functions/api/account-financial-summary.js';
+const account=localAccount();
+const recordedData={version:'FINANCIAL_RECORDED_DATA_R1',scope:'PERSONAL',currency:'MYR',period:'2026-12',entries:[{id:'salary',date:'2026-12-01',currency:'MYR',kind:'INCOME',minor:1200000,category:'SALARY',label:'Synthetic salary',reviewed:true},{id:'expense',date:'2026-12-02',currency:'MYR',kind:'EXPENSE',minor:1000000,category:'OTHER',label:'Synthetic expense',reviewed:true}],summaries:[],plans:[],balances:[],goals:[],reviewedPeriods:[]};
+const payload={asOfDate:'2026-12-31',baseCurrency:'MYR',recordedData};
+const body={action:'save',requestId:'synthetic-financial-request-0001',draftType:'FINANCIAL',payload,purpose:'FINANCIAL_PLANNING',saveConsent:true,retentionConsent:true,expiresAt:new Date(Date.now()+86400000).toISOString(),expectedVersion:0};
+try{
+ let response=await draftApi(account.context(body));assert.equal(response.status,200);const first=await response.json();assert.equal(first.version,1);
+ const replay=await (await draftApi(account.context(body))).json();assert.equal(replay.draftId,first.draftId);assert.equal(replay.idempotentReplay,true);
+ const concurrent=await Promise.all([draftApi(account.context(body)),draftApi(account.context(body))]);assert(concurrent.every(r=>r.status===200));
+ const stored=account.sql.prepare('SELECT ciphertext FROM account_financial_will_drafts WHERE draft_id=?').get(first.draftId);assert(!stored.ciphertext.includes('Synthetic salary'));
+ const read=await draftApi(account.context(undefined,{method:'GET',url:'/api/account-financial-will-drafts?id='+first.draftId}));assert.equal(read.status,200);assert.deepEqual((await read.json()).payload.recordedData,recordedData);
+ const context=ref=>account.context({savedDraftRef:ref,consent:true,locale:'en'},{url:'/api/account-financial-summary'});
+ const before=await (await summaryApi(context(first.savedDraftRef))).json();assert.equal(before.recordedSnapshot.surplusMinor,200000);assert.equal(before.governance.providerCalls,0);
+ const edited=structuredClone(body);edited.draftId=first.draftId;edited.expectedVersion=1;edited.payload.recordedData.entries[1].minor=900000;
+ response=await draftApi(account.context(edited));assert.equal(response.status,200);const second=await response.json();assert.equal(second.version,2);assert.equal(second.priorDigest,first.digest);
+ const after=await (await summaryApi(context(second.savedDraftRef))).json();assert.equal(after.recordedSnapshot.surplusMinor,300000);
+ const historical=await (await summaryApi(context(first.savedDraftRef))).json();assert.equal(historical.recordedSnapshot.surplusMinor,200000);
+ assert.equal((await draftApi(account.context(edited))).status,200,'identical stale retry returns the encrypted winning revision without another write');
+ const stale=structuredClone(edited);stale.payload.recordedData.entries[1].minor=800000;assert.equal((await draftApi(account.context(stale))).status,409);
+ assert.equal(account.sql.prepare('SELECT COUNT(*) n FROM account_financial_will_drafts WHERE draft_id=?').get(first.draftId).n,2);
+ assert.equal((await draftApi(account.context(undefined,{owner:'synthetic-other',method:'GET',url:'/api/account-financial-will-drafts?id='+first.draftId}))).status,404);
+ const foreign=context(second.savedDraftRef);foreign.data.symbolicAccountIdentity.userId='synthetic-other';assert.equal((await summaryApi(foreign)).status,404);
+ const anonymous=account.context(body);anonymous.data={};assert.equal((await draftApi(anonymous)).status,401);
+ const denied=structuredClone(body);denied.saveConsent=false;assert.equal((await draftApi(account.context(denied))).status,403);
+ const family=structuredClone(body);family.payload.recordedData.scope='FAMILY';assert.equal((await draftApi(account.context(family))).status,422);
+ response=await draftApi(account.context({action:'withdraw',draftId:first.draftId,confirmed:true}));assert.equal(response.status,200);assert.equal((await summaryApi(context(second.savedDraftRef))).status,404);
+ assert.equal((await draftApi(account.context(body))).status,409,'a withdrawn request cannot be replayed to recreate deleted content');
+ console.log('PASS local synthetic-account / actual encrypted SQLite draft save, fresh-context reopen, immutable historical source, server-derived snapshot, CAS conflict, owner isolation, consent, family-scope refusal and withdrawal. No Native-login or Production acceptance implied; no network, Provider or paid calls.');
+}finally{account.sql.close();}

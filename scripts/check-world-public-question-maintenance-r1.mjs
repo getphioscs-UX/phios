@@ -1,3 +1,4 @@
+import {execFileSync} from 'node:child_process';import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {build} from 'esbuild';
@@ -29,7 +30,8 @@ assert.ok(coverage.filter(c=>c.state==='OUTSIDE_NATIVE_DATA_COVERAGE').every(c=>
 const currentCoverage=countryEvidenceCoverage(JSON.parse(fs.readFileSync(pointer.snapshotPath)));
 assert.ok(currentCoverage.filter(c=>c.state!=='OUTSIDE_NATIVE_DATA_COVERAGE').length>3);
 assert.ok(currentCoverage.filter(c=>c.state==='OUTSIDE_NATIVE_DATA_COVERAGE').every(c=>c.validIndicators===0));
-assert.match(pointer.publicationStatus,/HUMAN_PENDING/);
+const historicalPointer=JSON.parse(execFileSync('git',['show','96b3868aa7abcf980fd56de7ae194ae8f4890e33:content/world/world-country-public-evidence-current.json'],{encoding:'utf8'}));assert.match(historicalPointer.publicationStatus,/HUMAN_PENDING/);
+assert.equal(pointer.publicationStatus,'LOCAL_VALIDATED_RELEASE_CANDIDATE');const currentBytes=fs.readFileSync(pointer.snapshotPath),currentSource=JSON.parse(currentBytes);assert.equal(createHash('sha256').update(currentBytes).digest('hex'),pointer.sha256);assert.equal(currentSource.sourceReview.state,'VALIDATED_RELEASE_CANDIDATE');assert.equal(currentSource.sourceReview.purpose,'PUBLIC_DATED_SOURCE_READING');assert.equal(currentSource.sourceReview.providerCostsGranted,false);assert.equal(currentSource.sourceReview.privateUseGranted,false);
 assert.equal(pointer.productionAutomaticRefreshEnabled,false);
 for(const question of ['公司现金能转走吗？','公司資金可以轉給老闆嗎？'])assert.equal(worldQuestionTarget(question),null);
 await build({entryPoints:[

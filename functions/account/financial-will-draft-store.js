@@ -69,8 +69,26 @@ export async function draftApi(context){
   if(body.purpose!==(kind==='WILL'?'WILL_ASSEMBLY':'FINANCIAL_PLANNING'))throw fail('DRAFT_PURPOSE_REQUIRED',403);
   let grant=null,financialSourceRef=null;
   const expected=body.expectedVersion??0;if(!Number.isInteger(expected)||expected<0)throw fail('DRAFT_VERSION_INVALID');
+  if(body.requestId!==undefined&&(typeof body.requestId!=='string'||!/^[A-Za-z0-9_-]{16,128}$/.test(body.requestId)))throw fail('DRAFT_REQUEST_ID_INVALID');
+  const initialRequest=!body.draftId&&body.requestId!==undefined;
+  const payloadHash=await digest(JSON.stringify(payload));
   let prior=null,id=body.draftId;
-  if(id){prior=await db.prepare('SELECT * FROM account_financial_will_drafts WHERE user_id=? AND draft_id=? ORDER BY object_version DESC LIMIT 1').bind(userId,id).first();if(!prior||prior.expires_at<=now)throw fail('DRAFT_NOT_FOUND',404);if(prior.draft_type!==kind||prior.object_version!==expected)throw fail('DRAFT_VERSION_CONFLICT',409);if(prior.legal_hold_reference)throw fail('DRAFT_RIGHTS_REVIEW_REQUIRED',409);}else{if(expected!==0)throw fail('DRAFT_VERSION_CONFLICT',409);id=kind==='WILL'&&context.data?.financialPurposeGrant?.newWillDraftId||crypto.randomUUID();}
+  if(initialRequest){if(expected!==0)throw fail('DRAFT_VERSION_CONFLICT',409);id='fw_'+await digest(JSON.stringify([userId,kind,body.requestId]));}
+  if(id){
+   prior=await db.prepare('SELECT * FROM account_financial_will_drafts WHERE user_id=? AND draft_id=? ORDER BY object_version DESC LIMIT 1').bind(userId,id).first();
+   if(prior){
+    if(prior.expires_at<=now)throw fail('DRAFT_NOT_FOUND',404);if(prior.draft_type!==kind)throw fail('DRAFT_VERSION_CONFLICT',409);if(prior.legal_hold_reference)throw fail('DRAFT_RIGHTS_REVIEW_REQUIRED',409);
+    if(initialRequest||body.requestId!==undefined&&prior.object_version===expected+1&&prior.digest===payloadHash&&prior.expires_at===expires){
+     const replay=await loadOwnedDraft(context,{draftId:id,version:initialRequest?1:prior.object_version,kind});
+     if(replay.digest!==payloadHash||Date.parse(replay.expiresAt)!==expires)throw fail('DRAFT_IDEMPOTENCY_CONFLICT',409);
+     const {payload:ignored,...receipt}=replay;return reply({...receipt,saved:true,idempotentReplay:true});
+    }
+    if(prior.object_version!==expected)throw fail('DRAFT_VERSION_CONFLICT',409);
+   }else{
+    if(!initialRequest)throw fail('DRAFT_NOT_FOUND',404);
+    const withdrawn=await db.prepare('SELECT request_id FROM account_fw_rights_audit WHERE user_id=? AND draft_id=? LIMIT 1').bind(userId,id).first();if(withdrawn)throw fail('DRAFT_WITHDRAWN_REQUEST_CANNOT_RECREATE',409);
+   }
+  }else{if(expected!==0)throw fail('DRAFT_VERSION_CONFLICT',409);id=kind==='WILL'&&context.data?.financialPurposeGrant?.newWillDraftId||crypto.randomUUID();}
   if(kind==='WILL'){
    const old=prior?await loadOwnedDraft(context,{draftId:id,version:prior.object_version}):null;
    if(JSON.stringify(old?.payload.financialSource)!==JSON.stringify(payload.financialSource)){
@@ -93,7 +111,14 @@ export async function draftApi(context){
   const args=[id,userId,kind,schema,version,b64(new Uint8Array(ciphertext)),b64(iv),'v1',hash,prior?.digest||null,crypto.randomUUID(),crypto.randomUUID(),expires,now,userId,id,expected,userId,id];
   if(grant)args.push(grant.grant_id,userId,'WILL_ASSEMBLY',grant.source_ref,grant.source_digest,Date.now(),financialSourceRef.draftId,userId,financialSourceRef.version,financialSourceRef.contentDigest,financialSourceRef.schemaVersion,Date.now());
   const result=await db.prepare('INSERT INTO account_financial_will_drafts(draft_id,user_id,draft_type,schema_version,object_version,ciphertext,iv,key_version,digest,prior_digest,retention_id,consent_id,expires_at,created_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE COALESCE((SELECT MAX(object_version) FROM account_financial_will_drafts WHERE user_id=? AND draft_id=?),0)=? AND NOT EXISTS(SELECT 1 FROM account_financial_will_drafts WHERE user_id=? AND draft_id=? AND legal_hold_reference IS NOT NULL)'+grantClause).bind(...args).run();
-  if((result.meta?.changes??result.changes)!==1)throw fail('DRAFT_VERSION_CONFLICT',409);
+  if((result.meta?.changes??result.changes)!==1){
+   if(body.requestId===undefined)throw fail('DRAFT_VERSION_CONFLICT',409);
+   // A concurrent identical request may have won the original CAS. Re-read the
+   // encrypted winning version; no separate idempotency ledger is introduced.
+   const winner=await loadOwnedDraft(context,{draftId:id,version,kind});
+   if(winner.digest!==hash||Date.parse(winner.expiresAt)!==expires)throw fail('DRAFT_VERSION_CONFLICT',409);
+   const {payload:ignored,...receipt}=winner;return reply({...receipt,saved:true,idempotentReplay:true});
+  }
   const row={draft_id:id,draft_type:kind,user_id:userId,object_version:version,schema_version:schema,digest:hash,prior_digest:prior?.digest||null,expires_at:expires,created_at:now};
   return reply({ok:true,...metadata(row),savedDraftRef:savedDraftRef(row),saved:true});
  }catch(error){return reply({ok:false,code:error.code||'DRAFT_REQUEST_INVALID'},error.status||400);}

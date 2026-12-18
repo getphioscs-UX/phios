@@ -16,7 +16,8 @@ import {ownedReportPresentation,commerceAccountProjection,registerWebhookEvent,e
 import {sha256Hex} from '../functions/commerce/commerce-crypto.js';
 import {fiveMethodReportCapability} from '../functions/report-delivery/paid-report-production-capabilities.js';
 
-const STRIPE_PRODUCT_REGISTRY=ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY');assert.equal(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').length,9);assert(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').every(p=>p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'));
+const approvedBusinessIds=['COM-BUSINESS-SNAPSHOT','COM-BUSINESS-INTELLIGENCE','COM-BUSINESS-STRATEGIC-REVIEW'];assert.deepEqual(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>approvedBusinessIds.includes(p.productId)).map(p=>p.productId).sort(),[...approvedBusinessIds].sort());
+const STRIPE_PRODUCT_REGISTRY=ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY'&&!approvedBusinessIds.includes(p.productId));assert.equal(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').length,9);assert(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').every(p=>p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'));
 const cases=[];async function test(name,fn){await fn();cases.push({name,status:'PASS',evidence:'local SQLite D1 adapter / injected Stripe HTTP fixture; not provider end-to-end'});}
 const isolatedCheckoutFixture=process.argv.includes('--isolated-checkout-fixture');
 if(isolatedCheckoutFixture&&!STRIPE_PRODUCT_REGISTRY.some(p=>p.offlineCheckoutFixture))throw Error('COMMERCE_FIXTURE_PRELOAD_REQUIRED');
@@ -73,11 +74,11 @@ await test('current QA prices, retained history and explicit LIVE bindings agree
       assert.equal(publication.corePages,22);assert.equal(publication.pages.length,22);
       assert.deepEqual(publication.pages.map(page=>page.page),Array.from({length:22},(_,i)=>i+1));
       assert.ok(publication.pages.every(page=>page.language==='SAME_PAGE_BILINGUAL'));
-      assert.equal(p.qaPriceId,'price_1UGr3gBEKXJyHMkKAmHkIrmz');assert.equal(p.qaPriceVerificationRequired,true);assert.equal(p.livePriceId,null);
-      assert.equal(p.checkoutBlockedReason,'FINANCE_RM69_PRICE_AND_DELIVERY_BINDING_REQUIRED');
+      assert.equal(p.qaPriceId,'price_1UGr3gBEKXJyHMkKAmHkIrmz');assert.equal(p.qaPriceVerificationRequired,true);assert.equal(p.livePriceId,'price_1UOUSMB2F823WiPtpl7bImdp');assert.equal(p.livePriceVerificationRequired,true);
+      assert.equal(p.checkoutBlockedReason,'FINANCE_RM69_DELIVERY_ADMISSION_REQUIRED');
       const historical=provider.prices.filter(q=>q.product===p.qaProductId&&q.unit_amount===15900&&q.currency==='myr'&&q.livemode===false);
       assert.equal(historical.length,1,'Historical RM159 QA price must remain identifiable');
-      const old=commerceOrderProduct({product_id:p.productId,environment:'QA',qa_price_id:historical[0].id});
+      const old=commerceOrderProduct({product_id:p.productId,environment:'QA',currency:'MYR',amount_minor:15900,qa_price_id:historical[0].id});
       assert.equal(old.amountMinor,15900);assert.equal(old.qaPriceId,historical[0].id);
       continue;
     }
@@ -168,7 +169,8 @@ let bundleOrder,bundleSession;
 await test('checkout authenticated, tamper rejected, live keys fail closed, origin protected',async()=>{
   const productId='COM-REPORT-BAZI-FULL';
   assert.equal((await commerceApi(context({productId},{data:{}}),'checkout')).status,401);
-  for(const key of ['priceId','currency','customerId'])assert.equal((await commerceApi(context({productId,[key]:'tamper'}),'checkout')).status,422);
+  for(const key of ['priceId','customerId'])assert.equal((await commerceApi(context({productId,[key]:'tamper'}),'checkout')).status,422);
+  const invalidCurrency=await commerceApi(context({productId,currency:'tamper'}),'checkout');assert.equal(invalidCurrency.status,409);assert.equal((await invalidCurrency.json()).error,'SALES_CURRENCY_UNSUPPORTED');
   assert.equal((await commerceApi(context({productId},{env:{...env,STRIPE_SECRET_KEY:'sk_live_fixture'}}),'checkout')).status,503);
   const ctx=context({productId});ctx.request.headers.set('origin','https://attacker.test');assert.equal((await commerceApi(ctx,'checkout')).status,403);
   const beforeOrders=sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n;
@@ -261,7 +263,7 @@ await test('active single products fulfill after verified payment',async()=>{
     }
     if(product.productId==='COM-REPORT-FINANCIAL-FULL'){
       assert.equal(response.status,503);
-      assert.equal((await response.json()).error,'FINANCE_RM69_PRICE_AND_DELIVERY_BINDING_REQUIRED');
+      assert.equal((await response.json()).error,'FINANCE_RM69_DELIVERY_ADMISSION_REQUIRED');
       assert.equal(stripeCalls.length,beforeCalls,'Unbound RM69 product must not call Stripe');
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Unbound RM69 product must not create an order');
       continue;

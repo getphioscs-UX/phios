@@ -24,9 +24,10 @@ async function boundOrder(env,object){
   assert(binding&&id(object.customer)===binding.stripe_customer_id);
   let product;try{product=commerceOrderProduct(order);}catch{throw mismatch();}
   const bookPdf=orderBookPdfSource(order);if(bookPdf)assert(metadata.book_code===bookPdf.bookCode&&metadata.book_language===bookPdf.language&&metadata.book_source_sha256===bookPdf.sourceSha256);
+  const academy=JSON.parse(order.context_json||'{}').academyAccess;if(academy?.version==='ACADEMY_PURCHASE_ACCESS_V2')assert(metadata.course_id===academy.courseId&&metadata.purchased_locale===academy.purchasedLocale&&metadata.academy_price_id===academy.priceId&&metadata.language_policy_version===academy.languagePolicyVersion);
   const presentation=validateOrderReportPresentation(product,order);
   if(presentation)for(const key of ['reportLanguageMode','reportLocale','pricingVersion','modifierRule','surchargeAmountMinor'])assert(metadata[key]===String(presentation[key]));
-  assert(order.amount_minor===(presentation?.amountMinor??product.amountMinor)&&order.currency==='MYR'&&order.qa_price_id===product.qaPriceId);
+  assert(order.amount_minor===(presentation?.amountMinor??product.amountMinor)&&order.currency===product.currency&&order.qa_price_id===product.qaPriceId);
   return {order,product};
 }
 function validateLineItems(lines,product,order){
@@ -34,10 +35,11 @@ function validateLineItems(lines,product,order){
   const surcharge=presentation?.surchargeAmountMinor||0;
   assert(lines?.has_more!==true&&lines?.data?.length===(surcharge?2:1));
   const line=lines.data[0],price=line.price||line.pricing?.price_details?.price;
-  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
-  else if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===1900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  else if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===product.amountMinor&&price.currency===product.currency.toLowerCase()&&id(price.product)===product.qaProductId&&!price.recurring);
   else assert(id(price)===product.qaPriceId&&line.quantity===1);
-  if(surcharge){const modifier=lines.data[1];assert(modifier.quantity===1&&modifier.price?.unit_amount===surcharge&&modifier.price.currency==='myr'&&id(modifier.price.product)===product.qaProductId&&!modifier.price.recurring);}
+  if(product.currency==='USD')assert(typeof price==='object'&&price.currency==='usd'&&price.unit_amount===product.amountMinor&&id(price.product)===product.qaProductId&&Boolean(price.recurring)===(product.billingType==='RECURRING'));
+  if(surcharge){const modifier=lines.data[1];assert(modifier.quantity===1&&modifier.price?.unit_amount===surcharge&&modifier.price.currency===product.currency.toLowerCase()&&id(modifier.price.product)===product.qaProductId&&!modifier.price.recurring);}
 }
 export async function processCommerceStripeEvent({env,event,fetcher,origin,clock=Date.now}){
   requireStripeCommerce(env);
@@ -53,7 +55,7 @@ export async function processCommerceStripeEvent({env,event,fetcher,origin,clock
       assert(order.stripe_checkout_session_id===session.id&&session.livemode===(commerceEnvironment(env)==='LIVE'));
       validateLineItems(session.line_items,product,order);
       const controlled=controlledOrderOffer(order);
-      assert(session.currency==='myr'&&session.amount_total===(controlled?.paidAmountMinor??order.amount_minor)&&session.mode===(product.billingType==='RECURRING'?'subscription':'payment'));
+      assert(session.currency===order.currency.toLowerCase()&&session.amount_total===(controlled?.paidAmountMinor??order.amount_minor)&&session.mode===(product.billingType==='RECURRING'?'subscription':'payment'));
       if(controlled){
         assert(session.metadata?.controlled_campaign_id===controlled.campaignId);
         verifyControlledPayment({offer:controlled,ownerId:order.customer_id,productId:order.product_id,session,requirePaid:false});
@@ -89,7 +91,7 @@ export async function processCommerceStripeEvent({env,event,fetcher,origin,clock
       validateLineItems(subscription.items,product);
       let invoice=null;
       if(event.type==='invoice.paid'){
-        assert(object.status==='paid'&&object.paid!==false&&object.amount_paid===product.amountMinor&&object.currency==='myr'&&id(object.customer)===id(subscription.customer));
+        assert(object.status==='paid'&&object.paid!==false&&object.amount_paid===product.amountMinor&&object.currency===product.currency.toLowerCase()&&id(object.customer)===id(subscription.customer));
         validateLineItems(object.lines,product);
         assert(Number.isSafeInteger(object.lines.data[0].period?.end));
         if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')assert(Number.isSafeInteger(object.lines.data[0].period?.start)&&object.lines.data[0].period.start<object.lines.data[0].period.end);
