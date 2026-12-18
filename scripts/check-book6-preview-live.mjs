@@ -1,24 +1,22 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import {active,retired} from './lib/book6-preview-editions.mjs';
 
-const samples=JSON.parse(fs.readFileSync('content/web-production/registries/book-public-samples-v1.json','utf8'));
-const book=samples.books.find(b=>b.bookId==='book-6');
-assert.ok(book,'Book VI preview record missing');
-assert.equal(book.previewPages.length,50);
-
-const results=[];
-for(const [index,url] of book.previewPages.entries()){
-  try{
-    const response=await fetch(url,{method:'HEAD',redirect:'follow'});
-    results.push({page:index+1,url,status:response.status,type:(response.headers.get('content-type')||'').toLowerCase()});
-  }catch(error){
-    results.push({page:index+1,url,status:0,type:'',error:String(error)});
-  }
+async function probe(url,method){
+  const response=await fetch(url,{method,redirect:'error',signal:AbortSignal.timeout(20000)});
+  return response;
 }
-const missing=results.filter(x=>x.status!==200);
-const wrongType=results.filter(x=>x.status===200&&!/image\/webp|application\/octet-stream/.test(x.type));
-if(missing.length) console.error('BOOK6_PREVIEW_MISSING\n'+missing.map(x=>`${x.page}\t${x.status}\t${x.url}`).join('\n'));
-if(wrongType.length) console.error('BOOK6_PREVIEW_WRONG_TYPE\n'+wrongType.map(x=>`${x.page}\t${x.type}\t${x.url}`).join('\n'));
-assert.equal(missing.length,0,`Book VI preview pages missing: ${missing.length}/50`);
-assert.equal(wrongType.length,0,`Book VI preview pages wrong content type: ${wrongType.length}`);
-console.log('Book VI live preview PASS: 50/50 public WebP pages reachable.');
+// The owner retired the unlocalized publication. An unexpected reappearance must fail.
+for(const url of retired.previewPages){
+  const res=await probe(url,'HEAD');
+  assert.equal(res.status,404,'Expected retired page: '+url);
+}
+for(const page of active){
+  const res=await probe(page.url,'GET');
+  assert.equal(res.status,200,page.objectKey);
+  assert.match(res.headers.get('content-type')||'',/^(image\/webp|application\/octet-stream)(;|$)/i);
+  const bytes=Buffer.from(await res.arrayBuffer());
+  assert.equal(bytes.length,page.bytes,page.objectKey);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),page.sha256,page.objectKey);
+}
+console.log('Book VI PASS: 50/50 retired (404), 60/60 current EN + zh-Hans pages verified by SHA-256.');

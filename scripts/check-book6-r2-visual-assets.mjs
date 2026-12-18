@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
@@ -60,10 +61,46 @@ await Promise.all(Array.from({length:6},async()=>{while(cursor<assets.length){co
 for(const row of results) console.log('B6_R2_PROBE '+JSON.stringify(row));
 const summary=Object.fromEntries(['PRESENT','MISSING','UNVERIFIED'].map(k=>[k,results.filter(r=>r.status===k).length]));
 console.log('B6_R2_SUMMARY '+JSON.stringify(summary));
-const mismatches=results.filter((r,i)=>r.status!==assets[i].status).map((r,i)=>({assetId:r.assetId,recorded:assets.find(a=>a.assetId===r.assetId)?.status,live:r.status,httpStatus:r.httpStatus,contentType:r.contentType,bytes:r.bytes}));
+// These two legacy URLs were withdrawn when the bilingual covers were adopted.
+// Preserve their historical record and require both current assets independently.
+const retiredCovers=new Map([
+ ['BOOK_6_COVER','books/covers/book-6/book-6-3d-hard cover.webp'],
+ ['BOOK_6_DIRECTORY_COVER','images/branding/books/PHIOS-BRANDING-VOLUME-VI-REALITY-RECONFIGURATION-v1.webp']
+]);
+for(const [id,key] of retiredCovers){
+ const old=assets.find(a=>a.assetId===id);
+ assert.equal(old.status,'PRESENT');
+ assert.equal(old.expectedR2Path,key);
+ const result=results.find(r=>r.assetId===id);
+ assert.equal(result.httpStatus,404,id+' retirement');
+ assert.equal(result.status,'MISSING');
+}
+const catalog=read('content/web-production/registries/wpr-eight-volume-r2-public-assets-v1.json');
+for(const lang of ['en','zh']){
+ const id='BOOK-6-COVER-'+lang.toUpperCase();
+ const matching=catalog.assets.filter(a=>a.assetId===id);
+ assert.equal(matching.length,1);
+ const [cover]=matching;
+ assert.equal(cover.available,true);
+ assert.equal(cover.objectKey,'books/covers/'+lang+'/book-6.webp');
+ const url=new URL(cover.publicUrl);
+ assert.equal(url.origin,publicOrigin);
+ assert.equal(url.pathname,'/'+cover.objectKey);
+ const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(30000)});
+ assert.equal(response.status,200,id);
+ assert.match(response.headers.get('content-type')||'',/^image\/webp\b/i);
+ const bytes=Buffer.from(await response.arrayBuffer());
+ assert.equal(bytes.length,cover.bytes);
+ assert.equal(bytes.toString('ascii',0,4),'RIFF');
+ assert.equal(bytes.toString('ascii',8,12),'WEBP');
+ assert.equal(createHash('sha256').update(bytes).digest('hex'),cover.sha256,id);
+ console.log('B6_COVER_VERIFIED',id,cover.sha256);
+}
+const expected=assets.map(a=>retiredCovers.has(a.assetId)?'MISSING':a.status);
+const mismatches=results.filter((r,i)=>r.status!==expected[i]).map((r,i)=>({assetId:r.assetId,recorded:assets.find(a=>a.assetId===r.assetId)?.status,live:r.status,httpStatus:r.httpStatus,contentType:r.contentType,bytes:r.bytes}));
 if(mismatches.length){
  console.error('B6_R2_STATUS_UPDATE_REQUIRED '+JSON.stringify(mismatches));
  process.exitCode=1;
 }else{
- console.log('PASS: live GET + image/webp + RIFF/WEBP verification matches the recorded 23-core-visual status.');
+ console.log('PASS: live GET + image/webp + RIFF/WEBP verification verified 21 retained assets, two retired paths and both current bilingual covers.');
 }

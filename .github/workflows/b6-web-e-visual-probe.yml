@@ -1,5 +1,13 @@
 name: B6-WEB-E visual delivery probe
 on:
+  pull_request:
+    paths:
+      - 'scripts/check-book6-r2-visual-assets.mjs'
+      - '.github/workflows/b6-web-e-visual-probe.yml'
+      - 'scripts/check-books-1-6-publication-commerce.mjs'
+      - 'scripts/check-book6-preview-live.mjs'
+      - 'scripts/lib/book6-preview-editions.mjs'
+      - 'scripts/check-book-preview-availability-r2.mjs'
   push:
     branches: [main]
     paths:
@@ -44,6 +52,8 @@ on:
       - 'scripts/check-civilization-atlas-l8-system-composed.mjs'
       - 'scripts/check-books-1-6-publication-commerce.mjs'
       - 'scripts/check-book6-preview-live.mjs'
+      - 'scripts/lib/book6-preview-editions.mjs'
+      - 'scripts/check-book-preview-availability-r2.mjs'
       - 'content/web-production/registries/book-public-samples-v1.json'
       - 'content/knowledge/public/successors/eight-volume-v1/public-book-metadata.json'
       - 'content/registry/successors/eight-volume-v1/books.json'
@@ -58,6 +68,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -77,7 +90,7 @@ jobs:
         run: npm run check:b6-web-fr2:human-review-surface
       - name: Books I-VI publication commerce
         run: npm run check:books-1-6:publication-commerce
-      - name: Book VI 50-page live preview
+      - name: Book VI retired 50 and current bilingual 60 live checks
         run: npm run check:book6:preview-live
       - name: Canonical live Atlas + bilingual article smoke
         run: npm run check:civilization-atlas:live-public
