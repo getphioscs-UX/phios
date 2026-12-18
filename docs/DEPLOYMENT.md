@@ -1,0 +1,6 @@
+# Release procedure
+1. Freeze the candidate SHA and git tree, diff scope, CI applicability and evidence. Verify repository checks, visual gates and the sealed artifact manifest. Inspect Worker, headers, redirects and routes.
+2. Verify Access and fail-closed Preview isolation for commerce, queue fulfilment, model calls and remote writes. Use authenticated browser UAT. Record actual responses and account test limits.
+3. With owner approval merge the exact head. Confirm parents, tree and applicable checks for the new main. Build with production settings and the actual main SHA. Independently verify archive SHA-256 and each file. Investigate all environment differences.
+4. Verify previous successful deployment ID and rollback authority. Keep automatic production disabled. Deploy only the approved sealed build to the confirmed Pages project. Check canonical deployment and live response headers.
+5. Smoke-test bilingual routes, static files, visitor authentication boundaries, Articles, Financial layout and disabled checkout. Record failures and CSP warnings. Roll back severe regressions to the recorded successful deployment under the release mandate, then verify the restored revision. Keep engineering, product acceptance and commercial activation separate.

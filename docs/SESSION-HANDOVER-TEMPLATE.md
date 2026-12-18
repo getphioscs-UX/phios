@@ -1,0 +1,11 @@
+# Session handover
+- Date, workstream and accountable owner
+- Local worktree ID and common repository ID
+- Branch, verified starting SHA, current HEAD and remote main
+- Scope, completed outcomes and changed paths
+- Staged, working, untracked and ignored items requiring preservation
+- Tests, exact results, evidence digest and recovery ID
+- Production SHA, Preview and rollback IDs when applicable
+- Blockers, unresolved differences and required approvals
+- Protected work that must not be repeated
+- One next action and its acceptance condition

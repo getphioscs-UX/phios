@@ -1,0 +1,124 @@
+{
+  "baseline": "7394ca68b5749dc2e755a5e1484a0fe5367effbd",
+  "warnFileBytes": 26214400,
+  "warnGrowth": 1.05,
+  "warningBasis": "Pages 25 MiB asset boundary and proposed 5 percent increase over the actual release tree. Alert only.",
+  "files": {
+    "AGENTS.md": {
+      "owner": "Repository steward",
+      "purpose": "AGENTS",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "README.md": {
+      "owner": "Repository steward",
+      "purpose": "README",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/ARCHITECTURE.md": {
+      "owner": "Repository steward",
+      "purpose": "ARCHITECTURE",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/ASSET-REGISTRY-GUIDE.md": {
+      "owner": "Repository steward",
+      "purpose": "ASSET REGISTRY GUIDE",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/COMMERCIAL-INTEGRATION.md": {
+      "owner": "Repository steward",
+      "purpose": "COMMERCIAL INTEGRATION",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/DEPLOYMENT.md": {
+      "owner": "Repository steward",
+      "purpose": "DEPLOYMENT",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/DEVELOPMENT-WORKFLOW.md": {
+      "owner": "Repository steward",
+      "purpose": "DEVELOPMENT WORKFLOW",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/PROJECT-CONTEXT.md": {
+      "owner": "Repository steward",
+      "purpose": "PROJECT CONTEXT",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/SESSION-HANDOVER-TEMPLATE.md": {
+      "owner": "Repository steward",
+      "purpose": "SESSION HANDOVER TEMPLATE",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/VALIDATION.md": {
+      "owner": "Repository steward",
+      "purpose": "VALIDATION",
+      "authority": "GOVERNANCE.md",
+      "kind": "documentation",
+      "basis": "Phase 5 R3 / developer entry and handover"
+    },
+    "docs/repository-admission.json": {
+      "owner": "Repository steward",
+      "purpose": "repository admission",
+      "authority": "GOVERNANCE.md",
+      "kind": "contract",
+      "basis": "Phase 5 R3 / local governance verification"
+    },
+    "scripts/check-repository-admission.mjs": {
+      "owner": "Repository steward",
+      "purpose": "check repository admission",
+      "authority": "GOVERNANCE.md",
+      "kind": "code",
+      "basis": "Phase 5 R3 / local governance verification"
+    },
+    ".github/workflows/repository-admission.yml": {
+      "owner": "Repository steward",
+      "purpose": "repository admission",
+      "authority": "GOVERNANCE.md",
+      "kind": "workflow",
+      "basis": "Phase 5 R3 / local governance verification"
+    }
+  },
+  "lifecycle": {
+    "branch": "codex/governance-phase5-r3",
+    "owner": "Repository steward",
+    "writer": "One assigned local Codex session",
+    "base": "7394ca68b5749dc2e755a5e1484a0fe5367effbd",
+    "purpose": "Local governance review only",
+    "expiry": "2027-01-19",
+    "retire": "Review recovery, diff, CI, untracked assets, locks and owner signoff. Use normal Git removal only."
+  },
+  "exceptions": [
+    {
+      "scope": "Tracked paths at baseline only",
+      "reason": "Historical evidence, reviewed static projection and audit fixtures remain required until successor approval. No automatic inclusion for new paths.",
+      "owner": "Release steward",
+      "reviewBy": "2027-01-19",
+      "generator": "npm run build:pages",
+      "inputs": [
+        "package-lock.json",
+        "scripts/build-cloudflare-pages.mjs",
+        "Git tree 1b58b84df73629c2045a9983a41279f9424218fa"
+      ],
+      "output": ".pages-output/",
+      "artifact": "f710dd46ca4622e2e2471369e63d6fc8dcbe025277f17b151e2f329db9d099f8"
+    }
+  ]
+}

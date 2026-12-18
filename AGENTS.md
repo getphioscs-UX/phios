@@ -1,0 +1,7 @@
+# PHI OS development
+1. Read GOVERNANCE.md, docs/REBUILD-HANDOFF.md, the local NEXT-SESSION handover and the relevant module contract. Confirm top level, common Git directory, branch, HEAD, upstream, worktree locks and status before writing. Stop on unexpected changes.
+2. Use verified origin/main for the release baseline. Use one writer per feature worktree. Reserve shared UI, registries and fixtures before parallel work. Keep main clean. Never auto-stash, prune, unlock, reset, renormalize, replace roots or publish archive refs.
+3. The site uses HTML, CSS, JavaScript and Cloudflare Pages Functions. Follow docs/ARCHITECTURE.md and the canonical master registry. Preserve bilingual routes, privacy, evidence, source hashes and missing-original refusal.
+4. Use zero-cost local fixtures. Preserve server pricing and identity checks, source and professional review limits. No paid models, customer writes, checkout activation, infrastructure changes or deployment without scope-specific authority.
+5. Run targeted regressions and git diff --check. For shared changes or release candidates use npm run check and npm run build:pages in isolation. Record failures, skipped applicability and exact SHA. See docs/VALIDATION.md.
+6. Keep secrets, screenshots, recovery paths and customer data out of Git. Update the local handover with changed files, test evidence, unresolved work and one next action. Reuse verified results and inspect only affected modules.
