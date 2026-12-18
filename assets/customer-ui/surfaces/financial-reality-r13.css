@@ -40,10 +40,13 @@
  [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-overview-grid,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:620px){
+ [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-intake-shell :is(.cx-p1-form,.cx-p1-fields){grid-template-columns:minmax(0,1fr)}
+ [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-intake-shell :is(.cx-p1-form,.cx-p1-fields) > *{min-width:0;overflow-wrap:anywhere}
  [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-nav{grid-template-columns:1fr 1fr}
  [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-overview-grid,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-metric-grid,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-finding-list,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-planning-grid,[data-cx-surface="FINANCIAL_REALITY"] .cx-r13-detail-grid{grid-template-columns:1fr}
  [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-controls{align-items:stretch;flex-direction:column}
- [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-controls__right{margin-left:0;display:grid;grid-template-columns:1fr 1fr}
+ [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-controls__right{margin-left:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+ [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-stage-controls__right .cx-button{min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto}
  [data-cx-surface="FINANCIAL_REALITY"] .cx-r13-result-tabs{display:grid;grid-template-columns:1fr 1fr}
 }
 
