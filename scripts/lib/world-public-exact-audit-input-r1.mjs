@@ -9,6 +9,16 @@ const rows=new Map(record.rows.map(r=>[r.path,r])),archive=new Map();
 // Reconstruct only the exact presentation changes for the previous audit.
 // Both physical input and supplied bytes must still match the original receipt after reversal.
 const presentationChanges = {
+  "assets/customer-ui/surfaces/financial-reality-r13.css": [
+      [
+          " [data-cx-surface=\"FINANCIAL_REALITY\"] .cx-r13-intake-shell :is(.cx-p1-form,.cx-p1-fields){grid-template-columns:minmax(0,1fr)}\n [data-cx-surface=\"FINANCIAL_REALITY\"] .cx-r13-intake-shell :is(.cx-p1-form,.cx-p1-fields) > *{min-width:0;overflow-wrap:anywhere}\n",
+          ""
+      ],
+      [
+          "grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}\n [data-cx-surface=\"FINANCIAL_REALITY\"] .cx-r13-stage-controls__right .cx-button{min-width:0;white-space:normal;overflow-wrap:anywhere;height:auto}",
+          "grid-template-columns:1fr 1fr}"
+      ]
+  ],
   "world/index.html": [
     [
       "<link rel=\"stylesheet\" href=\"/assets/customer-ui/surfaces/world-atlas.css\">",
