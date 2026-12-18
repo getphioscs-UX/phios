@@ -8,7 +8,7 @@ const read=p=>fs.readFileSync(p,'utf8');
 
 const books=json('content/registry/successors/eight-volume-v1/books.json');
 const publicMeta=json('content/knowledge/public/successors/eight-volume-v1/public-book-metadata.json');
-const samples=json('content/web-production/registries/book-public-samples-v1.json');
+import {retired as s6} from './lib/book6-preview-editions.mjs';
 const bookRoutes=read('assets/js/web-production/public-surface-data-seven.js');
 const knowledge=read('assets/customer-ui/js/surfaces/knowledge.js');
 const volumePage=auditPublicReadFile('assets/js/pages/book-volume-seven.js','utf8');
@@ -35,7 +35,7 @@ assert.equal(pm6.manuscriptSectionCount,85);
 assert.equal(pm6.localeRecordCount,56);
 assert.equal(pm6.previewPageCount,50);
 
-const s6=samples.books.find(b=>b.bookId==='book-6');
+// The unlocalized 50-page manifest is historical. The imported module also validates both current editions.
 assert.ok(s6,'Book VI public sample record missing');
 assert.equal(s6.previewPages.length,50);
 for(let i=1;i<=50;i++){
@@ -67,7 +67,7 @@ assert.ok(volumePage.includes("'/account/?product='+encodeURIComponent(product.p
 assert.ok(booksIndex.includes('Volumes I–VI are complete and published for purchase.'));
 assert.ok(booksIndex.includes('第一册至第六册已经完成并正式出版'));
 
-console.log('Books I-VI publication + commerce gate PASS: six completed published volumes, six active catalog products, and Book VI 50-page preview registration.');
+console.log('Books I-VI publication + commerce gate PASS: six completed published volumes, six active catalog products, and Book VI historical 50-page and current 60-page registration.');
 
 // Current availability and locked purchase messaging are verified separately from the retained historical publication contract.
 await import('./check-book-preview-availability-r2.mjs');

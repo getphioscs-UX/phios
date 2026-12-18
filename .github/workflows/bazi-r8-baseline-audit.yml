@@ -1,6 +1,9 @@
 name: BaZi R8 Baseline Render Audit
 
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/bazi-r8-baseline-audit.yml'
   push:
     paths:
       - ".github/workflows/bazi-r8-baseline-audit.yml"
@@ -24,6 +27,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
+      - run: npm ci
       - name: Run R8 baseline render audit
         run: node --import ./scripts/lib/report-zero-cost-preload.mjs --import ./scripts/lib/pages-json-import-preload.mjs scripts/audit-bazi-r8-baseline-render.mjs
       - name: Upload audit artifact

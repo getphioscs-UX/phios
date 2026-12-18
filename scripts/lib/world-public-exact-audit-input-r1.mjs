@@ -60,7 +60,25 @@ function presentationPredecessor(path, bytes) {
  }
  return Buffer.from(source);
 }
+// Book VI bilingual CI successor. Reverse only the three reviewed edits.
+const bookCheck='scripts/check-books-1-6-publication-commerce.mjs';
+const bookDigest='73236737b3e1a9695eea3a99ceab7d078085a00e2195e202f01d1ac197bad5b3';
+function bookCiInput(path,bytes){
+ if(path!==bookCheck)return bytes;
+ assert.equal(sha(bytes),bookDigest,'EXACT3_CI_PHYSICAL_DRIFT:'+path);
+ const source=bytes.toString()
+  .replace("import {retired as s6} from './lib/book6-preview-editions.mjs';","const samples=json('content/web-production/registries/book-public-samples-v1.json');")
+  .replace('// The unlocalized 50-page manifest is historical. The imported module also validates both current editions.',"const s6=samples.books.find(b=>b.bookId==='book-6');")
+  .replace('Book VI historical 50-page and current 60-page registration','Book VI 50-page preview registration');
+ const before=Buffer.from(source);
+ assert.equal(sha(before),'b87e1a32db62a5d6ff3479a26ffae2c5a6297790568f8c3a9c8d03e75468f4ac','BOOK_CI_PREDECESSOR_DRIFT');
+ return before;
+}
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ if(path===bookCheck){
+  const before=bookCiInput(path,readPhysical(path));
+  return sha(bytes)===bookDigest?before:bytes;
+ }
  const row=rows.get(path);if(!row)return bytes;const physical=readPhysical(path);
  const predecessor=presentationPredecessor(path,physical);
  if(Object.hasOwn(presentationChanges,path))assert.notEqual(predecessor,physical,'WORLD_PRESENTATION_CHANGE_MISSING:'+path);
