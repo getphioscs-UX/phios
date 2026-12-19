@@ -66,7 +66,6 @@ recordStage('STARTED');
 
 const excludedTopLevel = new Set([
   '.phios-repair-receipts',
-  '.phios-scratch',
   '.git',
   '.github',
   '.wrangler',
@@ -95,8 +94,6 @@ const excludedRootFiles = new Set([
   'wrangler.jsonc',
   'dev.vars.example',
   'GOVERNANCE.md',
-  'AGENTS.md',
-  'README.md',
   'INSTALL.md',
   'check.mjs',
   '_worker.js',

@@ -3,6 +3,8 @@ import {financialQaPath,lockedLocalEvidencePath} from '../../functions/_lib/fina
 // Runtime JSON and accepted image assets keep their existing admission policy.
 export function internalPublicationFile(rel) {
   const file = rel.replaceAll('\\', '/');
+  // Workspace governance and scratch data never belong in a public build.
+  if (file === 'AGENTS.md' || file === 'README.md' || file === '.phios-scratch' || file.startsWith('.phios-scratch/')) return true;
   // Historical capability snapshots are QA inputs, never a current public discovery directory.
   return file === 'content/public/client-intent-router/registries/client-capability-projection-r1.json' || financialQaPath('/'+file) || lockedLocalEvidencePath('/'+file) || /^content\/.*\.html?$/i.test(file) ||
     /^content\/civilization-atlas\/maintenance\//.test(file) ||

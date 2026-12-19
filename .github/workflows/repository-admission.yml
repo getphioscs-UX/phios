@@ -23,4 +23,10 @@ jobs:
         run: node scripts/check-repository-admission.mjs "$BASE"
       - name: Check governance paths stay private
         run: |
-          node -e "const s=require('node:fs').readFileSync('scripts/build-cloudflare-pages.mjs','utf8'); for(const p of ['AGENTS.md','README.md','.phios-scratch']) if(!s.includes(String.fromCharCode(39)+p+String.fromCharCode(39))) throw new Error(p)"
+          node -e "const s=require('node:fs').readFileSync('scripts/lib/publication-boundary.mjs','utf8'); for(const p of ['AGENTS.md','README.md','.phios-scratch']) if(!s.includes(String.fromCharCode(39)+p+String.fromCharCode(39))) throw new Error(p)"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {internalPublicationFile as privateFile} from './scripts/lib/publication-boundary.mjs';
+          for (const file of ['AGENTS.md','README.md','.phios-scratch/local.txt']) assert(privateFile(file));
+          for (const file of ['index.html','articles/index.html','professional/financial/index.html']) assert(!privateFile(file));
+          JS
