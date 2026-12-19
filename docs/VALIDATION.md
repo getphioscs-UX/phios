@@ -11,3 +11,5 @@
 
 Record path and branch filters for skipped checks. A skip is never a pass. Keep immutable historical evidence. Retirement requires an approved successor, manifest, expected retired response and active coverage. Never weaken a live assertion to fit a historical fixture.
 Check sparse inputs against Git objects, including review files read by manuscript metadata. Run clean reproducibility tests outside active worktrees. Record missing dependencies without automatic installation.
+
+After a Pages build run node scripts/check-repository-admission.mjs --publication and compare its file list with the approved artifact. Developer guidance, scratch files and review metadata must stay private.

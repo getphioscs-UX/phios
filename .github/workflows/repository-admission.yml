@@ -21,3 +21,6 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: node scripts/check-repository-admission.mjs "$BASE"
+      - name: Check governance paths stay private
+        run: |
+          node -e "const s=require('node:fs').readFileSync('scripts/build-cloudflare-pages.mjs','utf8'); for(const p of ['AGENTS.md','README.md','.phios-scratch']) if(!s.includes(String.fromCharCode(39)+p+String.fromCharCode(39))) throw new Error(p)"

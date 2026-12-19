@@ -27,6 +27,12 @@ if(process.argv.includes('--self-test')){
  for(let [p,s,e,want] of [['docs/test.md','x',normal,'PASS'],['.pages-output/a.js','x',normal,'DENY_PATH'],['node_modules/pkg/a','x',normal,'DENY_PATH'],['.env.local','x',normal,'DENY_PATH'],['docs/x','sk_'+'live_'+'a'.repeat(18),normal,'DENY_SECRET'],['new.txt','x',null,'REVIEW_OWNER'],['art.webp','x',normal,'REVIEW_ASSET'],['build.json','x',{...normal,kind:'generated'},'REVIEW_OUTPUT']])assert.equal(admit(p,Buffer.from(s),e,false),want);
  console.log('Admission fixtures passed: 8');process.exit(0)
 }
+if(process.argv.includes('--publication')){
+ const root='.pages-output';
+ for(const required of ['_worker.js','_headers','_routes.json','_redirects','index.html'])assert(fs.existsSync(path.join(root,required)),required);
+ for(const blocked of ['AGENTS.md','README.md','GOVERNANCE.md','docs','.phios-scratch','.github','scripts','node_modules','.git'])assert(!fs.existsSync(path.join(root,blocked)),blocked);
+ console.log('Publication boundary passed');process.exit(0)
+}
 const base=process.argv[2]||policy.baseline;
 if(!/^[0-9a-f]{40}$/.test(base))throw Error('Use a full approved base SHA');
 git('merge-base','--is-ancestor',base,'HEAD');
