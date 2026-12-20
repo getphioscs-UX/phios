@@ -1,0 +1,4 @@
+# Commercial gates
+Use functions/pws/commercial/stripe-product-registry.js and functions/commerce/commerce-environment.js. Verify product, parent price, currency, amount, unit, quantity, language and billing mode independently. Preserve historical orders. Keep Test and Live separate.
+Checkout requires explicit approval, deployed database compatibility, server-calculated totals, delivery and refund readiness. Keep USD fail-closed before migration. Verify signed events against the bound account and order, reject inconsistent totals, deduplicate fulfilment and reconcile refunds against entitlements.
+Separate human service bookings from digital access. Never share Reiki and Quantum Hypnosis identity. Workshop seats cannot confer simulation or AI rights. Local commercial candidates need independent review.

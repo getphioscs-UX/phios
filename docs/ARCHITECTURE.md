@@ -1,0 +1,5 @@
+# Runtime boundaries
+HTML route entries load the shared assets/customer-ui/js/shell.js, surface modules, locale resources and CSS. Check the rendered route and the production build before selecting an owner. Review snapshots under tools/review are evidence.
+Cloudflare Pages serves static files. scripts/build-cloudflare-pages.mjs builds the publication output. Functions and the compiled Worker implement API, authentication, private account projections and delivery. Inspect wrangler.jsonc and deployment bindings separately.
+D1 holds structured application state. R2 assets require registered identities. Publication queues, Workers AI, report rendering and Stripe are permissioned integrations. Preserve the separation between public assets, authenticated reports, PDF delivery and paid fulfilment. Never infer a live binding from a local definition.
+Trace Financial via functions/financial, Will via functions/legal/will, and commerce via functions/commerce and functions/_lib. Verify signatures and server identity before granting any entitlement.
