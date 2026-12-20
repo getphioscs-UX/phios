@@ -1,3 +1,5 @@
+import {execFileSync} from 'node:child_process';
+import {checkCurrentSurface} from './lib/reality-acceptance-r2.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -20,8 +22,23 @@ const successor = json(successorPath);
 const visual12 = json(visual12Path);
 const visual13 = json(visual13Path);
 const publicAssets = json(publicAssetsPath);
-const html = read(currentHtmlPath);
-const js = read(currentJsPath);
+// Check the exact historical surface and its successor independently. Requires full Git history.
+const predecessor = path => execFileSync('git',['show','4188ce3cb33fc4bb0ddf80b29a4ab546a74841d6:'+path],{maxBuffer:8e6});
+const previousSha = path => crypto.createHash('sha256').update(predecessor(path)).digest('hex');
+const current = {
+  "reality/index.html": "f922c5f42104553f717c4379a03e202badec2a00e7afb97164eccdd5c8905907",
+  "assets/css/reality-workspace.css": "3b84ab45ffa292b885bab4d1198218b94a749a1f3e191d33ac6a37ed00b1d1ec",
+  "assets/js/pages/reality-workspace.js": "1ecbf3b4bbd04560cccffc96ab65317eacc3f155edcf3d2751d48f500e79b085",
+  "_redirects": "349721f002f264a1f7c4850bbe165b2635ddf139736189cd03ee94bb6388d8b4",
+  "content/registry/public-assets.json": "5420f06b044d2a9d55821e0c954031296d94e7882a29fb53e5596b2184a6e037"
+};
+for(const [path,digest] of Object.entries(current))assert.equal(sha(path),digest,path);
+const currentHtml=read(currentHtmlPath);
+checkCurrentSurface(currentHtml,read('assets/customer-ui/js/surfaces/my-reality.js'));
+assert.match(currentHtml, /<meta name="robots" content="index,follow">/);
+assert.doesNotMatch(currentHtml,/data-rjx19-review-only|Phase 19 technical review|noindex,nofollow/i);
+const html = predecessor(currentHtmlPath).toString();
+const js = predecessor(currentJsPath).toString();
 const redirects = read('_redirects');
 const freeze = json(successor.phase19Predecessor.freezePath);
 
@@ -78,14 +95,14 @@ assert.ok(newIll.expectedConsumers.some(item => item.surfaceCode === 'REALITY_WO
 assert.equal(successor.ill010.independentRemoteVerification, false);
 
 // Existing global public-assets registry remains byte-preserved; ILL-010 resolves from the additive visual successor using the existing resolver/config contract.
-assert.equal(sha(publicAssetsPath), '4b3a01e259b4df39a45d56d1f9d0d9162fa9d7d8d31a59ab2488670a471a4d13');
+assert.equal(previousSha(publicAssetsPath), '4b3a01e259b4df39a45d56d1f9d0d9162fa9d7d8d31a59ab2488670a471a4d13');
 assert.match(js, /client-visual-asset-registry-v1\.3\.json/);
 assert.match(js, /fetchPublicAssetConfig/);
 assert.match(js, /resolvePublicAsset\(/);
 assert.match(js, /verified-owner-reported-upload/);
 assert.equal(successor.visualConsumption.publicAssetRegistryPredecessorPreserved, true);
 
-for (const [path, digest] of Object.entries(successor.currentSurfaceDigests)) assert.equal(sha(path), digest, `${path} successor digest drift`);
+for (const [path, digest] of Object.entries(successor.currentSurfaceDigests)) assert.equal(previousSha(path), digest, `${path} successor digest drift`);
 for (const [key, value] of Object.entries(successor.authorityBoundary)) if (typeof value === 'boolean') assert.equal(value, false, `${key} must remain false`);
 assert.ok(successor.pending.includes('INDEPENDENT_ILL010_R2_REMOTE_VERIFICATION'));
 

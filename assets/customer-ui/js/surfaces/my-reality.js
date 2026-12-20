@@ -8,7 +8,10 @@ import {arr,esc,installTabs,locale,postJson,reRenderOnLocale,setStatus,tr,valueT
 import {renderRealityNavigationNetwork,renderNavigationFormationConcept} from '../reality-navigation-network.js';
 let currentView=null;
 let restoreWorkspaceTab=()=>{};
-let loadingCurrent=null;
+let personalSignal=null;
+let pendingRead=null;
+let submission=0;
+const inPersonal=()=>personalSignal && !personalSignal.aborted && !new URL(location.href).searchParams.has('subjectId');
 let currentLoadState="loading";
 const sessionObservations=[];
 const empty=message=>`<div class="cx-p1-empty">${esc(message)}</div>`;
@@ -165,6 +168,10 @@ function renderSide(view){
 }
 
 export function render(input){
+  if(!inPersonal())return;
+  paint(input);
+}
+function paint(input){
   renderRealityNavigationNetwork(document.querySelector('[data-reality-network]'),input?.graphProjection,{locale:locale()});
   renderNavigationFormationConcept(document.querySelector('[data-network-formation]'),{locale:locale()});
   const view=normalizeWorkspace(input);currentView=view;setWorkspaceLoadState('ready');restoreWorkspaceTab();renderContextSummary(view);renderOverview(view);renderCurrent(view);renderPerspectives(view);renderReading(view);renderNavigation(view);renderActions(view);renderObservations();renderReview(view);renderHistory(view);renderReports(view);renderContinuity(view);renderSide(view);
@@ -179,13 +186,21 @@ function setWorkspaceLoadState(state){
  document.querySelector('[data-cx-workspace]')?.setAttribute('aria-busy',String(loading));
 }
 async function loadCurrent(){
- if(loadingCurrent)return loadingCurrent;
+ if(!inPersonal()||pendingRead)return;
+ const signal=personalSignal;
+ const request={};
+ pendingRead=request;
  setWorkspaceLoadState('loading');
- loadingCurrent=(async()=>{try{
-  const response=await fetch(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{cache:'no-store',credentials:'same-origin'});
+ try{
+  const response=await fetch(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{signal,cache:'no-store',credentials:'same-origin'});
+  if(response.status===401 && request===pendingRead && !signal.aborted){
+    window.dispatchEvent(new Event('phios:account-logout'));
+    return;
+  }
   const payload=await response.json();if(!response.ok||!payload?.ok)throw Error('REALITY_LOAD_FAILED');
-  render(payload.workspace||payload.view);
- }catch{setWorkspaceLoadState('error');}finally{loadingCurrent=null;}})();return loadingCurrent;
+  if(request===pendingRead&&!signal.aborted)render(payload.workspace||payload.view);
+ }catch{if(request===pendingRead&&!signal.aborted)setWorkspaceLoadState('error');}
+ finally{if(request===pendingRead)pendingRead=null;}
 }
 function boot(){
   installTabs();
@@ -198,14 +213,41 @@ function boot(){
   window.addEventListener('hashchange',restoreTab);window.addEventListener('popstate',restoreTab);restoreTab();
   const dialog=document.getElementById('cx-reality-intake');
   document.querySelector('[data-cx-start-reality]')?.addEventListener('click',()=>dialog?.showModal());
-  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true});render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>dialog?.close(),450)}catch{setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
-  document.querySelector('[data-cx-observe-form]')?.addEventListener('submit',event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget).entries());const whatHappened=String(data.whatHappened||'').trim();if(!whatHappened)return;sessionObservations.push({whatHappened,newEvidence:String(data.newEvidence||'').trim(),change:String(data.change||'').trim()});event.currentTarget.reset();renderObservations()});
-  const handoffRequested=new URLSearchParams(location.search).get('handoff')==='1';
+  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();if(!inPersonal())return;const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;const version=++submission;pendingRead=null;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true});if(version!==submission)return;render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>{if(version===submission)dialog?.close();},450)}catch{if(version!==submission)return;setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
+  document.querySelector('[data-cx-observe-form]')?.addEventListener('submit',event=>{event.preventDefault();if(!inPersonal())return;const data=Object.fromEntries(new FormData(event.currentTarget).entries());const whatHappened=String(data.whatHappened||'').trim();if(!whatHappened)return;sessionObservations.push({whatHappened,newEvidence:String(data.newEvidence||'').trim(),change:String(data.change||'').trim()});event.currentTarget.reset();renderObservations()});
+  let handoffRequested=new URLSearchParams(location.search).get('handoff')==='1' && !new URL(location.href).searchParams.has('subjectId');
   const nonce=location.hash.slice(1);let received=false;
   window.addEventListener('phios:reality-handoff-request',()=>{if(received&&currentView)window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:currentView}}));});
-  const receive=event=>{if(received||!handoffRequested||!window.opener||event.source!==window.opener||event.origin!==location.origin||event.data?.type!=='PHIOS_CX_REALITY_HANDOFF'||event.data?.nonce!==nonce||!event.data?.viewModel)return;received=true;render(event.data.viewModel);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_RECEIVED',nonce},location.origin);window.removeEventListener('message',receive);window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:event.data.viewModel}}));history.replaceState(null,'',location.pathname+location.search);};
-  if(handoffRequested&&window.opener&&/^[0-9a-f-]{36}$/i.test(nonce)){window.addEventListener('message',receive);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_READY',nonce},location.origin);}
-  else loadCurrent();reRenderOnLocale(()=>{const loadState=currentLoadState;if(currentView)render(currentView);setWorkspaceLoadState(loadState)})
+  const receive=event=>{if(!inPersonal()||received||!window.opener||event.source!==window.opener||event.origin!==location.origin||event.data?.type!=='PHIOS_CX_REALITY_HANDOFF'||event.data?.nonce!==nonce||!event.data?.viewModel)return;received=true;render(event.data.viewModel);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_RECEIVED',nonce},location.origin);window.removeEventListener('message',receive);window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:event.data.viewModel}}));history.replaceState(null,'',location.pathname+location.search);};
+  function open(signal){
+    personalSignal=signal;
+    setWorkspaceLoadState('loading');
+    void installSelfSourcePicker(signal);
+    if(handoffRequested&&window.opener&&/^[0-9a-f-]{36}$/i.test(nonce)){window.addEventListener('message',receive);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_READY',nonce},location.origin);}
+    else void loadCurrent();
+    handoffRequested=false;
+  }
+  function clear(){
+    personalSignal=null;
+    pendingRead=null;
+    ++submission;
+    received=false;
+    window.removeEventListener('message',receive);
+    sessionObservations.length=0;
+    dialog?.close();
+    for(const form of document.querySelectorAll('[data-cx-reality-form],[data-cx-observe-form]')){
+      form.autocomplete='off';
+      form.reset();
+    }
+    setStatus(document.querySelector('[data-cx-reality-form-status]'),'');
+    // Rewrite every personal projection, including inactive panels and graph handlers.
+    paint({});
+    currentView=null;
+    document.querySelector('[data-cx-continuation-cta]')?.removeAttribute('href');
+    setWorkspaceLoadState('loading');
+  }
+  void installSubjectWorkspace({open,clear});
+  reRenderOnLocale(()=>{const loadState=currentLoadState;if(currentView)render(currentView);setWorkspaceLoadState(loadState)})
 }
 boot();
 
@@ -214,10 +256,3 @@ document.querySelector('[data-reality-structure-start]')?.addEventListener('clic
 for(const button of document.querySelectorAll('[data-reality-structure-tab]'))button.addEventListener('click',()=>{const tab=document.querySelector('[data-cx-tab="'+button.dataset.realityStructureTab+'"]');tab?.click();document.querySelector('[data-cx-workspace]')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});tab?.focus({preventScroll:true});});
 
 document.addEventListener('click',event=>{const button=event.target.closest('[data-external-ignore]');if(!button||!currentView?.externalReality)return;const id=button.dataset.externalIgnore;const graph=currentView.graphProjection;const graphProjection=graph?{...graph,G1:{...graph.G1,nodes:graph.G1.nodes.filter(n=>!(n.type==='EXTERNAL_CURRENT'&&n.id.endsWith(':external:'+id)))}}:graph;currentView={...currentView,graphProjection,externalReality:{...currentView.externalReality,items:currentView.externalReality.items.filter(i=>i.eventId!==id)},currentReality:{...currentView.currentReality,evidence:arr(currentView.currentReality?.evidence).filter(i=>i.eventId!==id)}};render(currentView);});
-
-window.addEventListener('phios:account-logout',()=>{render({state:'EMPTY',overview:{},currentReality:{},perspectives:{items:[]}});location.reload();});
-
-void installSubjectWorkspace();
-
-
-void installSelfSourcePicker();
