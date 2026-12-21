@@ -8,7 +8,7 @@ import {arr,esc,installTabs,locale,postJson,reRenderOnLocale,setStatus,tr,valueT
 import {renderRealityNavigationNetwork,renderNavigationFormationConcept} from '../reality-navigation-network.js';
 let currentView=null;
 let restoreWorkspaceTab=()=>{};
-let personalSignal=null;
+let personalSignal=null,personalRequest=null;
 let pendingRead=null;
 let submission=0;
 const inPersonal=()=>personalSignal && !personalSignal.aborted && !new URL(location.href).searchParams.has('subjectId');
@@ -144,7 +144,7 @@ function renderHistory(view){
 function renderReports(view){
   const readings=arr(view.history?.items).filter(r=>r.methodCode==='TAROT'&&r.readingId);
   const target=document.querySelector('[data-canonical-navigation-handoffs]');
-  if(target)for(const reading of readings){const card=document.createElement('article'),title=document.createElement('h3');title.textContent=reading.label;card.append(title);target.append(card);installNavigationHandoff(card,{productFamily:'TAROT',objectId:reading.readingId});}
+  if(target)for(const reading of readings){const card=document.createElement('article'),title=document.createElement('h3');title.textContent=reading.label;card.append(title);target.append(card);installNavigationHandoff(card,{productFamily:'TAROT',objectId:reading.readingId},personalRequest);}
   const items=arr(view.reports?.items);
   document.querySelector('[data-cx-reality-reports]').innerHTML=items.length?items.map(r=>`<article class="cx-p1-source"><strong>${esc(r.title||r.label||tr('Report','报告'))}</strong>${r.state?`<div class="cx-meta">${esc(r.state)}</div>`:''}${r.downloadHref||r.href?`<a href="${esc(r.downloadHref||r.href)}">${esc(tr('Open report','打开报告'))}</a>`:''}</article>`).join(''):empty(tr('No released report is connected here yet.','这里尚未连接已发布报告。'));
 }
@@ -192,7 +192,7 @@ async function loadCurrent(){
  pendingRead=request;
  setWorkspaceLoadState('loading');
  try{
-  const response=await fetch(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{signal,cache:'no-store',credentials:'same-origin'});
+  const response=await personalRequest(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{signal,cache:'no-store',credentials:'same-origin'});
   if(response.status===401 && request===pendingRead && !signal.aborted){
     window.dispatchEvent(new Event('phios:account-logout'));
     return;
@@ -213,22 +213,24 @@ function boot(){
   window.addEventListener('hashchange',restoreTab);window.addEventListener('popstate',restoreTab);restoreTab();
   const dialog=document.getElementById('cx-reality-intake');
   document.querySelector('[data-cx-start-reality]')?.addEventListener('click',()=>dialog?.showModal());
-  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();if(!inPersonal())return;const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;const version=++submission;pendingRead=null;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true});if(version!==submission)return;render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>{if(version===submission)dialog?.close();},450)}catch{if(version!==submission)return;setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
+  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();if(!inPersonal())return;const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;const version=++submission;pendingRead=null;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true},{request:personalRequest});if(version!==submission)return;render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>{if(version===submission)dialog?.close();},450)}catch{if(version!==submission)return;setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
   document.querySelector('[data-cx-observe-form]')?.addEventListener('submit',event=>{event.preventDefault();if(!inPersonal())return;const data=Object.fromEntries(new FormData(event.currentTarget).entries());const whatHappened=String(data.whatHappened||'').trim();if(!whatHappened)return;sessionObservations.push({whatHappened,newEvidence:String(data.newEvidence||'').trim(),change:String(data.change||'').trim()});event.currentTarget.reset();renderObservations()});
   let handoffRequested=new URLSearchParams(location.search).get('handoff')==='1' && !new URL(location.href).searchParams.has('subjectId');
   const nonce=location.hash.slice(1);let received=false;
   window.addEventListener('phios:reality-handoff-request',()=>{if(received&&currentView)window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:currentView}}));});
   const receive=event=>{if(!inPersonal()||received||!window.opener||event.source!==window.opener||event.origin!==location.origin||event.data?.type!=='PHIOS_CX_REALITY_HANDOFF'||event.data?.nonce!==nonce||!event.data?.viewModel)return;received=true;render(event.data.viewModel);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_RECEIVED',nonce},location.origin);window.removeEventListener('message',receive);window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:event.data.viewModel}}));history.replaceState(null,'',location.pathname+location.search);};
-  function open(signal){
+  function open(signal,request,verified){
+    personalRequest=request;
     personalSignal=signal;
     setWorkspaceLoadState('loading');
-    void installSelfSourcePicker(signal);
+    if(verified)void installSelfSourcePicker(signal,request);
     if(handoffRequested&&window.opener&&/^[0-9a-f-]{36}$/i.test(nonce)){window.addEventListener('message',receive);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_READY',nonce},location.origin);}
     else void loadCurrent();
     handoffRequested=false;
   }
   function clear(){
     personalSignal=null;
+    personalRequest=null;
     pendingRead=null;
     ++submission;
     received=false;

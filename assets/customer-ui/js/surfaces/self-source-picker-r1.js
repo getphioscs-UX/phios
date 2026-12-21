@@ -1,10 +1,10 @@
 import {locale,tr} from './runtime-ui.js';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 // Existing My Reality only. Server gates this preparation feature; no private data in localStorage.
-export async function installSelfSourcePicker(signal){
+export async function installSelfSourcePicker(signal,send){
  if(document.body.dataset.cxSurface!=='MY_REALITY')return;
  let catalogue,section,loadVersion=0;
- const request=async body=>{const r=await fetch('/api/account-self-source-bindings'+(body?'':'?lang='+encodeURIComponent(locale())),{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const v=await r.json();signal.throwIfAborted();if(!r.ok||!v.ok)throw Error(v.code||'UNAVAILABLE');return body?v.result:v.catalogue;};
+ const request=async body=>{const r=await send('/api/account-self-source-bindings'+(body?'':'?lang='+encodeURIComponent(locale())),{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const v=await r.json();signal.throwIfAborted();if(!r.ok||!v.ok)throw Error(v.code||'UNAVAILABLE');return body?v.result:v.catalogue;};
  try{catalogue=await request();signal.throwIfAborted();}catch{return;}
  section=node('section');section.className='cx-container subject-workspace';section.dataset.selfSourcePicker='true';document.querySelector('.cx-my-reality__hero')?.after(section);
  function paint(){

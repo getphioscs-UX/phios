@@ -1,5 +1,5 @@
 import './profile-visitor-r1.js';
-import '../account-session-signal.js';
+import {readRealitySession,realityRequests} from '../account-session-signal.js';
 import {locale,tr} from './runtime-ui.js';
 function createWheel(options){let result;document.dispatchEvent(new CustomEvent('phios:request-six-lens-wheel',{detail:{version:'SUBJECT-CONTEXT-R1',options,receive:v=>{result=v;}}}));if(!result)throw Error('PROFILE_PRESENTATION_UNAVAILABLE');return result;}
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
@@ -51,15 +51,39 @@ export async function installSubjectWorkspace(personalView) {
    return values.length===1 && values[0].trim() && values[0].length<=200 ? values[0] : null;
  };
  let controller,renewal,selectedId,ended=false,suspended=false,changing=false;
- // The session endpoint deliberately exposes no account identifier. Never derive one from a URL.
- async function checkSession(signal){
+ let session=null,checking=null;
+ function scheduleCheck(signal){
+   clearTimeout(renewal);
+   const delay=Math.min(60000,Math.max(0,session.expiresAt-Date.now()));
+   renewal=setTimeout(()=>{
+     if(signal.aborted)return;
+     if(Date.now()>=session.expiresAt){logout();return;}
+     if(selectedId)void enter();else void recheck();
+   },delay);
+ }
+ function unavailable(){
+   logout();
+   status.textContent=tr('Cannot verify this session. Reconnect or refresh access.','无法验证当前会话，请重新连接或刷新权限。');
+ }
+ async function recheck(){
+   if(suspended)return;
+   if(ended){ended=false;return enter();}
+   if(!controller||!session)return;
+   const {signal}=controller;
+   if(checking===signal)return;
+   checking=signal;
    try{
-     const result=await read('/api/auth/session',signal);
-     if(!signal.aborted && !(result.authenticated && result.verified))logout();
-   }catch{
-     if(!signal.aborted)logout();
-   }
-   if(!signal.aborted)renewal=setTimeout(()=>checkSession(signal),60000);
+     const next=await readRealitySession(signal);
+     if(signal.aborted)return;
+     if(next.ref!==session.ref){
+       if(next.ref==='anonymous')logout();
+       else {navigate('');void enter();}
+       return;
+     }
+     session=next;
+     scheduleCheck(signal);
+   }catch{if(!signal.aborted)unavailable();}
+   finally{if(checking===signal)checking=null;}
  }
  function navigate(id,push=false){
    const url=new URL(location.href);
@@ -91,8 +115,8 @@ export async function installSubjectWorkspace(personalView) {
    select.selectedIndex=-1;
    status.textContent=tr('This profile is unavailable. Refresh access or choose another profile.','此画像无法访问，请刷新权限或选择其他画像。');
  }
- async function read(url,signal){
-   const response=await fetch(url,{cache:'no-store',credentials:'same-origin',signal});
+ async function read(url,signal,request){
+   const response=await request(url,{signal});
    if(response.status===401&&!signal.aborted)logout();
    if(!response.ok)throw new Error('Access unavailable');
    const result=await response.json();
@@ -101,25 +125,37 @@ export async function installSubjectWorkspace(personalView) {
  }
  async function enter(){
    if(suspended||ended)return;
-   const id=requested();
+   let id=requested();
    selectedId=id;
    clear();
    const current=sequence;
    controller=new AbortController();
    const {signal}=controller;
    const valid=()=>current===sequence && !signal.aborted && requested()===id;
+   let next;
+   try{next=await readRealitySession(signal);}
+   catch{if(valid())unavailable();return;}
+   if(!valid())return;
+   if(session && next.ref!==session.ref){
+     if(next.ref==='anonymous'){logout();return;}
+     id=selectedId='';
+     navigate('');
+   }
+   session=next;
+   scheduleCheck(signal);
+   const request=realityRequests(next,signal,logout);
    section.hidden=id==='';
    paintSwitcher();
    if(id===''){
      for(const part of personalParts){part.hidden=false;part.inert=false;}
-     personalView.open(signal);
+     personalView.open(signal,request,next.ref!=='anonymous');
    }else status.textContent=tr('Checking profile access…','正在核实画像访问权限…');
    const api='/api/customer-subject-workspace';
    try{
-     const list=await read(api,signal);
+     const list=await read(api,signal,request);
      if(!valid())return;
      if(!Array.isArray(list.items))throw new Error('Invalid catalogue');
-     const items=list.items.filter(i=>i.subjectId && Object.hasOwn(types,i.subjectType));
+     const items=list.items.filter(i=>(next.ref!=='anonymous'||i.role==='PUBLIC_OBSERVER') && i.subjectId && Object.hasOwn(types,i.subjectType));
      for(const item of items){
        const label=item.displayNames?.[locale()]||item.displayName;
        const option=node('option',label+' · '+types[item.subjectType][locale()==='zh-Hans'?1:0]);
@@ -128,21 +164,17 @@ export async function installSubjectWorkspace(personalView) {
      }
      select.disabled=false;
      section.hidden=!items.length && id==='';
-     if(id===''){
-       if(items.some(i=>i.role!=='PUBLIC_OBSERVER'))renewal=setTimeout(()=>checkSession(signal),60000);
-       return;
-     }
+     if(id==='')return;
      const target=items.find(i=>i.subjectId===id);
      if(!target){deny();return;}
      select.value=id;
-     const {workspace:w}=await read(api+'?subjectId='+encodeURIComponent(id)+'&locale='+encodeURIComponent(locale()),signal);
+     const {workspace:w}=await read(api+'?subjectId='+encodeURIComponent(id)+'&locale='+encodeURIComponent(locale()),signal,request);
      if(!valid())return;
      if(w?.subjectId!==id || w.subjectType!==target.subjectType ||
         (target.version!=null && target.version!==w.version))throw new Error('Stale profile');
      status.textContent='';
      render(w);
-     // Bound staleness if the server has not delivered a revocation signal.
-     if(valid())renewal=setTimeout(enter,60000);
+
    }catch{
      if(!valid())return;
      if(id===''){section.hidden=true;return;}
@@ -179,6 +211,7 @@ export async function installSubjectWorkspace(personalView) {
  channel?.addEventListener('message',event=>{if(event.data==='refresh')invalidate();});
  function logout(){
    ended=true;
+   session=null;
    selectedId='';
    clear();
    navigate('');
@@ -186,11 +219,17 @@ export async function installSubjectWorkspace(personalView) {
    status.textContent=tr('Your session ended. Refresh access before continuing.','会话已结束，请刷新权限后继续。');
  }
  window.addEventListener('phios:account-logout',logout);
+ window.addEventListener('offline',unavailable);
+ window.addEventListener('online',recheck);
+ window.addEventListener('phios:session-recheck',recheck);
+ window.addEventListener('focus',recheck);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)void recheck();});
  window.addEventListener('pagehide',()=>{suspended=true;clear();});
  window.addEventListener('pageshow',event=>{
    if(!event.persisted)return;
    suspended=false;
-   if(ended)logout();else void enter();
+   if(ended){navigate('');ended=false;}
+   void enter();
  });
  await enter();
 }

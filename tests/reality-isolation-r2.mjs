@@ -31,9 +31,10 @@ const browser=await loadWorldPlaywright().chromium.launch(worldBrowserLaunchOpti
 const base='http://127.0.0.1:49812',url=base+'/reality/?locale=en';
 const select='#subject-profile-select',box='[data-subject-reading]';
 const ids={east:'FAMILY',west:'FAMILY',shop:'BUSINESS',lab:'TEAM',college:'INSTITUTION',world:'COUNTRY'};
-let actor='A',denied=new Set(),fault='',waiting=null,personalReads=0;
+let actor='A',login=1,sessionFault='',checks=0,denied=new Set(),fault='',waiting=null,personalReads=0;
 const details=[],errors=[],passed=new Set();
 function pass(n,label){assert(!passed.has(n));passed.add(n);console.log('PASS',n,label);}
+const ref=()=>actor?(actor==='A'?'a':'b').repeat(62)+String(login).padStart(2,'0'):'anonymous';
 const names=id=>id==='world'?'Public World':actor+'-profile-'+id;
 function workspace(){
   const secret='private-'+actor+'-';
@@ -56,8 +57,13 @@ try{
     const u=new URL(route.request().url()),p=u.pathname;
     if(u.origin!==base)return route.abort();
     const reply=(json,status=200)=>route.fulfill({json,status,headers:{'Cache-Control':'no-store'}});
+    if(['/api/customer-my-reality','/api/account-self-source-bindings','/api/customer-subject-workspace'].includes(p)){
+      const expected=route.request().headers()['x-phios-reality-context'];
+      if(expected!==ref())return reply({ok:false,code:'SESSION_CONTEXT_CHANGED'},409);
+    }
     if(p==='/api/customer-subject-workspace'){
-      if(!actor)return reply({ok:false},401);
+      if(sessionFault==='authority')return reply({ok:false,code:'AUTH_UNAVAILABLE'},503);
+      if(!actor)return reply({ok:true,items:[]});
       const id=u.searchParams.get('subjectId');
       const items=Object.entries(ids).filter(([k])=>!denied.has(k)).map(([subjectId,subjectType])=>({
         subjectId,subjectType,displayName:names(subjectId),role:subjectId==='world'?'PUBLIC_OBSERVER':'VIEWER',version:1}));
@@ -72,14 +78,19 @@ try{
       return reply({ok:true,workspace:{...target,dimensions:subjectDefinitions(target.subjectType,u.searchParams.get('locale'))
         .map(d=>({...d,observations:[]})),worldContext:[],navigation:{options:[]},financial:{metrics:[]}}});
     }
-    if(p==='/api/auth/session')return reply({ok:true,authenticated:!!actor,verified:!!actor});
+    if(p==='/api/auth/session'){
+      checks++;
+      if(sessionFault==='network')return route.abort();
+      const sessionContext=actor?{version:1,ref:sessionFault==='invalid'?'invalid':ref(),expiresAt:Date.now()+300000}:null;
+      return reply({ok:true,authenticated:!!actor,verified:!!actor && sessionFault!=='unverified',sessionContext});
+    }
     if(p==='/api/customer-my-reality'){
       personalReads++;
       const data=workspace();
       if(waiting?.id==='personal'){
         const block=waiting;waiting=null;block.seen.resolve();await block.done.promise;
       }
-      return actor?reply({ok:true,workspace:data}):reply({ok:false},401);
+      return actor?reply({ok:true,workspace:data}):reply({ok:true,view:{state:'EMPTY'}});
     }
     if(p==='/api/account-self-source-bindings')return actor?reply({ok:true,catalogue:{
       people:[{id:'self',label:'private-'+actor+'-person',expiresAt:'2099-01-01'}],subjects:[],sources:[]}}):reply({ok:false},401);
@@ -197,9 +208,71 @@ try{
     window.open(url+'&handoff=1#'+nonce);
   },{url,nonce});
   const popup=await popupReady;
-  await popup.waitForFunction(()=>document.body.textContent.includes('private-B-transfer'));
+  await popup.waitForFunction(()=>document.body?.textContent.includes('private-B-transfer'));
   await popup.selectOption(select,'east');await ready('east',popup);await popup.close();
   console.log('PASS query-only navigation and same-origin personal handoff isolation');
+  const hint=p=>p.evaluate(()=>window.dispatchEvent(new Event('phios:session-recheck')));
+  const observe=async p=>p.evaluate(()=>{
+    const form=document.querySelector('[data-cx-observe-form]');
+    form.elements.whatHappened.value='private-B-note';form.requestSubmit();
+  });
+  const empty=async p=>{
+    await p.waitForFunction(()=>document.querySelector('[data-subject-workspace] [role=status]')?.textContent
+      && !document.body.textContent.includes('private-'));
+    await noPrivate(p);
+  };
+  await pick('');
+  await observe(page);
+  assert.match(await marker(),/private-B-note/);
+  login++;await hint(page);
+  await page.waitForFunction(()=>!document.body.textContent.includes('private-B-note'));
+  await personal();assert.doesNotMatch(await marker(),/private-B-note/);
+  const peer=await context.newPage();await peer.goto(url);await personal(peer);
+  await page.evaluate(()=>Object.defineProperty(document,'visibilityState',{configurable:true,value:'hidden'}));
+  actor='A';
+  await peer.evaluate(async()=>{
+    const m=await import('/assets/customer-ui/js/account-session-signal.js');
+    m.notifySessionCheck();
+  });
+  await personal();assert.doesNotMatch(await marker(),/private-B-/);
+  await page.evaluate(()=>{delete document.visibilityState;});
+  await hint(peer);await personal(peer);
+  const total=checks;
+  await page.evaluate(()=>{for(let i=0;i<12;i++)window.dispatchEvent(new Event('phios:session-recheck'));});
+  await page.waitForLoadState('networkidle');
+  await page.waitForFunction(()=>document.body.textContent.includes('private-A-report'));
+  assert.ok(checks>total && checks-total<=2,'no broadcast feedback loop');
+  await peer.close();
+  console.log('PASS 07–09,15,28 same-account renewal, cross-tab account switch and deduplication');
+  const stalePersonal=delay('personal');
+  await page.reload();await stalePersonal.started;
+  actor='B';await hint(page);await personal();stalePersonal.release();
+  await page.waitForLoadState('networkidle');
+  assert.doesNotMatch(await marker(),/private-A-/);
+  sessionFault='authority';
+  await page.evaluate(()=>document.dispatchEvent(new Event('phios:subject-access-changed')));
+  await empty(page);sessionFault='';await hint(page);await personal();
+  for(const fault of ['network','invalid','unverified']){
+    sessionFault=fault;
+    await hint(page);await empty(page);
+    sessionFault='';
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await personal();
+  }
+  console.log('PASS 03,18–22,27 stale private response, offline, invalid session and recovery');
+  actor='';await hint(page);await empty(page);
+  await page.goto(url+'&externalContextRef=WORLD_PUBLIC_CONTEXT');
+  await page.waitForFunction(()=>document.body.dataset.realityLoadState==='ready');
+  await noPrivate();assert.match(page.url(),/WORLD_PUBLIC_CONTEXT/);
+  actor='A';await hint(page);await personal();
+  await pick('east');
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true})));
+  actor='B';
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await personal();assert.doesNotMatch(await marker(),/A-profile|private-A-/);
+  const privateState=await page.evaluate(()=>JSON.stringify([history.state,localStorage,sessionStorage]));
+  assert(!privateState.includes(ref()));
+  console.log('PASS 01,02,05,06,14,16,17,23,24,27 anonymous, login and restored account isolation');
   assert.equal(passed.size,30);assert.deepEqual(errors,[]);
   console.log('PASS 30/30 local Chromium fixtures');
 }finally{await browser.close();}

@@ -166,3 +166,15 @@ RA-9 | Navigation validate six possibility states, review dates and stable NAV 0
 RA-10 | Simulator + WS-09 implement trusted scalar resolver, replay control and three-mode interoperability without reality writes
 RA-11 | Core + PWS-I6 prove distinct confirmation and observation receipts through timeline replay
 RA-12 | Release owner review isolated QA, bilingual accessibility, privacy, entitlement and rollback evidence before any separate production authorization
+
+## RA-3A R1 | Account and server session authority
+
+Account owns the sealed login cookie, active user and verified session row. Reality reuses that authority. GET /api/auth/session with X-PHIOS-Session-View set to 1 adds sessionContext. Anonymous responses carry null. Verified responses carry version 1, ref and expiresAt (cookie ceiling in Unix milliseconds). The legacy response stays unchanged. The opaque comparison value is scoped to origin, purpose and login. It rotates on every new login, including a return to the same account. No account identifier or session credential belongs in the view, storage, URL or cross-tab signal.
+
+Reality requests send X-PHIOS-Reality-Context as an optional precondition. Middleware resolves the cookie and checks issuer, session, user, active status, expiry and revocation on each request. A mismatch stops dispatch with 409. Matching or omitting the header grants no access. Domain handlers still check their own permissions. Earlier revocation or expiry in the database always takes precedence.
+
+The subject controller owns the request lifetime. Replacement, logout, loss of connectivity, unavailable authentication and invalid context clear private content, abort pending requests and discard stale results. Personal projections, source selection and navigation share that lifetime. Language and public World context survive. Account tabs send hints without identity. Receivers revalidate without rebroadcasting. Page restoration, focus, visibility, reconnection and a timer (up to 60 seconds while running, bounded by expiry) provide recovery. Background throttling and suspended pages can delay checks. There is no remote push or global sign-out on replacement.
+
+For RA-3B reserve a server-only decision per subject, resource, participant and purpose with membershipVersion, permissionVersion, consentVersion, participantBinding, revocationStatus and effectiveExpiry (earliest applicable deadline). Re-evaluate these from their respective authorities before projection. No grants, guardian overrides or changes to Simulation v1 follow from this session view.
+
+Local evidence combines tests/reality-session-r3a.mjs (synthetic provider and in-memory SQLite) and tests/reality-isolation-r2.mjs (intercepted Chromium, including simulated restoration). Live provider, remote device propagation and native back-forward cache eviction remain outside this evidence.
