@@ -15,7 +15,7 @@ const academyPins=new Map(Object.entries({
   "scripts/check-academy-paid-video-r1.mjs": "3e63d2c361e9f5fa05fac119b9dc61c609da7b955a2fcd50735ecd738d8b33fa",
   "scripts/check-academy-cx-r2.mjs": "7b5f375a65caa2124f824e485ad4cab0f7ec427bf46af13516b791f5005635e8",
   "scripts/check-academy-qa-registry-successor-r1.mjs": "4b6dfd46e103ba712a2a27759943831a8e249fc97f88ebaef4047a93b23cbd53",
-  "content/web-production/registries/book-public-samples-v1.json": "a58b5558fc2c29dbdc0d6ff7a59a9429c82eee4648a68ac9fb0aea2aa919e6a7"
+  "content/web-production/registries/book-public-samples-v1.json": "b2d6e151f172f0cd641977e871355e2106709950a14b02971a350a2b74b184aa"
 }));
 const previousAcademy=new Map();
 export function academyR3Prior(path,bytes){
@@ -181,7 +181,7 @@ function validateAcademyFigureRevision(){
  // Preserve all R3 figure assertions and its exact original registry.
  assert.equal(hash(JSON.stringify(expected,null,2)+'\n'),'b5752f14650b3d4bfd802be64113d7066ee6f60aa0cd4700d21d2a864e8a1c26');
  const current=JSON.parse(raw);
- const pending=new Set(["books/previews/zh/book-3/page-003.webp","books/previews/zh/book-4/page-003.webp"]);
+ const pending=new Set(["books/previews/zh/book-3/page-003.webp"]);
  let received=0;
  for(const book of expected.books){
   for(const [locale,edition] of Object.entries(book.editions||{})){
@@ -200,8 +200,8 @@ function validateAcademyFigureRevision(){
    }
   }
  }
- assert.equal(received,110);
- expected.ownerPreviewRevision='2026-12-22-R2-110-VERIFIED-PAGES';
+ assert.equal(received,111);
+ expected.ownerPreviewRevision='2026-12-22-R2-111-VERIFIED-PAGES';
  assert.deepEqual(JSON.parse(raw),expected,'UNAPPROVED_FIGURE_REGISTRY_CHANGE');
 }
 export function validateAcademyR3(){
