@@ -34,3 +34,13 @@ try{
   assert.throws(()=>validateFinancialServiceMarkup(privateInputBytes,fs.readFileSync(financial.previousPath),alteredRecord),/cannot collect private records/);
 }finally{process.chdir(root);assert.ok(path.resolve(temp).startsWith(path.resolve(tmpdir())+path.sep));fs.rmSync(temp,{recursive:true,force:true});}
 console.log('PASS professional/financial PIS lineage; exact declared deltas; unauthorized copy, private forms and acceptance escalation rejected.');
+
+import {professionalJourneyPredecessor} from './lib/final-r6-visual-successor.mjs';
+const route='reality/index.html',page=fs.readFileSync(route);
+const previous=professionalJourneyPredecessor(route,page);
+assert.equal(hash(previous),'f922c5f42104553f717c4379a03e202badec2a00e7afb97164eccdd5c8905907');
+for(const mutation of [previous,Buffer.concat([page,Buffer.from(' ')]),
+  Buffer.from(page.toString().replace('data-load-journey','data-unknown'))]){
+  assert.throws(()=>professionalJourneyPredecessor(route,mutation),/journey source drift/);
+}
+console.log('PASS R4.1 exact journey predecessor, rollback and drift denial');
