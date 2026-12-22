@@ -79,7 +79,7 @@ function bookCiInput(path,bytes){
 const academySuccessors=new Map(Object.entries({
   "assets/customer-ui/js/surfaces/academy-video-catalog-r1.js": "7851c60cafbd99b59ca5e0e0475394e0ec09cd2474aa14b9120d8743faf12d51",
   "content/academy/academy-learning-runtime/registries/video-catalog-presentation-v1.json": "0addf22265d3c16417e7deb6b02b4be61a44153c1aa5fb727dcd0945a825bc2b",
-  "scripts/lib/home-books-cx-exact-source-reception-r1.mjs": "19ad783c25f9227873e06dbc7708f2c10ef5ae398c676d20d0a71477cdb47546"
+  "scripts/lib/home-books-cx-exact-source-reception-r1.mjs": "ad04056b0b1d174771201d6a8c324f835b2575233d92b883efba84eae2dd7f51"
 }));
 const academyArchive=new Map();
 function academyPhysical(path,physical){
