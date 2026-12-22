@@ -1,3 +1,4 @@
+import {verifiedRneCommands,frozenText} from './lib/reality-acceptance-r2.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -31,7 +32,7 @@ const expectThrow = (fn, code) => assert.throws(
   `Expected error starting with ${code}`
 );
 const normalizedHash = relative => crypto.createHash('sha256')
-  .update(readText(relative).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
+  .update(frozenText(relative,readText(relative)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
   .digest('hex');
 
 const base = 'content/runtime/reality-navigation-engine';
@@ -69,7 +70,7 @@ const rmoAction = readJson('content/runtime/reality-model-runtime/contracts/acti
 const rmoOutcome = readJson('content/runtime/reality-model-runtime/contracts/outcome-runtime-contract-v1.json');
 const rmoDiff = readJson('content/runtime/reality-model-runtime/contracts/reality-diff-contract-v1.json');
 const jrRne = readJson('content/runtime/journey-runtime/contracts/rne-integration-contract-v1.json');
-const packageJson = readJson('package.json');
+const packageJson = verifiedRneCommands(readJson('package.json'));
 
 assert.equal(audit.baselineCommit, '1ebd26901fb63db0753a8fc737ea6423155cf8b0');
 assert.equal(audit.status, 'reconciled_validation_only_decision_support');

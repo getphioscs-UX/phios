@@ -8,7 +8,9 @@ export async function onRequest(context){
   // Authentication does not grant consent, entitlements or professional rights.
   if(!url.pathname.startsWith('/api/auth/')){
     let identity;
-    try{identity=await authenticate(context);}catch{return new Response(JSON.stringify({ok:false,code:'AUTH_UNAVAILABLE'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
+    try{identity=await authenticate(context);}catch(error){
+      if(error.code==='SESSION_CONTEXT_CHANGED')return Response.json({ok:false,code:error.code},{status:409,headers:{'Cache-Control':'private, no-store'}});
+      return new Response(JSON.stringify({ok:false,code:'AUTH_UNAVAILABLE'}),{status:503,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});}
     if(identity){
       if(!['GET','HEAD','OPTIONS'].includes(context.request.method)){
         try{requireSameOrigin(context.request);}catch{return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});}

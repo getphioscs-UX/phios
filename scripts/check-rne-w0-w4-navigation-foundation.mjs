@@ -1,3 +1,4 @@
+import {verifiedRneCommands,frozenText} from './lib/reality-acceptance-r2.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -24,7 +25,7 @@ const expectThrow = (fn, code) => assert.throws(
   `Expected error starting with ${code}`
 );
 const normalizedHash = relative => crypto.createHash('sha256')
-  .update(readText(relative).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
+  .update(frozenText(relative,readText(relative)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
   .digest('hex');
 
 const base = 'content/runtime/reality-navigation-engine';
@@ -48,7 +49,7 @@ const rdgDataContracts = readJson('content/governance/reality-data-governance/re
 const rmoConstraint = readJson('content/runtime/reality-model-runtime/contracts/constraint-runtime-contract-v1.json');
 const rreConstraintReading = readJson('content/runtime/reality-readout-engine/contracts/constraint-reading-contract-v1.json');
 const publicJourney = readJson('content/registry/m3c-public-journey.json');
-const packageJson = readJson('package.json');
+const packageJson = verifiedRneCommands(readJson('package.json'));
 
 assert.equal(audit.baselineCommit, '3dd903344945ecd3b585c8aafe48b93d7894caa9');
 assert.equal(audit.status, 'reconciled_validation_only_foundation');

@@ -87,22 +87,42 @@ async function resolveUser(c,subject){
   const user=await c.db.prepare('SELECT u.user_id,u.status FROM account_provider_subjects p JOIN users u ON u.user_id=p.user_id WHERE p.issuer=? AND p.subject=?').bind(c.issuer,subject).first();
   if(!user||user.status!=='active')throw fail('AUTH_ACCOUNT_UNAVAILABLE',403);return user.user_id;
 }
-export async function authenticate(context){
+async function resolveSession(context){
   const token=cookie(context.request,SESSION_COOKIE);if(!token)return null;
   const c=config(context);let p;try{p=await unseal(c,'session',token);}catch{return null;}
   if(typeof p.sid!=='string'||typeof p.uid!=='string')return null;
   const row=await c.db.prepare('SELECT s.user_id FROM account_verified_sessions s JOIN users u ON u.user_id=s.user_id WHERE s.session_hash=? AND s.user_id=? AND s.issuer=? AND s.expires_at>? AND s.revoked_at IS NULL AND u.status=\'active\'').bind(await digest(p.sid),p.uid,c.issuer,now()).first();
   if(!row)return null;
-  return Object.freeze({userId:row.user_id,providerId:c.issuer,sessionId:await digest(p.sid),verified:true,authenticated:true});
+  const identity=Object.freeze({userId:row.user_id,providerId:c.issuer,sessionId:await digest(p.sid),verified:true,authenticated:true});
+  return {identity,expiresAt:p.exp*1000};
+}
+
+// Comparison only. Fresh random sid per login, scoped to this origin and purpose.
+// Never expose the internal session lookup key, user ID or cookie.
+async function contextRef(request,session){
+  if(!session)return 'anonymous';
+  const {providerId,userId,sessionId}=session.identity;
+  return digest(JSON.stringify(['reality-session-v1',new URL(request.url).origin,providerId,userId,sessionId]));
+}
+export async function authenticate(context){
+  const session=await resolveSession(context);
+  const expected=context.request.headers.get('X-PHIOS-Reality-Context');
+  // A stale precondition can only narrow a request. Native identity and domain grants remain mandatory.
+  if(expected!==null && expected!==await contextRef(context.request,session))throw fail('SESSION_CONTEXT_CHANGED',409);
+  return session?.identity??null;
 }
 export async function authApi(context,action){
   try{
     const method=context.request.method;
     if((action==='logout'&&method!=='POST')||(action!=='logout'&&method!=='GET'))return json({ok:false,code:'METHOD_NOT_ALLOWED'},405);
     if(action==='session'){
-      const identity=await authenticate(context);
+      const session=await resolveSession(context),identity=session?.identity;
       let ready=true;try{const c=config(context);const tables=await c.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('account_provider_subjects','account_verified_sessions')").first();ready=tables?.n===2;}catch{ready=false;}
-      return json({ok:true,authenticated:!!identity,verified:!!identity,providerConfigured:ready});
+      const result={ok:true,authenticated:!!identity,verified:!!identity,providerConfigured:ready};
+      if(context.request.headers.get('X-PHIOS-Session-View')==='1'){
+        result.sessionContext=session?{version:1,ref:await contextRef(context.request,session),expiresAt:session.expiresAt}:null;
+      }
+      return json(result);
     }
     const c=config(context),url=new URL(context.request.url);
     if(action==='login'){

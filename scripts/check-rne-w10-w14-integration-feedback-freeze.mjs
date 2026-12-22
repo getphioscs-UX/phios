@@ -1,3 +1,4 @@
+import {verifiedRneCommands,frozenText} from './lib/reality-acceptance-r2.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +31,7 @@ const readJson = relative => JSON.parse(readText(relative));
 const exists = relative => fs.existsSync(path.join(root, relative));
 const clone = value => structuredClone(value);
 const normalizedHash = relative => crypto.createHash('sha256')
-  .update(readText(relative).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
+  .update(frozenText(relative,readText(relative)).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'), 'utf8')
   .digest('hex');
 const expectThrow = (fn, code) => assert.throws(
   fn,
@@ -68,7 +69,7 @@ const rmoOutcome = readJson('content/runtime/reality-model-runtime/contracts/out
 const rmoDiff = readJson('content/runtime/reality-model-runtime/contracts/reality-diff-contract-v1.json');
 const masterWork = readJson('content/governance/canonical-master-work/registries/canonical-master-work-registry-v1.json');
 const runtimeInventory = readJson('content/governance/operational-architecture/runtime-inventory-v1.json');
-const packageJson = readJson('package.json');
+const packageJson = verifiedRneCommands(readJson('package.json'));
 
 assert.equal(audit.baselineCommit, baseline);
 assert.equal(audit.status, 'RECONCILED_FOR_RNE_V1_FREEZE');

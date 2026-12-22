@@ -699,6 +699,22 @@ for(const [id,parent,myrPrice,usdPrice,amountMinor,billingType] of [["COM-SERVIC
  const p=rows.find(p=>p.productId===id);if(p.liveProductId&&p.liveProductId!==parent)throw Error('GLOBAL_PRODUCT_PARENT_CONFLICT');if(!p.liveProductId)p.liveProductId=parent;if(!p.livePriceId)p.livePriceId=myrPrice;
  p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,LIVE:Object.freeze({USD:Object.freeze({environment:'LIVE',currency:'USD',stripeProductId:parent,priceId:usdPrice,amountMinor,billingType,...(billingType==='RECURRING'?{interval:'month',intervalCount:1}:{}),verified:true,evidenceRef:'GLOBAL_MULTILINGUAL_COMPLETE_CATALOGUE_READBACK_20261216'})})});
 }
+// R3 · read-only PHI OS catalogue receipt, 2026-12-22. No change to sale selection.
+for(const [id,parent,priceId,amountMinor] of [
+ ["COM-REPORT-BUNDLE-2","prod_VPJ4cDdK0u8XbH","price_1UnGfGB2F823WiPtaB68E8Rz",3900],
+ ["COM-REPORT-ECR-FULL","prod_VPJ4fhloElFHAM","price_1UnH4JB2F823WiPt0rYuxHxH",3500],
+ ["COM-REPORT-HD-FULL","prod_VPJ4q1daQnfUdD","price_1UnH54B2F823WiPtbY0VbF7E",3500],
+ ["COM-REPORT-ASTROLOGY-FULL","prod_VPJ3cSe7zTXqRT","price_1UnH5sB2F823WiPtgp5YTnvl",2900],
+ ["COM-REPORT-ZIWEI-FULL","prod_VPJ30ITqmTtOzH","price_1UnH6ZB2F823WiPtZPm73zsY",2900],
+ ["COM-REPORT-BAZI-FULL","prod_VPJ3GTLLyGFf4r","price_1UnH7NB2F823WiPt539bzS65",2900],
+ ["COM-BUSINESS-INTELLIGENCE","prod_Vost1VRZ16CLNt","price_1UnF8TB2F823WiPtxbe1Igan",7900],
+ ["COM-BUSINESS-STRATEGIC-REVIEW","prod_Vorysj9tsPAbkF","price_1UnF6qB2F823WiPtkrTI6cUO",15900]
+]){
+ const p=rows.find(row=>row.productId===id);
+ if(p.liveProductId!==parent||p.currencyPriceBindings?.LIVE?.USD||p.billingType!=='ONE_TIME'||productSalesPrices(p).USD!==amountMinor)throw Error('R3_USD_BINDING_CONFLICT');
+ const usd=Object.freeze({environment:'LIVE',currency:'USD',stripeProductId:parent,priceId,amountMinor,billingType:p.billingType,verified:true,evidenceRef:'R3_CATALOGUE_READBACK_20261222'});
+ p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,LIVE:Object.freeze({...p.currencyPriceBindings?.LIVE,USD:usd})});
+}
 // Public course descriptions/prices do not enable private-video checkout.
 for(const p of rows.filter(p=>p.category==='ACADEMY')){const course=academyCatalog.items.find(c=>c.id===p.courseId);if(!course)throw Error('ACADEMY_CANONICAL_COURSE_MISSING');Object.assign(p,{catalogVisible:true,title:course.titleEn,titleZh:course.titleZh});}
 // Exact existing QA Financial product; USD19 Price created once after absence readback. No delivery admission.

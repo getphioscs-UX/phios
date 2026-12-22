@@ -142,6 +142,9 @@ const realityPins=new Map([
  ]]
 ]);
 const realityFrozen=new Set([
+ // R5 predates the RA-3A login signal. Require the full nine-file physical
+ // set and the original Main digest in realityAuditInput before replay.
+ 'assets/customer-ui/js/surfaces/account-auth.js',
  'assets/customer-ui/js/navigation-handoff.js',
  'assets/customer-ui/js/surfaces/my-reality.js',
  'assets/customer-ui/js/surfaces/subject-workspace-r1.js',
@@ -198,13 +201,44 @@ const perspectivePins=new Map([
   ]
  ]
 ]);
+// R3 records are exact successors of the frozen local checkout inputs.
+const closurePins=new Map([
+ [
+  "functions/pws/commercial/stripe-product-registry.js",
+  [
+   "c66f3b5b69d0bbb615876768fdef20314831a3e85cb167ae34adb8b955cd6aeb",
+   "2ab7835865d6f95092b85d6aab91094e39561d8b499b213736baf67f298980b5"
+  ]
+ ],
+ [
+  "functions/commerce/report-presentation.js",
+  [
+   "56912900a8dc3ecb62f3a51aea44af73c41a82363550b8bc15cba9c31376e067",
+   "8613c71ccaeabe9f7e99c7a39c2b16e4833e2954a918919559cbfd5a4e5c30e5"
+  ]
+ ]
+]);
 const perspectiveOriginals=new Map();
 function perspectivePrior(file,input){
- const pins=perspectivePins.get(file);
+ if(file===realityAnchor){
+  assert.equal(sha(input),'4ef91c7b7e479c0f8b053fffd69f22a6510c971a347cbf00bf0d2b11129db2a4','REALITY_PHYSICAL_DRIFT:'+file);
+  const controller=input.subarray(0,32459);
+  assert.equal(sha(controller),realityPins.get(file)[2],'REALITY_PHYSICAL_DRIFT:'+file);
+  if(!perspectiveOriginals.has(file)){
+   const previous=execFileSync('git',['show','84bbf8b65ae8418e5b6394e463346165f19660f8:'+file]);
+   assert.equal(sha(previous),perspectivePins.get(file)[1]);
+   perspectiveOriginals.set(file,previous);
+  }
+  const previous=perspectiveOriginals.get(file);
+  assert.equal(sha(previous),perspectivePins.get(file)[1]);
+  assert.deepEqual(input.subarray(controller.length),previous.subarray(30859));
+  return controller;
+ }
+ const pins=perspectivePins.get(file)||closurePins.get(file);
  if(!pins)return input;
  assert.equal(sha(input),pins[1],(file===realityAnchor?'REALITY_PHYSICAL_DRIFT:':'INTEGRATED_PERSPECTIVE_DRIFT:')+file);
  if(!perspectiveOriginals.has(file)){
-  const old=execFileSync('git',['show','2628da71f7782c09dd2f2bf34ce916100ee6f921:'+file]);
+  const old=execFileSync('git',['show',(closurePins.has(file)?'84bbf8b65ae8418e5b6394e463346165f19660f8':'2628da71f7782c09dd2f2bf34ce916100ee6f921')+':'+file]);
   assert.equal(sha(old),pins[0],'INTEGRATED_PERSPECTIVE_BASE_DRIFT:'+file);
   perspectiveOriginals.set(file,old);
  }
@@ -213,9 +247,9 @@ function perspectivePrior(file,input){
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
  const physicalReader=readPhysical;
  readPhysical=file=>perspectivePrior(file,physicalReader(file));
- if(perspectivePins.has(path)){
+ if(perspectivePins.has(path)||closurePins.has(path)){
   const prior=readPhysical(path);
-  if(sha(bytes)===perspectivePins.get(path)[1])bytes=prior;
+  if(sha(bytes)===sha(physicalReader(path)))bytes=prior;
  }
  if(realityPins.has(path))return realityAuditInput(path,bytes,readPhysical);
  if(path===bookCheck){

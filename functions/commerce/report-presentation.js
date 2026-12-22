@@ -9,7 +9,25 @@ export function requiresPersonReportSetup(product){return !isSymbolicReadingProd
 // Release A does not authorize new report or report-bundle sales. Historical
 // orders and their existing delivery/entitlement projections do not call this.
 export function requirePublicReleaseReportAdmission(product,env){if(env.STRIPE_ENVIRONMENT==='LIVE'&&product.category==='REPORT'&&!isSymbolicReadingProduct(product)){if(commercialReportsEnabled(env))return requireCommercialReportRelease(env,product.productId,{generation:true});throw Object.assign(Error('REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED'),{code:'REPORT_PUBLICATION_AND_CLOUD_ADMISSION_REQUIRED',status:409});}}
-export function globalReportPresentation(base,currency){if(currency!=='USD')return base;const multilingual=base.pricingVersion==='MULTILINGUAL-COMMERCIAL-R1',baseAmountMinor=globalSaleAmount(multilingual?base.baseAmountMinor:base.amountMinor,currency),surchargeAmountMinor=multilingual&&base.reportLanguageMode==='BILINGUAL'?300:0;return Object.freeze({...base,currency,baseAmountMinor,surchargeAmountMinor,amountMinor:baseAmountMinor+surchargeAmountMinor,modifierRule:multilingual?'GLOBAL_FIXED_BASE_AND_BILINGUAL_SURCHARGE':'GLOBAL_FIXED_TOTAL',salesPricingVersion:GLOBAL_PRICING_VERSION,baseMyrPresentation:base});}
+const separateUsdSurcharge = new Set([
+ 'BAZI_FULL_REPORT','ZIWEI_FULL_REPORT','ASTROLOGY_FULL_REPORT',
+ 'HD_FULL_REPORT','ECR_FULL_REPORT','CROSS_FULL_REPORT'
+]);
+export function globalReportPresentation(base,currency){
+ if(currency!=='USD')return base;
+ // The fixed currency table contains base prices, not MYR totals with a language fee.
+ // Preserve stored single-language and historical presentations byte for byte.
+ const multilingual=base.pricingVersion==='MULTILINGUAL-COMMERCIAL-R1';
+ const separate=multilingual||(
+  separateUsdSurcharge.has(base.productId)&&base.reportLanguageMode==='BILINGUAL'&&
+  base.surchargeAmountMinor===1000&&base.amountMinor===base.baseAmountMinor+1000
+ );
+ const baseAmountMinor=globalSaleAmount(separate?base.baseAmountMinor:base.amountMinor,currency);
+ const surchargeAmountMinor=separate&&base.reportLanguageMode==='BILINGUAL'?300:0;
+ return Object.freeze({...base,currency,baseAmountMinor,surchargeAmountMinor,amountMinor:baseAmountMinor+surchargeAmountMinor,
+  modifierRule:separate?'GLOBAL_FIXED_BASE_AND_BILINGUAL_SURCHARGE':'GLOBAL_FIXED_TOTAL',
+  salesPricingVersion:GLOBAL_PRICING_VERSION,baseMyrPresentation:base});
+}
 export function commerceReportQuote(product,input,selected=[]){return globalReportPresentation(quoteReportPresentation(reportContractId(product.productId),input,product.productId.includes('BUNDLE')?selected.map(reportContractId):[],product.multilingualPricingVersion),input?.currency||product.currency||'MYR');}
 export function orderReportPresentation(order){return JSON.parse(order.context_json||'{}').reportPresentation||null;}
 export function validateOrderReportPresentation(product,order){

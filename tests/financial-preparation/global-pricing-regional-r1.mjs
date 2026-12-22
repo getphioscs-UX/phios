@@ -122,3 +122,28 @@ test('Financial four QA prices persist exact language rights and refund only the
   }
  }finally{sql.close();}
 });
+
+test('R3 six fixed USD quotes preserve base, independent language fee and server verification',()=>{
+ for(const [key,usd,myr] of [['BAZI',29,89],['ZIWEI',29,89],['ASTROLOGY',29,89],['HD',35,129],['ECR',35,129],['CROSS',109,399]]){
+  const canonical=commerceProduct('COM-REPORT-'+key+'-FULL');
+  for(const currency of ['USD','MYR'])for(const reportLocale of ['en','zh-Hans','bilingual']){
+   const product=commerceStripeProduct(canonical,'LIVE',currency);
+   const reportLanguageMode=reportLocale==='bilingual'?'BILINGUAL':'SINGLE';
+   const quote=commerceReportQuote(product,{currency,reportLocale,reportLanguageMode,amountMinor:1,surchargeAmountMinor:0});
+   const base=(currency==='USD'?usd:myr)*100;
+   const fee=reportLocale==='bilingual'?(currency==='USD'?300:1000):0;
+   assert.equal(product.qaProductId,canonical.liveProductId);
+   assert.equal(product.amountMinor,base);
+   assert.equal(quote.baseAmountMinor,base);
+   assert.equal(quote.surchargeAmountMinor,fee);
+   assert.equal(quote.amountMinor,base+fee);
+   const order={currency,amount_minor:quote.amountMinor,context_json:JSON.stringify({reportPresentation:quote}),selected_products_json:'[]'};
+   assert.deepEqual(validateOrderReportPresentation(product,order),quote);
+   assert.throws(()=>validateOrderReportPresentation(product,{...order,amount_minor:1}),/mismatch/);
+   for(const patch of [{surchargeAmountMinor:fee+1},{reportLocale:'invalid'},{amountMinor:1}]){
+    const altered={...order,context_json:JSON.stringify({reportPresentation:{...quote,...patch}})};
+    assert.throws(()=>validateOrderReportPresentation(product,altered));
+   }
+  }
+ }
+});

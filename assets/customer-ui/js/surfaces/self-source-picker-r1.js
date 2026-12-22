@@ -1,11 +1,11 @@
 import {locale,tr} from './runtime-ui.js';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n;};
 // Existing My Reality only. Server gates this preparation feature; no private data in localStorage.
-export async function installSelfSourcePicker(){
+export async function installSelfSourcePicker(signal,send){
  if(document.body.dataset.cxSurface!=='MY_REALITY')return;
  let catalogue,section,loadVersion=0;
- const request=async body=>{const r=await fetch('/api/account-self-source-bindings'+(body?'':'?lang='+encodeURIComponent(locale())),{method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const v=await r.json();if(!r.ok||!v.ok)throw Error(v.code||'UNAVAILABLE');return body?v.result:v.catalogue;};
- try{catalogue=await request();}catch{return;}
+ const request=async body=>{const r=await send('/api/account-self-source-bindings'+(body?'':'?lang='+encodeURIComponent(locale())),{signal,method:body?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:body?{'Content-Type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})});const v=await r.json();signal.throwIfAborted();if(!r.ok||!v.ok)throw Error(v.code||'UNAVAILABLE');return body?v.result:v.catalogue;};
+ try{catalogue=await request();signal.throwIfAborted();}catch{return;}
  section=node('section');section.className='cx-container subject-workspace';section.dataset.selfSourcePicker='true';document.querySelector('.cx-my-reality__hero')?.after(section);
  function paint(){
   section.replaceChildren();const status=node('p');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
@@ -16,7 +16,7 @@ export async function installSelfSourcePicker(){
   const expiry=node('input');expiry.type='datetime-local';expiry.required=true;const expiryLabel=node('label',tr('Keep this selection until','保留此选择至'));expiryLabel.append(expiry);section.append(expiryLabel);
   const expiryDefault=()=>{const p=catalogue.people.find(x=>x.id===person.value);const until=new Date(Math.min(Date.now()+86400000,Date.parse(p.expiresAt)));const local=new Date(until.getTime()-until.getTimezoneOffset()*60000);expiry.value=local.toISOString().slice(0,16);};expiryDefault();person.addEventListener('change',expiryDefault);
   const confirmation=node('input');confirmation.type='checkbox';const confirmLabel=node('label');confirmLabel.append(confirmation,document.createTextNode(tr('I confirm these records are about me and I choose this connection.','我确认这些资料属于本人，并由我选择连接。')));section.append(confirmLabel);
-  const run=async(button,body)=>{if(!confirmation.checked){status.textContent=tr('Please confirm your selection first.','请先确认你的选择。');return;}++loadVersion;button.disabled=true;status.textContent=tr('Saving your choice…','正在保存你的选择……');try{await request(body);++loadVersion;catalogue=await request();paint();document.dispatchEvent(new CustomEvent('phios:subject-access-changed'));section.querySelector('[role=status]').textContent=tr('Your choice was saved. Report and sharing permissions remain separate.','你的选择已保存。报告及共享权限仍需分别满足。');}catch{status.textContent=tr('This choice could not be saved. Refresh your access and check the selected records.','无法保存此选择。请刷新权限并核对所选资料。');button.disabled=false;}};
+  const run=async(button,body)=>{if(!confirmation.checked){status.textContent=tr('Please confirm your selection first.','请先确认你的选择。');return;}++loadVersion;button.disabled=true;status.textContent=tr('Saving your choice…','正在保存你的选择……');try{await request(body);signal.throwIfAborted();section.querySelector('[role=status]').textContent=tr('Your choice was saved. Report and sharing permissions remain separate.','你的选择已保存。报告及共享权限仍需分别满足。');document.dispatchEvent(new CustomEvent('phios:subject-access-changed'));}catch{if(signal.aborted)return;status.textContent=tr('This choice could not be saved. Refresh your access and check the selected records.','无法保存此选择。请刷新权限并核对所选资料。');button.disabled=false;}};
   const create=node('button',tr('Create my private workspace','建立本人私有工作区'));create.type='button';create.addEventListener('click',()=>{if(!expiry.reportValidity())return;const p=catalogue.people.find(x=>x.id===person.value);run(create,{action:'CREATE_PERSONAL_SELF',personId:p.id,expectedPersonVersion:p.version,confirmCreateSelfSubject:true,expiresAt:new Date(expiry.value).toISOString()});});section.append(create);
   if(catalogue.subjects.length&&catalogue.sources.length){
    const source=select(tr('Saved information','已保存资料'),catalogue.sources.map((s,i)=>({...s,id:String(i),label:s.label+' · '+s.locale}))),save=node('button',tr('Connect selected information','连接所选资料'));save.type='button';
@@ -28,5 +28,5 @@ export async function installSelfSourcePicker(){
   section.append(status);
  }
  paint();const observer=new MutationObserver(()=>{const version=++loadVersion;request().then(next=>{if(version!==loadVersion||!catalogue)return;catalogue=next;paint();}).catch(()=>{if(version===loadVersion&&catalogue)section.replaceChildren(node('p',tr('Refresh Account access to continue.','请刷新 Account 权限后继续。')));});});observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
- window.addEventListener('phios:account-logout',()=>{observer.disconnect();catalogue=null;section.remove();});
+ signal.addEventListener('abort',()=>{++loadVersion;observer.disconnect();catalogue=null;section.replaceChildren();section.remove();},{once:true});
 }
