@@ -19,11 +19,11 @@ const registration=fs.readFileSync('functions/pws/commercial/stripe-product-regi
 const originalRows=JSON.parse(registration.split('// Catalog visibility and sale remain closed')[1].split('rows.push(...')[1].split(']);')[0]+']');
 assert.equal(originalRows.length,9);
 for(const c of paid){const p=commerceProduct(c.commerceProductCode),r=prior.proposals.find(r=>r.courseId===c.id);assert.equal(p.category,'ACADEMY');assert.equal(commerceProductName({productId:p.productId,title:p.productId},'en'),c.titleEn);assert.equal(commerceProductName({productId:p.productId,title:p.productId},'zh-Hans'),c.titleZh);assert.equal(p.liveProductId,r.liveProductId);assert.equal(p.livePriceId,r.livePriceId);assert.equal(p.amountMinor,c.salesAmountMinor);assert.equal(p.billingType,'ONE_TIME');assert.equal(p.qaPriceId,null);assert.equal(originalRows.find(row=>row.productId===p.productId).catalogVisible,false);
- assert.equal(p.catalogVisible,true);
+ assert.equal(p.catalogVisible,p.productId!=='COM-ACADEMY-ECR-BASIC');
  assert.equal(p.title,c.titleEn);
  assert.equal(p.titleZh,c.titleZh);
  assert.equal(c.checkoutEnabled,false);
- assert.equal(p.checkoutBlockedReason,'ACADEMY_VIDEO_RELEASE_REQUIRED');}
+ assert.equal(p.checkoutBlockedReason,p.productId==='COM-ACADEMY-ECR-BASIC'?'COMMERCE_PRODUCT_RETIRED':'ACADEMY_VIDEO_RELEASE_REQUIRED');}
 checks.push('nine exact Live bindings / QA IDs not borrowed / 61 free courses after 11 approved retirements');
 const fresh=await context();assert.equal(fresh.data.symbolicAccountIdentity.authenticated,true);assert.equal((await learningApi({...fresh,data:{}})).status,401);assert.equal((await videoApi({...fresh,data:{}})).status,401);checks.push('actual Native JWE plus SQL session authentication; anonymous endpoints reject');
 for(const c of paid){const before=sqlite.prepare('SELECT total_changes() n').get().n;
@@ -38,7 +38,7 @@ for(const c of paid){const before=sqlite.prepare('SELECT total_changes() n').get
   c.languageEntitlementStatus='UNCONFIRMED';
   await assert.rejects(academyCheckoutBinding(env,c.id,'en'),e=>e.code==='ACADEMY_LANGUAGE_RIGHTS_NOT_CONFIRMED');
  }finally{c.languageEntitlementStatus=savedStatus;}
- const body={productId:c.commerceProductCode,acceptDigitalPolicy:true,courseLocale:'en',locale:'en'},res=await commerceApi({...fresh,request:new Request('https://phios.test/api/commerce-checkout',{method:'POST',headers:{origin:'https://phios.test','content-type':'application/json','idempotency-key':'synthetic-key-'+c.id},body:JSON.stringify(body)}),fetch:fetcher},'checkout');assert.equal(res.status,503);assert.equal(sqlite.prepare('SELECT total_changes() n').get().n,before);}
+ const body={productId:c.commerceProductCode,acceptDigitalPolicy:true,courseLocale:'en',locale:'en'},res=await commerceApi({...fresh,request:new Request('https://phios.test/api/commerce-checkout',{method:'POST',headers:{origin:'https://phios.test','content-type':'application/json','idempotency-key':'synthetic-key-'+c.id},body:JSON.stringify(body)}),fetch:fetcher},'checkout');assert.equal(res.status,c.commerceProductCode==='COM-ACADEMY-ECR-BASIC'?410:503);assert.equal(sqlite.prepare('SELECT total_changes() n').get().n,before);}
 checks.push('all nine refuse before order/Stripe when language and video are unready');
 // Current public catalog and direct POST requests use the actual API with
 // synthetic identities. No real provider, session, database or network.
@@ -46,14 +46,15 @@ const publicResponse=await commerceApi({...fresh,request:new Request('https://ph
 assert.equal(publicResponse.status,200);
 const projection=await publicResponse.json();
 const visible=projection.products.filter(p=>p.category==='ACADEMY');
-assert.deepEqual(visible.map(p=>p.productId).sort(),paid.map(c=>c.commerceProductCode).sort());
+assert.deepEqual(visible.map(p=>p.productId).sort(),paid.map(c=>c.commerceProductCode).filter(id=>id!=='COM-ACADEMY-ECR-BASIC').sort());
 for(const p of visible){
  assert.equal(p.checkoutAvailable,false);
  assert.equal(p.academyLanguageOffers.length,2);
  assert(p.academyLanguageOffers.every(o=>o.checkoutAvailable===false));
 }
 const hidden=STRIPE_PRODUCT_REGISTRY.filter(p=>p.catalogVisible===false);
-assert.equal(hidden.length,9);
+assert.equal(hidden.filter(p=>!['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].includes(p.productId)).length,9);
+assert.equal(hidden.length,11);
 for(const p of hidden)assert(!projection.products.some(x=>x.productId===p.productId));
 const noOrder=async (body,allowed,anonymous=false)=>{
  const writes=sqlite.prepare('SELECT total_changes() n').get().n,reads=fixtureReads;
@@ -68,10 +69,10 @@ const noOrder=async (body,allowed,anonymous=false)=>{
 await noOrder({productId:'COM-ACADEMY-UNREGISTERED'},[422]);
 await noOrder({productId:paid[0].commerceProductCode,courseLocale:'en'},[401],true);
 await noOrder({productId:paid[0].commerceProductCode,courseLocale:'en',priceId:'price_SYNTHETIC_UNAUTHORIZED'},[422]);
-for(const c of paid)await noOrder({productId:c.commerceProductCode,courseLocale:'zh-Hans'},[503]);
+for(const c of paid)await noOrder({productId:c.commerceProductCode,courseLocale:'zh-Hans'},[c.commerceProductCode==='COM-ACADEMY-ECR-BASIC'?410:503]);
 for(const p of hidden){
  assert(p.checkoutBlockedReason);
- await noOrder({productId:p.productId},[p.productId==='COM-WILL-WRITING'?410:503]);
+ await noOrder({productId:p.productId},[p.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'?410:503]);
 }
 checks.push('R3 public catalog, hidden SKU exclusion and direct unauthorized POST refusal without writes or Stripe reads');
 await bindCommerceCustomer(env,'synthetic_learner_a','cus_SyntheticAcademy');const orders=[];

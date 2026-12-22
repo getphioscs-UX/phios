@@ -24,7 +24,25 @@ const previousCourseTitles=[
  'Zi Wei Dou Shu Chart Reading','Bazi Chart Reading','Astrology Chart Reading'
 ];
 async function previousIsolatedCatalog(){
- const catalog=STRIPE_PRODUCT_REGISTRY;
+ // Verify the exact current registry first, then reconstruct both admitted
+ // predecessors for their original isolated-catalogue assertions.
+ if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='09b499a8314d0a0d16cbafd23ea5a7a4b09dd2b9cf92297ee1290cef45caa032')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const closure=STRIPE_PRODUCT_REGISTRY.map(p=>{
+  if(p.productId==='COM-REPORT-ECR-FULL'){
+   const {checkoutBlockedReason,catalogVisible,...row}=p;return row;
+  }
+  if(p.productId==='COM-ACADEMY-ECR-BASIC')return {...p,catalogVisible:true,checkoutBlockedReason:'ACADEMY_VIDEO_RELEASE_REQUIRED'};
+  if(p.productId!==MEMBER)return p;
+  const {pricingVersion,interval,intervalCount,includedCapabilities,...row}=p;
+  const bindings=row.currencyPriceBindings;
+  return {...row,amountMinor:1900,currencyPrices:{MYR:1900,USD:500},currencyPriceBindings:{...bindings,LIVE:{USD:{
+   ...bindings.LIVE.USD,amountMinor:500,evidenceRef:'GLOBAL_MULTILINGUAL_COMPLETE_CATALOGUE_READBACK_20261216'}}}};
+ });
+ if(await sha256Hex(JSON.stringify(closure))!=='eb7bac7e9967f750b5a99106ca8120878d586bd3fc12594785eabce39b984210')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const catalog=closure.map(p=>{
+  if(p.currencyPriceBindings?.LIVE?.USD?.evidenceRef!=='R3_CATALOGUE_READBACK_20261222')return p;
+  const {currencyPriceBindings,...row}=p;return row;
+ });
  if(await sha256Hex(JSON.stringify(catalog))!==globalCatalogDigest)fail('QA_COMMERCE_REGISTRY_DRIFT');
  const business=catalog.filter(p=>p.category==='BUSINESS_ANALYSIS');
  if(business.length!==3||business.some(p=>p.catalogVisible!==false||p.qaPriceId!==null||p.qaProductId!==null||

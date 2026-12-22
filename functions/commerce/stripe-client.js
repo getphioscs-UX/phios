@@ -57,6 +57,15 @@ async function stripeRequest(env, path, options = {}) {
   return payload;
 }
 
+export async function verifyMonthlyLivePrice(env,product,fetcher){
+ if(commerceEnvironment(env)!=='LIVE'||product.productId!=='COM-SUBSCRIPTION-MONTHLY'||product.billingType!=='RECURRING')throw Error('MONTHLY_SCOPE_INVALID');
+ requireStripeCommerce(env);
+ const p=await stripeRequest(env,'/prices/'+encodeURIComponent(product.qaPriceId),{fetcher});
+ if(p.id!==product.qaPriceId||p.product!==product.liveProductId||p.livemode!==true||p.active!==true||
+    p.currency!==product.currency.toLowerCase()||p.unit_amount!==product.amountMinor||
+    p.type!=='recurring'||p.recurring?.interval!=='month'||p.recurring.interval_count!==1)
+   throw Object.assign(Error('MONTHLY_LIVE_PRICE_MISMATCH'),{code:'MONTHLY_LIVE_PRICE_MISMATCH',status:503});
+}
 export async function verifyCommerceQaPrice(env,product,fetcher){
  if(commerceEnvironment(env)!=='QA')throw Object.assign(Error('QA price verification only.'),{status:503,code:'stripe_qa_required'});
  requireStripeCommerce(env);

@@ -29,7 +29,7 @@ export async function grantContinuityQuota(env,{ownerAccountId,subscriptionId,so
  const db=env.RUNTIME_DB,basePurchase='pur_'+sub.order_id,envelopeId='CONTINUITY-'+sub.stripe_subscription_id,unitId='CONTQUOTA-'+kind+'-'+sourceId,now=new Date(clock()).toISOString();
  const paid=await db.prepare(`SELECT o.*,p.amount_minor AS purchased_amount_minor,p.currency AS purchased_currency FROM commerce_purchases p JOIN commerce_checkout_attempts o ON o.checkout_attempt_id=p.checkout_attempt_id WHERE p.purchase_id=?1 AND p.customer_id=?2 AND o.customer_id=?2 AND o.environment=?3 AND p.purchase_state='purchased' AND o.review_required=0 AND o.order_state IN ('PAID','FULFILLMENT_PENDING','FULFILLED')`).bind(purchaseId,ownerAccountId,commerceEnvironment(env)).first();
  if(!paid||paid.product_id!==authority.productId)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
- if(paid.currency==='USD'){
+ if(paid.currency==='USD'||paid.currency==='MYR'&&kind==='INVOICE'&&paid.amount_minor!=null){
   let sale;try{sale=commerceOrderProduct(paid);}catch{fail('CONTINUITY_PAID_PURCHASE_REQUIRED');}
   if(paid.purchased_amount_minor!==sale.amountMinor||paid.amount_minor!==sale.amountMinor||paid.purchased_currency!==sale.currency||paid.currency!==sale.currency||paid.qa_price_id!==sale.qaPriceId)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');
  }else if((paid.currency||'MYR')!=='MYR'||(paid.purchased_currency||'MYR')!=='MYR'||paid.purchased_amount_minor!==1900)fail('CONTINUITY_PAID_PURCHASE_REQUIRED');

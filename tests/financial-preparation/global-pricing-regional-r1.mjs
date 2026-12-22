@@ -2,20 +2,44 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {GLOBAL_FIXED_MYR_USD,fixedUsdMinor,productSalesPrices} from '../../functions/pws/commercial/global-pricing-r1.js';
 import {commerceStripeProduct,requireSalesCurrencyStorage} from '../../functions/commerce/commerce-environment.js';
-import {commerceProduct} from '../../functions/pws/commercial/stripe-product-registry.js';
-import {verifyCommerceQaPrice} from '../../functions/commerce/stripe-client.js';
+import {commerceOrderProduct,commerceOrderEntitlements,commerceProduct} from '../../functions/pws/commercial/stripe-product-registry.js';
+import {verifyMonthlyLivePrice,verifyCommerceQaPrice} from '../../functions/commerce/stripe-client.js';
 import {requireBusinessProcessingRegion} from '../../functions/profile/business-data-processing-region-r1.js';
+test('R3 monthly subscription preserves historical orders and rejects mismatched renewals',async()=>{
+ const p=commerceProduct('COM-SUBSCRIPTION-MONTHLY');
+ assert.equal(p.liveProductId,'prod_VUHoL62yNPfzV3');
+ assert.deepEqual(p.currencyPrices,{USD:900,MYR:2900});
+ assert(p.includedCapabilities.includes('REALITY_NAVIGATION'));
+ for(const environment of ['QA','LIVE'])for(const currency of ['USD','MYR']){
+  const sale=commerceStripeProduct(p,environment,currency);
+  const order={environment,currency,product_id:p.productId,qa_price_id:sale.qaPriceId,amount_minor:sale.amountMinor};
+  for(const amount_minor of [currency==='USD'?500:1900,sale.amountMinor]){
+   const stored={...order,amount_minor};
+   assert.equal(commerceOrderProduct(stored).amountMinor,amount_minor);
+   assert.deepEqual(commerceOrderEntitlements(stored),[{productId:p.productId,entitlementCode:'PHIOS_MEMBERSHIP'}]);
+  }
+  assert.throws(()=>commerceOrderProduct({...order,qa_price_id:'price_wrong'}),/MISMATCH/);
+  assert.throws(()=>commerceOrderProduct({...order,amount_minor:currency==='USD'?1900:6900}),/MISMATCH/);
+  if(environment!=='LIVE')continue;
+  const env={STRIPE_ENVIRONMENT:'LIVE',STRIPE_SECRET_KEY:'sk_live_synthetic_no_network',PHIOS_COMMERCE_LIVE_ENABLED:'true'};
+  const live={id:sale.qaPriceId,product:p.liveProductId,active:true,livemode:true,currency:currency.toLowerCase(),unit_amount:sale.amountMinor,type:'recurring',recurring:{interval:'month',interval_count:1}};
+  await verifyMonthlyLivePrice(env,sale,async()=>Response.json(live));
+  for(const bad of [{active:false},{product:'prod_wrong'},{unit_amount:currency==='USD'?500:1900},{recurring:{interval:'year',interval_count:1}},{recurring:{interval:'month',interval_count:2}}])
+   await assert.rejects(verifyMonthlyLivePrice(env,sale,async()=>Response.json({...live,...bad})),/MISMATCH/);
+ }
+ for(const sku of ['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'])assert.equal(commerceProduct(sku).checkoutBlockedReason,'COMMERCE_PRODUCT_RETIRED');
+});
 test('fixed currencies preserve product identity and independently verify actual QA Price',async()=>{
  for(const [myr,usd] of Object.entries(GLOBAL_FIXED_MYR_USD))assert.equal(fixedUsdMinor(Number(myr)*100),usd*100);
  assert.equal(fixedUsdMinor(0),0);assert.throws(()=>fixedUsdMinor(9900),/GLOBAL_PRICE_MAPPING_REQUIRED/);
  const original=commerceProduct('COM-SUBSCRIPTION-MONTHLY'),usd=commerceStripeProduct(original,'QA','USD');
- assert.equal(usd.productId,original.productId);assert.equal(original.amountMinor,1900);assert.equal(usd.amountMinor,500);assert.equal(usd.currency,'USD');
- assert.deepEqual(commerceStripeProduct(usd,'QA','USD'),usd);const myr=commerceStripeProduct(usd,'QA','MYR');assert.equal(myr.amountMinor,1900);assert.equal(myr.qaPriceId,original.qaPriceId);
- const actual={id:usd.qaPriceId,product:usd.qaProductId,livemode:false,active:true,currency:'usd',unit_amount:500,type:'recurring',recurring:{interval:'month',interval_count:1}};
+ assert.equal(usd.productId,original.productId);assert.equal(original.amountMinor,2900);assert.equal(usd.amountMinor,900);assert.equal(usd.currency,'USD');
+ assert.deepEqual(commerceStripeProduct(usd,'QA','USD'),usd);const myr=commerceStripeProduct(usd,'QA','MYR');assert.equal(myr.amountMinor,2900);assert.equal(myr.qaPriceId,original.qaPriceId);
+ const actual={id:usd.qaPriceId,product:usd.qaProductId,livemode:false,active:true,currency:'usd',unit_amount:900,type:'recurring',recurring:{interval:'month',interval_count:1}};
  const env={STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_synthetic_no_network'};let requests=0;
  const fetcher=async()=>{requests++;return Response.json(actual);};assert.equal((await verifyCommerceQaPrice(env,usd,fetcher)).currency,'usd');
- for(const patch of [{currency:'myr'},{unit_amount:1900},{product:'prod_wrong'},{livemode:true},{recurring:{interval:'year'}},{active:false}])await assert.rejects(verifyCommerceQaPrice(env,usd,async()=>Response.json({...actual,...patch})),/binding/);
- assert.equal(requests,1);assert.equal(commerceStripeProduct(original,'LIVE','USD').amountMinor,500);
+ for(const patch of [{currency:'myr'},{unit_amount:500},{unit_amount:1900},{product:'prod_wrong'},{livemode:true},{recurring:{interval:'year'}},{active:false}])await assert.rejects(verifyCommerceQaPrice(env,usd,async()=>Response.json({...actual,...patch})),/binding/);
+ assert.equal(requests,1);assert.equal(commerceStripeProduct(original,'LIVE','USD').amountMinor,900);
  assert.throws(()=>commerceStripeProduct(original,'QA','EUR'),/UNSUPPORTED/);
  assert.equal(productSalesPrices({...original,amountMinor:9900}).USD,null);
  assert.equal(commerceProduct('COM-WILL-WRITING').checkoutBlockedReason,'COMMERCE_PRODUCT_RETIRED');
@@ -45,7 +69,7 @@ test('USD and legacy MYR purchases persist their own currency and same original 
   if(currency==='USD'){sql.exec('BEGIN IMMEDIATE');try{sql.exec(fs.readFileSync('db/migration-candidates/0024_global_sales_currency_r1.sql','utf8'));sql.exec('COMMIT');}catch(e){sql.exec('ROLLBACK');throw e;}assert.deepEqual(sql.prepare('PRAGMA foreign_key_check').all(),[]);assert.equal(sql.prepare("SELECT COUNT(*) n FROM commerce_purchases WHERE currency='MYR'").get().n,1);await requireSalesCurrencyStorage(env,'USD');}
   const owner='owner-'+currency,canonical=commerceProduct('COM-SUBSCRIPTION-MONTHLY'),selected=commerceStripeProduct(canonical,'QA',currency);
   const order=await createCommerceOrder({env,customerId:owner,productId:canonical.productId,selectedProducts:[],idempotencyKeyHash:'key-'+currency,requestHash:'request-'+currency,locale:'en',currency,clock});
-  assert.equal(order.currency,currency);assert.equal(order.amount_minor,currency==='USD'?500:1900);assert.equal(order.qa_price_id,selected.qaPriceId);
+  assert.equal(order.currency,currency);assert.equal(order.amount_minor,currency==='USD'?900:2900);assert.equal(order.qa_price_id,selected.qaPriceId);
   let body;await createCommerceCheckoutSession({env,product:selected,order,customerId:'cus_'+currency,origin:'https://phios.test',locale:'en',idempotencyKey:'checkout-'+currency,fetcher:async(url,opts)=>{body=new URLSearchParams(opts.body);return Response.json({id:'cs_test_'+currency,livemode:false});}});
   assert.equal(body.get('line_items[0][price]'),selected.qaPriceId);assert.equal(body.get('mode'),'subscription');
   await fulfillCommerceOrder({env,order,session:{id:'cs_test_'+currency,payment_status:'paid',payment_intent:null,customer:'cus_'+currency},clock});
@@ -68,8 +92,8 @@ import {commerceApi} from '../../functions/commerce/commerce-stripe-api.js';
 test('USD catalogue exposes fixed prices but preserves unready storage and product gates',async()=>{
  const response=await commerceApi({request:new Request('https://getphios.com/api/commerce-catalog?currency=USD'),env:{STRIPE_ENVIRONMENT:'QA'}},'catalog');
  assert.equal(response.status,200);const data=await response.json();assert.equal(data.salesCurrency,'USD');
- const member=data.products.find(p=>p.productId==='COM-SUBSCRIPTION-MONTHLY');assert.equal(member.currency,'USD');assert.equal(member.amountMinor,500);assert.equal(member.checkoutAvailable,false);
- assert.equal(data.products.some(p=>Object.hasOwn(p,'currencyPriceBindings')),false);assert.equal(data.products.filter(p=>p.category==='ACADEMY').length,9);for(const p of data.products.filter(p=>p.category==='ACADEMY')){assert.equal(p.academyLanguageOffers.length,2);assert(p.titleZh);assert.equal(p.academyLanguageOffers.every(o=>o.checkoutAvailable===false),true);}
+ const member=data.products.find(p=>p.productId==='COM-SUBSCRIPTION-MONTHLY');assert.equal(member.currency,'USD');assert.equal(member.amountMinor,900);assert.equal(member.checkoutAvailable,false);
+ assert.equal(data.products.some(p=>Object.hasOwn(p,'currencyPriceBindings')),false);assert.equal(data.products.filter(p=>p.category==='ACADEMY').length,8);assert(!data.products.some(p=>['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].includes(p.productId)));for(const p of data.products.filter(p=>p.category==='ACADEMY')){assert.equal(p.academyLanguageOffers.length,2);assert(p.titleZh);assert.equal(p.academyLanguageOffers.every(o=>o.checkoutAvailable===false),true);}
  for(const p of data.products)assert.equal(p.checkoutAvailable,false);
 });
 import {commerceReportQuote,validateOrderReportPresentation} from '../../functions/commerce/report-presentation.js';

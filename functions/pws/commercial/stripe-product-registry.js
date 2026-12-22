@@ -1,3 +1,4 @@
+import {MONTHLY_MEMBERSHIP} from './commerce-economics-policy.js';
 import {validateOrderReportPresentation} from '../../commerce/report-presentation.js';
 import academyCatalog from '../../../content/academy/academy-learning-runtime/registries/video-catalog-presentation-v1.json';
 import {commerceStripeProduct} from '../../commerce/commerce-environment.js';
@@ -64,7 +65,7 @@ const rows = [
     "category": "MEMBERSHIP",
     "billingType": "RECURRING",
     "currency": "MYR",
-    "amountMinor": 1900,
+    "amountMinor": MONTHLY_MEMBERSHIP.prices.MYR,
     "qaProductId": "prod_VHPt9J27xVQl7q",
     "qaPriceId": "price_1UGr3lBEKXJyHMkKOuDD7NVR",
     "liveProductId": null,
@@ -695,9 +696,9 @@ for(const [id,stripeProductId,priceId,amountMinor] of [['COM-REPORT-FINANCIAL-FU
 // Exact optional-language metadata10 MYR/3 USD read back on these existing Report products.
 for(const id of ['COM-REPORT-NUMEROLOGY-FULL','COM-REPORT-BUNDLE-2','COM-REPORT-BUNDLE-3'])Object.assign(rows.find(p=>p.productId===id),{multilingualPricingVersion:'MULTILINGUAL-COMMERCIAL-R1'});
 // Fresh complete-catalogue readback; missing/ambiguous or wrong billing-type Prices are excluded.
-for(const [id,parent,myrPrice,usdPrice,amountMinor,billingType] of [["COM-SERVICE-NATURAL-HEALER","prod_VUXkk1ytXyTT4U","price_1UTYehB2F823WiPttQXKtgBk","price_1UnEfyB2F823WiPtSVPqs4ks",3500,"ONE_TIME"],["COM-SERVICE-FINANCIAL-CONSULTATION","prod_VUXk4TXHxtAqn4","price_1UTYeeB2F823WiPtAAwbuEu2","price_1UnEgfB2F823WiPtM4vh0Cjh",3500,"ONE_TIME"],["COM-SUBSCRIPTION-MONTHLY","prod_VUHoL62yNPfzV3","price_1UTJEhB2F823WiPtompiBRH9","price_1UnFb5B2F823WiPtjCHbvv1y",500,"RECURRING"],["COM-REPORT-FINANCIAL-FULL","prod_VPJ4q0LXYLPP8r","price_1UOUSMB2F823WiPtpl7bImdp","price_1UnGwWB2F823WiPt6bx0PSeh",1900,"ONE_TIME"],["COM-REPORT-BUNDLE-3","prod_VPJ4zopAwg8TIz","price_1UOUSYB2F823WiPt00lgUYPL","price_1UnFclB2F823WiPttlsRm76W",5900,"ONE_TIME"],["COM-REPORT-CROSS-FULL","prod_VPJ4aV0LP68Jxa","price_1UOUSGB2F823WiPtatkNT3Xh","price_1UnH09B2F823WiPtBeakEiDy",10900,"ONE_TIME"],["COM-REPORT-NUMEROLOGY-FULL","prod_VPJ4jMMlGcq5nb","price_1UOUSBB2F823WiPt2hxQlc7l","price_1UnH1EB2F823WiPt8A0qBj0O",1900,"ONE_TIME"],["COM-READING-TAROT-FULL","prod_VPJ4giIEyqQNex","price_1UOUSjB2F823WiPtXqfaEJzI","price_1UnFc4B2F823WiPtsA4IFk6D",500,"ONE_TIME"],["COM-READING-ICHING-FULL","prod_VPJ48RwrcxQ47Z","price_1UOUSpB2F823WiPt5BqiZDsC","price_1UnFbcB2F823WiPtcAUMp4Zl",1500,"ONE_TIME"],["COM-BUSINESS-SNAPSHOT","prod_VosiUTVEwX4qJb","price_1UnEx9B2F823WiPtxDIsvmSX","price_1UnExdB2F823WiPtzHHEDpK1",3900,"ONE_TIME"]]) {
+for(const [id,parent,myrPrice,usdPrice,amountMinor,billingType] of [["COM-SERVICE-NATURAL-HEALER","prod_VUXkk1ytXyTT4U","price_1UTYehB2F823WiPttQXKtgBk","price_1UnEfyB2F823WiPtSVPqs4ks",3500,"ONE_TIME"],["COM-SERVICE-FINANCIAL-CONSULTATION","prod_VUXk4TXHxtAqn4","price_1UTYeeB2F823WiPtAAwbuEu2","price_1UnEgfB2F823WiPtM4vh0Cjh",3500,"ONE_TIME"],["COM-SUBSCRIPTION-MONTHLY","prod_VUHoL62yNPfzV3","price_1UTJEhB2F823WiPtompiBRH9","price_1UnFb5B2F823WiPtjCHbvv1y",MONTHLY_MEMBERSHIP.prices.USD,"RECURRING"],["COM-REPORT-FINANCIAL-FULL","prod_VPJ4q0LXYLPP8r","price_1UOUSMB2F823WiPtpl7bImdp","price_1UnGwWB2F823WiPt6bx0PSeh",1900,"ONE_TIME"],["COM-REPORT-BUNDLE-3","prod_VPJ4zopAwg8TIz","price_1UOUSYB2F823WiPt00lgUYPL","price_1UnFclB2F823WiPttlsRm76W",5900,"ONE_TIME"],["COM-REPORT-CROSS-FULL","prod_VPJ4aV0LP68Jxa","price_1UOUSGB2F823WiPtatkNT3Xh","price_1UnH09B2F823WiPtBeakEiDy",10900,"ONE_TIME"],["COM-REPORT-NUMEROLOGY-FULL","prod_VPJ4jMMlGcq5nb","price_1UOUSBB2F823WiPt2hxQlc7l","price_1UnH1EB2F823WiPt8A0qBj0O",1900,"ONE_TIME"],["COM-READING-TAROT-FULL","prod_VPJ4giIEyqQNex","price_1UOUSjB2F823WiPtXqfaEJzI","price_1UnFc4B2F823WiPtsA4IFk6D",500,"ONE_TIME"],["COM-READING-ICHING-FULL","prod_VPJ48RwrcxQ47Z","price_1UOUSpB2F823WiPt5BqiZDsC","price_1UnFbcB2F823WiPtcAUMp4Zl",1500,"ONE_TIME"],["COM-BUSINESS-SNAPSHOT","prod_VosiUTVEwX4qJb","price_1UnEx9B2F823WiPtxDIsvmSX","price_1UnExdB2F823WiPtzHHEDpK1",3900,"ONE_TIME"]]) {
  const p=rows.find(p=>p.productId===id);if(p.liveProductId&&p.liveProductId!==parent)throw Error('GLOBAL_PRODUCT_PARENT_CONFLICT');if(!p.liveProductId)p.liveProductId=parent;if(!p.livePriceId)p.livePriceId=myrPrice;
- p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,LIVE:Object.freeze({USD:Object.freeze({environment:'LIVE',currency:'USD',stripeProductId:parent,priceId:usdPrice,amountMinor,billingType,...(billingType==='RECURRING'?{interval:'month',intervalCount:1}:{}),verified:true,evidenceRef:'GLOBAL_MULTILINGUAL_COMPLETE_CATALOGUE_READBACK_20261216'})})});
+ p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,LIVE:Object.freeze({USD:Object.freeze({environment:'LIVE',currency:'USD',stripeProductId:parent,priceId:usdPrice,amountMinor,billingType,...(billingType==='RECURRING'?{interval:'month',intervalCount:1}:{}),verified:true,evidenceRef:id===MONTHLY_MEMBERSHIP.productId?'R3_MONTHLY_TARGETED_GET_20261223':'GLOBAL_MULTILINGUAL_COMPLETE_CATALOGUE_READBACK_20261216'})})});
 }
 // R3 · read-only PHI OS catalogue receipt, 2026-12-22. No change to sale selection.
 for(const [id,parent,priceId,amountMinor] of [
@@ -719,6 +720,13 @@ for(const [id,parent,priceId,amountMinor] of [
 for(const p of rows.filter(p=>p.category==='ACADEMY')){const course=academyCatalog.items.find(c=>c.id===p.courseId);if(!course)throw Error('ACADEMY_CANONICAL_COURSE_MISSING');Object.assign(p,{catalogVisible:true,title:course.titleEn,titleZh:course.titleZh});}
 // Exact existing QA Financial product; USD19 Price created once after absence readback. No delivery admission.
 {const p=rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL');p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,QA:Object.freeze({USD:Object.freeze({environment:'QA',currency:'USD',stripeProductId:'prod_VHPtDLeg1UajcN',priceId:'price_1UnIfiBEKXJyHMkKFnic8PlY',amountMinor:1900,billingType:'ONE_TIME',verified:true,evidenceRef:'FINANCIAL_QA_USD19_PRICE_20261216'})})});}
+const monthly=rows.find(p=>p.productId===MONTHLY_MEMBERSHIP.productId);
+Object.assign(monthly,{pricingVersion:MONTHLY_MEMBERSHIP.version,interval:'month',intervalCount:1,
+ includedCapabilities:MONTHLY_MEMBERSHIP.included});
+// Keep archived products resolvable for existing orders. Exclude new sales.
+for(const p of rows.filter(p=>['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].includes(p.productId))){
+ Object.assign(p,{catalogVisible:false,checkoutBlockedReason:'COMMERCE_PRODUCT_RETIRED'});
+}
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze({...row,...(row.currency==='MYR'?{currencyPrices:productSalesPrices(row),salesPricingVersion:GLOBAL_PRICING_VERSION,primarySalesCurrency:'USD'}:{})})));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);
@@ -1121,6 +1129,18 @@ const historicalRows=[
   }
 ];
 export function commerceOrderProduct(order){
+ // Price IDs coincide across two catalogue snapshots. Resolve only from the
+ // stored order's environment, currency, provider ID and exact paid amount.
+ if(order?.product_id===MONTHLY_MEMBERSHIP.productId&&!JSON.parse(order.context_json||'{}').continuityRefill){
+  const p=commerceProduct(order.product_id),env=order.environment,cc=order.currency;
+  if(!['LIVE','QA'].includes(env)||!['MYR','USD'].includes(cc))throw Error('MEMBERSHIP_ORDER_SCOPE');
+  const historical=order.amount_minor===(cc==='USD'?500:1900);
+  const priceId=cc==='USD'?p.currencyPriceBindings[env].USD.priceId:env==='LIVE'?p.livePriceId:p.qaPriceId;
+  if(order.qa_price_id!==priceId||!historical&&order.amount_minor!==MONTHLY_MEMBERSHIP.prices[cc])throw Error('MEMBERSHIP_ORDER_MISMATCH');
+  return Object.freeze({...p,amountMinor:order.amount_minor,currency:cc,qaPriceId:priceId,
+   qaProductId:env==='LIVE'?p.liveProductId:p.qaProductId,
+   pricingVersion:historical?'MONTHLY_LEGACY':p.pricingVersion});
+ }
  if(order?.product_id==='COM-REPORT-CROSS-FULL'){
   const previous=order.environment==='LIVE'?commerceStripeProduct(previousCrossProduct,'LIVE'):previousCrossProduct;
   if(order.qa_price_id===previous.qaPriceId&&order.amount_minor===previous.amountMinor)return previous;
