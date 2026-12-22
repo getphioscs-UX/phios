@@ -43,6 +43,11 @@ export function financialServiceScopeBytes(file,expected){
   for(const key of ['historicalRecordsRewritten','humanAcceptanceGranted','productionActivated','commercialAdmissionGranted','serviceActivationGranted','newVisualAuthorityCreated'])assert.equal(record[key],false);
   assert.equal(record.previousSha256,expected);const before=fs.readFileSync(record.previousPath);assert.equal(hash(before),expected,'Financial predecessor snapshot drift');
   assert.equal(hash(current),record.sha256,'Unregistered financial service-scope markup');
+  return validateFinancialServiceMarkup(current,before,record);
+}
+
+// Validate the public section after physical source and predecessor verification.
+export function validateFinancialServiceMarkup(current,before,record){
   const document=parseHTML(current.toString()).document,prior=parseHTML(before.toString()).document;
   const sections=document.querySelectorAll('section#business-services');assert.equal(sections.length,1);const section=sections[0];
   assert.equal(hash(Buffer.from(section.outerHTML)),record.businessSectionSha256);assert.equal(section.querySelectorAll('form,input,textarea,select').length,0,'Public service section cannot collect private records');

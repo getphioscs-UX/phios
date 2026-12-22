@@ -74,13 +74,112 @@ function bookCiInput(path,bytes){
  assert.equal(sha(before),'b87e1a32db62a5d6ff3479a26ffae2c5a6297790568f8c3a9c8d03e75468f4ac','BOOK_CI_PREDECESSOR_DRIFT');
  return before;
 }
+// WS-08: only these exact post-PR33 bytes may enter the previous World audit.
+// The existing row.currentSHA256 comparison still authenticates the prior bytes.
+const academySuccessors=new Map(Object.entries({
+  "assets/customer-ui/js/surfaces/academy-video-catalog-r1.js": "7851c60cafbd99b59ca5e0e0475394e0ec09cd2474aa14b9120d8743faf12d51",
+  "content/academy/academy-learning-runtime/registries/video-catalog-presentation-v1.json": "0addf22265d3c16417e7deb6b02b4be61a44153c1aa5fb727dcd0945a825bc2b",
+  "scripts/lib/home-books-cx-exact-source-reception-r1.mjs": "19ad783c25f9227873e06dbc7708f2c10ef5ae398c676d20d0a71477cdb47546"
+}));
+const academyArchive=new Map();
+function academyPhysical(path,physical){
+ const expected=academySuccessors.get(path);
+ if(!expected)return physical;
+ assert.equal(sha(physical),expected,'ACADEMY_R3_PHYSICAL_DRIFT:'+path);
+ if(!academyArchive.has(path))academyArchive.set(path,execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+path]));
+ return academyArchive.get(path);
+}
+// Fixed runtime identities, ordered as WS-08 R3, WS-09 RA-2 and WS-09 RA-3A.
+// 2b9adb1c88efe9e6f671f71aa7fd1f11258bea2e
+// fc64793b0e0c2b2502c4727a475ef20f284eb587
+// 6d1adc719a22a7d1ee9c9f648cc11173f7fc3fca
+// Only the four paths with frozen CX or Four-perspective inputs are projected.
+const realityPins=new Map([
+ ['assets/customer-ui/js/account-session-signal.js',[
+  'bc95432e02a286e59f49d26198c5be51620914c6214ef35e505cc8ff2873ce84',
+  'bc95432e02a286e59f49d26198c5be51620914c6214ef35e505cc8ff2873ce84',
+  '5bcd847f3b7164852d8f370734290117ac85c2343e5b1f143202616c09db21a7'
+ ]],
+ ['assets/customer-ui/js/navigation-handoff.js',[
+  '5c6bdf3e072825f3b7988a31fc40b9a5b9e19791fa8e92478d946b0a07b2a5ba',
+  '5c6bdf3e072825f3b7988a31fc40b9a5b9e19791fa8e92478d946b0a07b2a5ba',
+  'f8cc94d9a7fef02725b7a376a2a011de61951ad63d71429ae87a021b1838c8c3'
+ ]],
+ ['assets/customer-ui/js/surfaces/account-auth.js',[
+  'd289c8e26e841373e92787e6104702fe1238d716c14ddddd247c245c23b6ee06',
+  'd289c8e26e841373e92787e6104702fe1238d716c14ddddd247c245c23b6ee06',
+  'a00c3f0a7378e4a84ff2b42b0e8ee5507e1438618e092456f64878a8e453354b'
+ ]],
+ ['assets/customer-ui/js/surfaces/my-reality.js',[
+  'eccfedcb2904d9c33e8daf9f94cb73d512af694b5114e64d4a385d0fa60ba0cf',
+  '6a0f627b71ce4b7d8c8257895fedf4d38f7890efa59cebf3798b60fbf371a648',
+  '3eaeb8ccd0538757f88f1cb73e1f827707badf188aea32c5b2fd1dce47e6fb6b'
+ ]],
+ ['assets/customer-ui/js/surfaces/runtime-ui.js',[
+  '2bd62168a6ac10432f02aeec307e9fcc64a02bbdf3f1632a4218bac9be921f6e',
+  '2bd62168a6ac10432f02aeec307e9fcc64a02bbdf3f1632a4218bac9be921f6e',
+  'fd44facaf75be2836ba8a0f37a8c88af4647c36c4b79f52524e0f9c83aa205a8'
+ ]],
+ ['assets/customer-ui/js/surfaces/self-source-picker-r1.js',[
+  'c0596655946306f8d3ae3c506eaafd70cacb0e3f888b6dcf13a517d39f468d9f',
+  '46a1eeda60147f144bfb0b951675259ac1aa5817226233c2664aa07f0d413d1a',
+  'faf00c0aca17de4b46faeb7c12102c9f1b668f412979c47c13eb3eca332c6f40'
+ ]],
+ ['assets/customer-ui/js/surfaces/subject-workspace-r1.js',[
+  '766e30608a00fbb1435340a0597df58e282de0dfcc604519f5166938e7e41978',
+  '4127279c646752a89ffff773d1e13465f755083bc47dcf8315296b4478e8747a',
+  '797d7debbfc2c81e73b4f7ba67952ea81ce81f62eed4bac3922a868980a1c1df'
+ ]],
+ ['functions/account/oidc-auth.js',[
+  '5b8a676f707b7ffbbd15af10d09ea9df6b3918d8d9823747a1725c593b3703db',
+  '5b8a676f707b7ffbbd15af10d09ea9df6b3918d8d9823747a1725c593b3703db',
+  'c95597be323c22327e651bc842de7a7e7414ced0e86098d238b27bfa353f0ed3'
+ ]],
+ ['functions/api/_middleware.js',[
+  '29d2fed9f0b115929db13d9c4f6bf32bd61b21c44bb3288ee45a8c8df36d84b0',
+  '29d2fed9f0b115929db13d9c4f6bf32bd61b21c44bb3288ee45a8c8df36d84b0',
+  '4355ebf1d74e4cf250db05483a16ff0e80726b1ac7002dfdef64744cf159f512'
+ ]]
+]);
+const realityFrozen=new Set([
+ 'assets/customer-ui/js/navigation-handoff.js',
+ 'assets/customer-ui/js/surfaces/my-reality.js',
+ 'assets/customer-ui/js/surfaces/subject-workspace-r1.js',
+ 'functions/account/oidc-auth.js'
+]);
+const realityAnchor='assets/customer-ui/js/surfaces/my-reality.js';
+const priorReality=new Map();
+function realityAuditInput(path,bytes,readPhysical){
+ const anchor=sha(readPhysical(realityAnchor));
+ const revision=realityPins.get(realityAnchor).indexOf(anchor);
+ assert.notEqual(revision,-1,'REALITY_PHYSICAL_DRIFT:'+realityAnchor);
+ for(const [file,pins] of realityPins){
+  if(file===realityAnchor)continue;
+  assert.equal(sha(readPhysical(file)),pins[revision],
+   (file===path?'REALITY_PHYSICAL_DRIFT:':'REALITY_SET_DRIFT:')+file);
+ }
+ const versions=realityPins.get(path);
+ const digest=sha(bytes);
+ // Unknown inputs remain unchanged for downstream hash refusal. A recognized
+ // successor must always have the corresponding physical files on disk.
+ if(digest===versions[0]||!versions.includes(digest))return bytes;
+ assert.equal(digest,versions[revision],'REALITY_UNBACKED_SUCCESSOR:'+path);
+ if(!realityFrozen.has(path))return bytes;
+ if(!priorReality.has(path)){
+  const prior=execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+path]);
+  assert.equal(sha(prior),versions[0],'REALITY_ORIGINAL_DRIFT:'+path);
+  priorReality.set(path,prior);
+ }
+ return Buffer.from(priorReality.get(path));
+}
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ if(realityPins.has(path))return realityAuditInput(path,bytes,readPhysical);
  if(path===bookCheck){
   const before=bookCiInput(path,readPhysical(path));
   return sha(bytes)===bookDigest?before:bytes;
  }
  const row=rows.get(path);if(!row)return bytes;const physical=readPhysical(path);
- const predecessor=presentationPredecessor(path,physical);
+ const predecessor=presentationPredecessor(path,academyPhysical(path,physical));
  if(Object.hasOwn(presentationChanges,path))assert.notEqual(predecessor,physical,'WORLD_PRESENTATION_CHANGE_MISSING:'+path);
  assert.equal(sha(predecessor),row.currentSHA256,'WORLD_PUBLIC_PHYSICAL_SOURCE_DRIFT:'+path);
  if(sha(bytes)===sha(physical))bytes=predecessor;

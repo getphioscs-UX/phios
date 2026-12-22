@@ -1,8 +1,8 @@
-import {FINANCE_R3_ASSETS} from './publication-r3-contract.js';
+import {FINANCE_R3_ASSETS,FINANCE_FRONT_V2} from './publication-r3-contract.js';
 import {sha256Hex} from '../../document-assembly/digest.js';
-export async function loadFinancialR3Assets(context){
+export async function loadFinancialR3Assets(context,{front=false}={}){
  const output={};
- for(const [key,asset]of Object.entries(FINANCE_R3_ASSETS)){
+ for(const [key,asset]of Object.entries(front?{body:FINANCE_R3_ASSETS.body,...FINANCE_FRONT_V2}:FINANCE_R3_ASSETS)){
   const response=await context.env.ASSETS.fetch(new Request(new URL(asset.localPath,context.request.url)));
   if(!response.ok)throw Error('FINANCE_R3_APPROVED_ASSET_UNAVAILABLE');
   const bytes=new Uint8Array(await response.arrayBuffer());

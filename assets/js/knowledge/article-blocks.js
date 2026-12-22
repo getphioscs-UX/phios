@@ -1,3 +1,5 @@
+import { withReadingEdition } from './article-editions.js';
+import { bindIllustratedArticle } from './article-assets.js';
 import {
   ARTICLE_RENDER_ERROR_CODES,
   ArticleRenderError,
@@ -324,6 +326,10 @@ export function normalizeArticleForRenderer(article) {
     );
   }
 
+  const reading = withReadingEdition(article);
+  if (reading !== article) assertSafePublicValue(reading);
+  article = reading;
+  bindIllustratedArticle(article);
   return {
     ...article,
     title: requiredText(article.title, 'article_title'),

@@ -32,3 +32,24 @@ const freeIds=['cover','overview','executive','income','allocation','protection'
 const freeTitles={income:{'zh-Hans':'财务分析概览',en:'Financial analysis overview'},allocation:{'zh-Hans':'资源规划概览',en:'Resource planning overview'},protection:{'zh-Hans':'风险评估概览',en:'Risk assessment overview'},priorities:{'zh-Hans':'行动路径概览',en:'Strategic next steps overview'}};
 export const FINANCE_R3_FREE_PAGES=freeIds.map((id,i)=>({...FINANCE_R3_PAID_PAGES.find(p=>p.id===id),...(freeTitles[id]?{title:freeTitles[id]}:{}),page:i+1,visibility:['FREE'],deepeningSlots:[],condensed:true}));
 export function financeR3PageMap(tier){if(!['FREE','PAID'].includes(tier))throw Error('FINANCE_R3_TIER_INVALID');return structuredClone(tier==='FREE'?FINANCE_R3_FREE_PAGES:FINANCE_R3_PAID_PAGES);}
+
+export const FINANCE_FRONT_V2=Object.freeze({
+  "title": {
+    "localPath": "/assets/reports/financial/recorded/RPT-FINANCIAL-P01-COVER-v2-bilingual.webp",
+    "width": 1055,
+    "height": 1491,
+    "sha256": "8ab1004963ab56530c423bea3799dee6bffabd848b59b585d00534eed8b4cd60"
+  },
+  "summary": {
+    "localPath": "/assets/reports/financial/recorded/RPT-FINANCIAL-P02-OVERVIEW-v2-bilingual.webp",
+    "width": 1055,
+    "height": 1491,
+    "sha256": "883e9c6b1eedf9bdb8ce175c266c2f0c42b52013a2c6e11e923394a8ea9f8d30"
+  },
+  "guide": {
+    "localPath": "/assets/reports/financial/recorded/RPT-FINANCIAL-P03-LENS-READING-GUIDE-v2-bilingual.webp",
+    "width": 1055,
+    "height": 1491,
+    "sha256": "35a779c52a3bb4e86240f152e99277aa1dfa04422834154e8591f21bffc6a92f"
+  }
+});
