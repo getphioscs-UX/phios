@@ -221,3 +221,49 @@ void installSubjectWorkspace();
 
 
 void installSelfSourcePicker();
+
+// A public perspective only supplies a reading prompt. Never select an account or subject from it.
+{
+ const prompts={
+ "personal": [
+  ["Personal", "个人"],
+  ["What matters to me now?", "现在对我最重要的是什么？"]
+ ],
+ "family": [
+  ["Family", "家庭"],
+  ["What needs to be discussed together?", "有哪些事情需要一起讨论？"]
+ ],
+ "team": [
+  ["Team", "团队"],
+  ["What must be delivered, for whom, and by when? Describe what a usable result looks like. Finishing individual tasks does not by itself show that the shared goal was reached.", "要为谁、在什么时候交付什么？先描述怎样才算可以使用的成果。个人任务完成，不等于共同目标已经达成。"]
+ ],
+ "business": [
+  ["Business", "企业"],
+  ["Where does value actually come from?", "价值从哪里产生？"]
+ ],
+ "institution": [
+  ["Institution", "机构"],
+  ["Who needs the service?", "服务对象与需要"]
+ ],
+ "country": [
+  ["Country", "国家"],
+  ["Which country and year are we discussing?", "正在讨论哪个国家与年份？"]
+ ]
+};
+ const key=new URL(location.href).searchParams.get('perspective');
+ const journey=document.querySelector('[data-professional-journey]');
+ if(journey&&Object.hasOwn(prompts,key)){
+  const [name,question]=prompts[key];
+  const panel=document.createElement('aside');
+  panel.dataset.perspectivePrompt=key;
+  const back=document.createElement('a'),prompt=document.createElement('p'),scope=document.createElement('p');
+  function renderPrompt(){
+   back.href='/subjects/'+key+'/?locale='+locale();
+   back.textContent='← '+tr(...name);
+   prompt.textContent=tr(...question);
+   scope.textContent=tr('This question is for reflection. Your workspace and permissions stay unchanged. Only use information you may access.','此问题仅供思考。当前工作区和权限保持不变，请仅使用获授权的资料。');
+  }
+  panel.append(back,prompt,scope);journey.prepend(panel);
+  renderPrompt();reRenderOnLocale(renderPrompt);
+ }
+}

@@ -91,8 +91,86 @@ function renderCatalog(){
 
 function render(){
  renderStaticCopy();
- renderSubjects();renderTools();renderCatalog();
+ renderSubjects();renderPerspectiveOverview();renderTools();renderCatalog();
 }
 $('#heroImage').src=assets.hero;$('#mobileHeroSource').srcset=assets.heroMobile;
 
 disposeEarlyLocale();onLocaleChange(render);render();
+
+// Keep the six official routes and shared home catalog. No embedded artwork.
+function renderPerspectiveOverview(){
+ const overview=$('#six-perspectives');
+ const [heading,intro,figureTitle,explanation,alt,caption,open,example,detail]=[
+ ["One Real World. Six Perspectives.", "一个真实世界，六种观察视角。"],
+ ["Explore the same world through six interconnected perspectives.", "从六个相互连接的视角，探索同一个真实世界。"],
+ ["One situation, different viewpoints", "同一现实，不同观察视角"],
+ ["Each perspective reads different facts and responsibilities. They complement one another; none is a higher level or a ranking.", "不同视角理解的事实与责任不同。它们相互补充，并不是等级或排名。"],
+ ["One situation and its connected perspectives", "一个处境与相互连接的视角"],
+ ["Six perspectives can reveal different conditions without replacing the facts of the situation.", "六种视角帮助理解不同条件，而不能取代现实事实。"],
+ ["View original figure ↗", "查看原图 ↗"],
+ ["One situation. Six questions.", "同一现实，六种问题。"],
+ ["Example: relocating for work may affect several realities at once. Explore the relevant lens without assuming the answer is the same for everyone.", "例如跨境工作可能同时改变多个现实条件。选择不同观察视角，但不假设每个人的答案都一样。"]
+];
+ const copy=pair=>pair[lang==='en'?0:1];
+ overview.querySelector('h2').textContent=copy(heading);
+ overview.querySelector('p').textContent=copy(intro);
+ const panel=document.createElement('details');
+ panel.dataset.perspectiveOverview='';
+ panel.style.cssText='padding:1.2rem 0;line-height:1.6';
+ const summary=document.createElement('summary');
+ summary.style.cssText='cursor:pointer;font-size:1.2rem;font-weight:600';
+ summary.textContent=copy(figureTitle);
+ const note=document.createElement('p');note.textContent=copy(explanation);
+ const picture=document.createElement('a');
+ const image=document.createElement('img');
+ picture.href=image.src=resolveCustomerAssetFromRegistry(registry,'PLAN-CROSS-01').publicUrl;
+ picture.target='_blank';picture.rel='noopener';
+ image.alt=copy(alt);image.loading='lazy';image.width=1586;image.height=992;
+ image.style.cssText='display:block;width:100%;max-width:900px;height:auto;margin:auto';
+ picture.append(image,copy(open));
+ const description=document.createElement('p');description.textContent=copy(caption);
+ const title=document.createElement('h3');title.textContent=copy(example);
+ const explanationText=document.createElement('p');explanationText.textContent=copy(detail);
+ const choices=document.createElement('div');choices.className='subject-grid';
+ for(const [key,name,scope] of [
+ [
+  "personal",
+  ["Personal", "个人"],
+  ["Career, time, income and personal choices", "职业、时间、收入与个人选择"]
+ ],
+ [
+  "family",
+  ["Family", "家庭"],
+  ["Household commitments, care and shared resources", "家庭承诺、照顾与共同资源"]
+ ],
+ [
+  "team",
+  ["Team", "团队"],
+  ["Work handoffs, roles and decision authority", "协作交接、职责及决定权"]
+ ],
+ [
+  "business",
+  ["Business", "企业"],
+  ["Operating costs, people and value creation", "经营成本、人员与价值创造"]
+ ],
+ [
+  "institution",
+  ["Institution", "机构"],
+  ["Services, access requirements and responsibilities", "服务、准入条件与职责"]
+ ],
+ [
+  "country",
+  ["Country", "国家"],
+  ["Public evidence, employment and social conditions", "公共证据、就业与社会条件"]
+ ]
+]){
+  const item=a('','/subjects/'+key+'/','subject');
+  const body=document.createElement('div');body.className='subject-body';
+  const h=document.createElement('h3');h.textContent=copy(name)+' →';
+  const p=document.createElement('p');p.textContent=copy(scope);
+  body.append(h,p);item.append(body);choices.append(item);
+ }
+ panel.append(summary,note,picture,description,title,explanationText,choices);
+ const prior=overview.querySelector('[data-perspective-overview]');
+ if(prior){panel.open=prior.open;prior.replaceWith(panel);}else overview.append(panel);
+}

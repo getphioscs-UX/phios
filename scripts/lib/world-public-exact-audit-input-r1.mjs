@@ -172,7 +172,51 @@ function realityAuditInput(path,bytes,readPhysical){
  }
  return Buffer.from(priorReality.get(path));
 }
+// Owner Six Perspectives Integrated CX R2 · 2062d95db4c5e989f299f5e32c475e006e3d13901efa8b506b346df04f22b93a
+// Reconstruct the exact earlier presentation only for historical checks.
+// Refuse any other physical revision, including a partial rollback.
+const perspectivePins=new Map([
+ [
+  "assets/customer-ui/js/six-perspectives-cx-r2.js",
+  [
+   "ef4f16b4600d8b7fa485380b530a2f800e93efc60e3a90057f053434e306aa81",
+   "838ab5c3b1cb95ca484a1ef210223c14b17ef4880cba837d5a2b96bdb6beb44f"
+  ]
+ ],
+ [
+  "assets/customer-ui/js/surfaces/home-cx-r2.js",
+  [
+   "39e591c8b428fc5c958ae197a84ba031bfb69d15d81e2e1511e58ae12df3a0a7",
+   "9047cf1b31c2df64ed441437b15fdf5ed6139f902d7fad4f1869147abff3fd1b"
+  ]
+ ],
+ [
+  "assets/customer-ui/js/surfaces/my-reality.js",
+  [
+   "eccfedcb2904d9c33e8daf9f94cb73d512af694b5114e64d4a385d0fa60ba0cf",
+   "6dfc8abc866e43cafa9f8c7991de24a91195aaf1405bceb3d407287bb39216a0"
+  ]
+ ]
+]);
+const perspectiveOriginals=new Map();
+function perspectivePrior(file,input){
+ const pins=perspectivePins.get(file);
+ if(!pins)return input;
+ assert.equal(sha(input),pins[1],(file===realityAnchor?'REALITY_PHYSICAL_DRIFT:':'INTEGRATED_PERSPECTIVE_DRIFT:')+file);
+ if(!perspectiveOriginals.has(file)){
+  const old=execFileSync('git',['show','2628da71f7782c09dd2f2bf34ce916100ee6f921:'+file]);
+  assert.equal(sha(old),pins[0],'INTEGRATED_PERSPECTIVE_BASE_DRIFT:'+file);
+  perspectiveOriginals.set(file,old);
+ }
+ return Buffer.from(perspectiveOriginals.get(file));
+}
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ const physicalReader=readPhysical;
+ readPhysical=file=>perspectivePrior(file,physicalReader(file));
+ if(perspectivePins.has(path)){
+  const prior=readPhysical(path);
+  if(sha(bytes)===perspectivePins.get(path)[1])bytes=prior;
+ }
  if(realityPins.has(path))return realityAuditInput(path,bytes,readPhysical);
  if(path===bookCheck){
   const before=bookCiInput(path,readPhysical(path));
