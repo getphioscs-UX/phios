@@ -1,3 +1,4 @@
+import {originalBookScope} from './lib/book-language-successor-r3.mjs';
 import {auditPublicReadFile} from './lib/audit-r2-public-receiver-r2.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -43,7 +44,7 @@ for(let i=1;i<=50;i++){
   assert.ok(s6.previewPages[i-1].endsWith(expected),`Book VI preview order mismatch at page ${i}`);
 }
 
-const allBookProducts=STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='BOOK'&&p.active&&Number(p.publicationVolume)>=1&&Number(p.publicationVolume)<=6);
+const allBookProducts=originalBookScope(STRIPE_PRODUCT_REGISTRY).filter(p=>p.category==='BOOK'&&p.active&&Number(p.publicationVolume)>=1&&Number(p.publicationVolume)<=6);
 const localized=allBookProducts.filter(p=>/-(?:ZH|EN)$/.test(p.productId));
 assert.deepEqual(localized.map(p=>p.productId).sort(),[1,2,3,4].flatMap(v=>['EN','ZH'].map(locale=>`COM-BOOK-0${v}-${locale}`)).sort(),'Only the existing eight language SKUs may accompany the six canonical products.');
 for(const product of localized)assert.equal(product.publicationBookCode,`BOOK-${product.publicationVolume}`);

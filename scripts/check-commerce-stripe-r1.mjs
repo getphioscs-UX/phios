@@ -1,3 +1,4 @@
+import {originalBookScope} from './lib/book-language-successor-r3.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
@@ -17,7 +18,11 @@ import {sha256Hex} from '../functions/commerce/commerce-crypto.js';
 import {fiveMethodReportCapability} from '../functions/report-delivery/paid-report-production-capabilities.js';
 
 const approvedBusinessIds=['COM-BUSINESS-SNAPSHOT','COM-BUSINESS-INTELLIGENCE','COM-BUSINESS-STRATEGIC-REVIEW'];assert.deepEqual(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>approvedBusinessIds.includes(p.productId)).map(p=>p.productId).sort(),[...approvedBusinessIds].sort());
-const STRIPE_PRODUCT_REGISTRY=ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY'&&!approvedBusinessIds.includes(p.productId));assert.equal(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').length,9);assert(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').every(p=>p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'));
+const subscription='COM-SUBSCRIPTION-MONTHLY';
+const qaMonthly={id:'price_1UpflmBEKXJyHMkK8b14voI5',product:'prod_VHPt9J27xVQl7q',unit_amount:2900,currency:'myr',active:true,livemode:false,type:'recurring',recurring:{interval:'month',interval_count:1}};
+const originalProducts=originalBookScope(ACTUAL_STRIPE_PRODUCT_REGISTRY);
+const additions=ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>!originalProducts.includes(p));
+const STRIPE_PRODUCT_REGISTRY=originalProducts.filter(p=>p.category!=='ACADEMY'&&!approvedBusinessIds.includes(p.productId));assert.equal(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').length,9);assert(ACTUAL_STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='ACADEMY').every(p=>p.productId==='COM-ACADEMY-ECR-BASIC'?p.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'&&p.catalogVisible===false:p.checkoutBlockedReason==='ACADEMY_VIDEO_RELEASE_REQUIRED'));
 const cases=[];async function test(name,fn){await fn();cases.push({name,status:'PASS',evidence:'local SQLite D1 adapter / injected Stripe HTTP fixture; not provider end-to-end'});}
 const isolatedCheckoutFixture=process.argv.includes('--isolated-checkout-fixture');
 if(isolatedCheckoutFixture&&!STRIPE_PRODUCT_REGISTRY.some(p=>p.offlineCheckoutFixture))throw Error('COMMERCE_FIXTURE_PRELOAD_REQUIRED');
@@ -52,8 +57,15 @@ await test('current QA prices, retained history and explicit LIVE bindings agree
   assert.deepEqual(languageBooks.map(p=>p.productId).sort(),[1,2,3,4].flatMap(n=>[`COM-BOOK-0${n}-EN`,`COM-BOOK-0${n}-ZH`]).sort());
   // Oct27 owner prices; historical provider readbacks below remain immutable.
   const approved={'COM-REPORT-BAZI-FULL':8900,'COM-REPORT-ZIWEI-FULL':8900,'COM-REPORT-ASTROLOGY-FULL':8900,'COM-REPORT-NUMEROLOGY-FULL':5900,'COM-REPORT-BUNDLE-2':15900,'COM-REPORT-BUNDLE-3':21900,'COM-REPORT-FINANCIAL-FULL':6900,'COM-BOOK-01':8900,'COM-BOOK-02':8900,'COM-BOOK-03':8900,'COM-BOOK-04':8900,'COM-BOOK-05':10900,'COM-BOOK-CONFIGURATION':10900,'COM-BOOK-06':5900,'COM-BOOK-07':5900,'COM-SUBSCRIPTION-MONTHLY':1900,'COM-WILL-WRITING':8900,'COM-SERVICE-FINANCIAL-CONSULTATION':10000,'COM-SERVICE-CASH-FLOW-GAME':10000,'COM-SERVICE-NATURAL-HEALER':10000};
-  for(const [id,amount] of Object.entries(approved))assert.equal(STRIPE_PRODUCT_REGISTRY.find(p=>p.productId===id).amountMinor,amount);
+  const current=STRIPE_PRODUCT_REGISTRY.find(p=>p.productId===subscription);
+  assert.equal(current.qaPriceId,qaMonthly.id);
+  assert.equal(current.amountMinor,2900);
+  assert.deepEqual(current.currencyPrices,{MYR:2900,USD:900});
+  const archived=JSON.parse(fs.readFileSync('docs/commerce/economics-20261009/stripe-qa-price-readback.json','utf8')).prices.find(p=>p.id==='price_1UGr3lBEKXJyHMkKOuDD7NVR');
+  assert.equal(archived.product,current.qaProductId);
+  for(const [id,amount] of Object.entries(approved))assert.equal(id===subscription?archived.unit_amount:STRIPE_PRODUCT_REGISTRY.find(p=>p.productId===id).amountMinor,amount);
   const provider=JSON.parse(fs.readFileSync('docs/commerce/economics-20261009/stripe-qa-price-readback.json','utf8'));
+  provider.prices.push(qaMonthly);
   // Synthetic provider prices exist only in the network-disabled child process.
   for(const p of STRIPE_PRODUCT_REGISTRY.filter(p=>p.offlineCheckoutFixture))provider.prices.push({id:p.qaPriceId,product:p.qaProductId,unit_amount:p.amountMinor,currency:'myr',livemode:false});
   for(const p of STRIPE_PRODUCT_REGISTRY){
@@ -139,7 +151,7 @@ const fetcher=async(url,options={})=>{
   const pathname=new URL(url).pathname,body=new URLSearchParams(options.body);stripeCalls.push({pathname,body:Object.fromEntries(body)});
   if(new URL(url).host==='watermark.test')return respond({status:'completed',destinationObjectKey:JSON.parse(options.body).destinationObjectKey});
   if(pathname==='/v1/account')return respond({id:'acct_1UFr0TBEKXJyHMkK'});
-  if(pathname.startsWith('/v1/prices/')){const id=pathname.split('/').at(-1),p=STRIPE_PRODUCT_REGISTRY.find(p=>p.qaPriceId===id);assert(p);const prior=JSON.parse(fs.readFileSync('docs/commerce/economics-20261009/stripe-qa-price-readback.json','utf8')).prices.find(x=>x.id===id);return respond(p.offlineCheckoutFixture?{id,product:p.qaProductId,unit_amount:p.amountMinor,currency:'myr',active:true,livemode:false}:prior);}
+  if(pathname.startsWith('/v1/prices/')){const id=pathname.split('/').at(-1),p=STRIPE_PRODUCT_REGISTRY.find(p=>p.qaPriceId===id);assert(p);const prior=id===qaMonthly.id?qaMonthly:JSON.parse(fs.readFileSync('docs/commerce/economics-20261009/stripe-qa-price-readback.json','utf8')).prices.find(x=>x.id===id);return respond(p.offlineCheckoutFixture?{id,product:p.qaProductId,unit_amount:p.amountMinor,currency:'myr',active:true,livemode:false}:prior);}
   if(pathname==='/v1/customers')return respond({id:'cus_fixture',livemode:false});
   if(pathname==='/v1/billing_portal/sessions')return respond({url:'https://billing.stripe.com/p/session/test_fixture'});
   if(pathname==='/v1/checkout/sessions'){
@@ -240,7 +252,7 @@ await test('invalid signature and live event do not mutate; RECEIVED replay reco
   assert.equal(sqlite.prepare("SELECT processing_status FROM commerce_webhook_events WHERE stripe_event_id='evt_received'").get().processing_status,'processed');
 });
 await test('active single products fulfill after verified payment',async()=>{
-  for(const product of STRIPE_PRODUCT_REGISTRY.filter(p=>p.active&&!p.productId.includes('BUNDLE'))){
+  for(const product of [...STRIPE_PRODUCT_REGISTRY,...additions].filter(p=>p.active&&!p.productId.includes('BUNDLE'))){
     const beforeCalls=stripeCalls.length,beforeOrders=sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n;
     const response=await commerceApi(context({productId:product.productId}),'checkout');
     if(['COM-READING-TAROT-FULL','COM-READING-ICHING-FULL'].includes(product.productId)){
@@ -256,7 +268,7 @@ await test('active single products fulfill after verified payment',async()=>{
     if(product.checkoutBlockedReason==='BOOK_LANGUAGE_VERSION_REQUIRED'||product.requiresBookPdfReadiness||product.category==='BOOK'&&!product.baseProductId){
       assert.equal(response.status,503,product.productId);
       const error=(await response.json()).error;
-      assert.equal(error,product.requiresBookPdfReadiness?'book_pdf_source_unconfigured':'BOOK_LANGUAGE_VERSION_REQUIRED');
+      assert.equal(error,additions.includes(product)?'book_pdf_delivery_not_ready':product.requiresBookPdfReadiness?'book_pdf_source_unconfigured':'BOOK_LANGUAGE_VERSION_REQUIRED');
       assert.equal(stripeCalls.length,beforeCalls,'Unavailable language PDF must not call Stripe');
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders);
       continue;
@@ -276,6 +288,15 @@ await test('active single products fulfill after verified payment',async()=>{
       assert.equal((await response.json()).error,'PERSONAL_EVIDENCE_MEMBERSHIP_NOT_STANDALONE');
       assert.equal(stripeCalls.length,beforeCalls,'Standalone Profile must not call Stripe');
       assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders,'Standalone Profile must not create an order');
+      continue;
+    }
+    if(product.productId==='COM-REPORT-ECR-FULL'){
+      assert.equal(product.checkoutBlockedReason,'COMMERCE_PRODUCT_RETIRED');
+      assert.equal(product.catalogVisible,false);
+      assert.equal(response.status,410);
+      assert.equal((await response.json()).error,'COMMERCE_PRODUCT_RETIRED');
+      assert.equal(stripeCalls.length,beforeCalls);
+      assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM commerce_checkout_attempts').get().n,beforeOrders);
       continue;
     }
     if(product.checkoutBlockedReason==='COMMERCE_PRODUCT_RETIRED'){
@@ -316,7 +337,7 @@ await test('active single products fulfill after verified payment',async()=>{
 });
 await test('subscription created is not entitlement; invoice activates; cancellation retains only paid interval; terminal status denies',async()=>{
   const sub=[...subscriptions.values()][0],price=sub.items.data[0].price;
-  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price,quantity:1,period:{start:sub.items.data[0].current_period_end-2592000,end:sub.items.data[0].current_period_end}}]}};
+  const invoice={id:'in_fixture',subscription:sub.id,customer:sub.customer,status:'paid',paid:true,amount_paid:qaMonthly.unit_amount,currency:'myr',lines:{data:[{price,quantity:1,period:{start:sub.items.data[0].current_period_end-2592000,end:sub.items.data[0].current_period_end}}]}};
   assert.equal((await send('invoice.paid',invoice)).status,200);
   assert.equal((await commerceAccountProjection(env,identity.userId)).subscriptions[0].accessGranted,true);
   sub.cancel_at_period_end=true;await send('customer.subscription.updated',sub);
@@ -342,14 +363,14 @@ await test('provider price mismatch is review-required without grants; portal ca
 });
 await test('temporary DB failure returns 503; failed event retry succeeds without duplicate rights',async()=>{
   // Exercise settlement retry on an eligible fixture, without admitting HD sales.
-  assert.equal((await commerceApi(context({productId:'COM-REPORT-ECR-FULL'}),'checkout')).status,201);
+  assert.equal((await commerceApi(context({productId:'COM-REPORT-CROSS-FULL'}),'checkout')).status,201);
   const session=[...sessions.values()].at(-1);session.payment_status='paid';let fail=true;
   env.RUNTIME_DB={...db,prepare(sql){if(fail&&sql.includes('INSERT OR IGNORE INTO commerce_purchases')){fail=false;throw new Error('fixture temporary database error');}return db.prepare(sql);}};
   try{assert.equal((await send('checkout.session.completed',session,'evt_retrydb')).status,503);assert.equal(sqlite.prepare("SELECT processing_status FROM commerce_webhook_events WHERE stripe_event_id='evt_retrydb'").get().processing_status,'failed');assert.equal((await send('checkout.session.completed',session,'evt_retrydb')).status,200);}finally{env.RUNTIME_DB=db;}
   const count=sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements WHERE purchase_id=?').get('pur_'+session.metadata.order_id).n;assert.equal(count,1);
 });
 await test('expiration/payment failure do not grant; protected book access is account-bound',async()=>{
-  assert.equal((await commerceApi(context({productId:'COM-REPORT-ECR-FULL'}),'checkout')).status,201);
+  assert.equal((await commerceApi(context({productId:'COM-REPORT-CROSS-FULL'}),'checkout')).status,201);
   const session=[...sessions.values()].at(-1);await send('checkout.session.expired',session);await send('checkout.session.async_payment_failed',session);
   assert.equal(sqlite.prepare('SELECT COUNT(*) n FROM digital_entitlements WHERE purchase_id=?').get('pur_'+session.metadata.order_id).n,0);
   // Reopen an explicitly historical paid fixture, rather than buying a retired

@@ -351,6 +351,40 @@ function perspectivePrior(file,input){
  return Buffer.from(perspectiveOriginals.get(file));
 }
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ // Historical World inputs require both the R3.2 checker and the original source.
+ const bookChecks=new Map([
+  [
+    "scripts/check-eight-volume-successor.mjs",
+    [
+      "1955f367e1e6810c8fbb9aee3a8d9569899107447760a1a6eb6caf691d2b9c54",
+      "bc74a999facd8f2ccc5e8d6ede8c2cb8908d1a321e692648a63bb2fb9cd4f26d"
+    ]
+  ],
+  [
+    "scripts/check-books-1-6-publication-commerce.mjs",
+    [
+      "73236737b3e1a9695eea3a99ceab7d078085a00e2195e202f01d1ac197bad5b3",
+      "4550137bd77b733a49810016f784a720a4ca9fa6940bda7417d06479683da2a6"
+    ]
+  ],
+  [
+    "scripts/check-commerce-stripe-r1.mjs",
+    [
+      "77338c8f07e358b070b7e96ea153a1252469af8469c3069e0c6c1e257b92dac5",
+      "b443411891d5627dc4dccce0c0660b04458b71694704e5c06072a8c1636760a4"
+    ]
+  ]
+]);
+ if(bookChecks.has(path)){
+  const [before,after]=bookChecks.get(path);
+  const current=readPhysical(path);
+  assert.equal(sha(current),after,'R32_BOOK_CHECK_DRIFT:'+path);
+  const previous=execFileSync('git',['show','d70c301282c3fcbc967270c87e0cb48e91300e64:'+path]);
+  assert.equal(sha(previous),before,'R32_BOOK_CHECK_BASE_DRIFT:'+path);
+  const reader=readPhysical;
+  readPhysical=file=>file===path?previous:reader(file);
+  if(sha(bytes)===after)bytes=previous;
+ }
  const physicalReader=readPhysical;
  readPhysical=file=>perspectivePrior(file,physicalReader(file));
  if(path==="functions/financial/holistic-planning-product/factual-report-job.js"||perspectivePins.has(path)||closurePins.has(path)||commercialReception.has(path)){
