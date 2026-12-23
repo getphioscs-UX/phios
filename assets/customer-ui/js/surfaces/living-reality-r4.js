@@ -1,5 +1,5 @@
 import {locale,tr,esc,arr,reRenderOnLocale} from './runtime-ui.js';
-import {lenses,modes,photoFiles,PHOTO_BASE} from './profile-visitor-r1.js';
+import './profile-visitor-r1.js';
 
 // Only the approved vector paths are shared with the design reference.
 const iconPaths={report:'<path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5M8 17v-4m4 4v-7m4 7v-3"/>',calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 10h18m-13 5 3 3 5-6"/>',shield:'<path d="M12 2 21 6v6c0 4.5-4 7.8-9 10-5-2.2-9-5.5-9-10V6l9-4Z"/><path d="M12 7v10m3-8H11a2 2 0 1 0 0 4h2a2 2 0 1 1 0 4H9"/>',academy:'<path d="m2 9 10-5 10 5-10 5-10-5Zm4 2.5V17c3 3 9 3 12 0v-5.5M22 9v7"/>',globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/>',user:'<circle cx="12" cy="8" r="3"/><path d="M5 21v-3a7 7 0 0 1 14 0v3"/>',chat:'<path d="M4 4h16v12H10l-6 5V4Z"/><path d="M8 8h8M8 12h5"/>',people:'<circle cx="12" cy="7" r="3"/><circle cx="4" cy="10" r="2"/><circle cx="20" cy="10" r="2"/><path d="M6 21v-3a6 6 0 0 1 12 0v3M1 19v-2a4 4 0 0 1 4-4m18 6v-2a4 4 0 0 0-4-4"/>',mountain:'<path d="m2 20 7-12 4 6 3-9 6 15H2Z"/><path d="m7 12 2 2 2-2"/>',sprout:'<path d="M12 22V13m0 0C5 13 3 8 3 4c6 0 9 4 9 9Zm0 0c1-6 4-9 9-9 0 5-3 9-9 9Z"/><path d="M7 22h10"/>',compass:'<circle cx="12" cy="12" r="9"/><path d="m15 8-2 6-6 2 2-6 6-2Z"/>',bolt:'<path d="m13 2-9 12h7l-1 8 10-13h-8l1-7Z"/>',clipboard:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3V2h6v1M8 9h8M8 13h8m-8 4 2 2 4-4"/>',star:'<circle cx="12" cy="12" r="10"/><path d="m12 4 2.5 5.5 6 .5-4.5 4 1 6-5-3-5 3 1-6-4.5-4 6-.5 2.5-5.5Z"/>',pie:'<circle cx="12" cy="12" r="10"/><path d="M12 2v10l9 4M12 12l-6 8"/>',network:'<circle cx="12" cy="12" r="3"/><circle cx="4" cy="4" r="2"/><circle cx="20" cy="4" r="2"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="20" r="2"/><path d="m6 6 4 4m4 0 4-4M6 18l4-4m4 0 4 4"/>',download:'<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 6v10m-4-4 4 4 4-4M8 19h8"/>',book:'<path d="M12 5C8 2 4 2 2 3v16c4-1 7 0 10 2 3-2 6-3 10-2V3c-2-1-6-1-10 2Zm0 0v16"/>',arrow:'<path d="M4 12h15m-6-6 6 6-6 6"/>'};
@@ -14,7 +14,7 @@ const services=[
 ];
 const evidenceIcons=[['bolt','sand'],['clipboard','mint'],['star','lilac'],['compass','mint'],['pie','rose'],['network','lilac'],['download','sand']];
 const link=(url,hash='')=>url+'?locale='+locale()+hash;
-const card=(url,glyph,tone,label,detail)=>'<a class="lr-card" href="'+url+'">'+icon(glyph,tone)+'<span><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span><span aria-hidden="true">↗</span></a>';
+const card=(url,glyph,tone,label,detail)=>'<a class="lr-card" href="'+esc(url)+'">'+icon(glyph,tone)+'<span><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></span><span aria-hidden="true">↗</span></a>';
 const tab=(id,en,zh)=>'<button type="button" data-lr-tab="'+id+'">'+tr(en,zh)+'</button>';
 const text=item=>typeof item==='string'?item:item?.statement||item?.summary||item?.label||item?.title||'';
 const list=(title,items)=>'<div><strong>'+title+'</strong><ul>'+arr(items).map(text).filter(Boolean).slice(0,3).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>';
@@ -22,6 +22,12 @@ const list=(title,items)=>'<div><strong>'+title+'</strong><ul>'+arr(items).map(t
 export function installLivingReality(personal,view,ready){
  const journey=document.querySelector('[data-professional-journey]');
  if(!journey||document.querySelector('[data-living-reality]'))return;
+ let display;
+ document.dispatchEvent(new CustomEvent('phios:profile-display',{detail:{
+  version:'RR-07.2-R4',receive:value=>{display??=value;}
+ }}));
+ if(!display)return;
+ const {lenses,modes,photoFiles,PHOTO_BASE}=display;
  const style=document.createElement('link');
  style.rel='stylesheet';style.href='/assets/customer-ui/surfaces/living-reality-r4.css';document.head.append(style);
  const root=document.createElement('section');
@@ -48,7 +54,7 @@ export function installLivingReality(personal,view,ready){
    </section>
    <section><h2>${tr('Six ways to understand yourself','从六个角度理解不断变化的自己')}</h2>
     <p>${tr('Use these lenses for reflection. They do not establish facts, predict outcomes or score your options.','这些角度仅供自我观察，不会成为事实、预测结果或参与方向评分。')}</p>
-    <div class="lr-grid">${lenses.map(l=>`<a class="lr-lens" href="${link('/perspectives/profile/','#profile-lens-'+l.id)}"><img src="${PHOTO_BASE+photoFiles[l.id]}" alt="" loading="lazy"><span><strong>${esc(tr(l.en,l.zh))}</strong><small>${esc(tr(l.de,l.dz))}</small></span></a>`).join('')}</div>
+    <div class="lr-grid">${lenses.map(l=>`<a class="lr-lens" href="${esc(link('/perspectives/profile/','#profile-lens-'+l.id))}"><img src="${esc(PHOTO_BASE+photoFiles[l.id])}" alt="" loading="lazy"><span><strong>${esc(tr(l.en,l.zh))}</strong><small>${esc(tr(l.de,l.dz))}</small></span></a>`).join('')}</div>
    </section>
    <section><h2>${tr('Choose the evidence you want to add','选择你想加入的证据')}</h2>
     <p>${tr('Assessments are optional. Check the source and limits before choosing what to share.','测评自愿参与。请先查看来源和解释边界，再选择是否引用。')}</p>
@@ -61,7 +67,7 @@ export function installLivingReality(personal,view,ready){
    </details>
    <section class="lr-panel"><h2>${tr('Follow your journey','跟进我的历程')}</h2>
     <div class="lr-tools">${tab('actions','Actions','行动')}${tab('observe','Feedback in this session','本次会话反馈')}${tab('history','History','历史')}${tab('review','Review and revise','回顾与修订')}</div>
-    <p role="status"></p>
+
    </section>
    <section><h2>${tr('Continue with PHI OS','继续使用 PHI OS')}</h2>
     <div class="lr-grid" data-lr-services>${services.map(([path,glyph,tone,en,zh,de,dz])=>card(link(path),glyph,tone,tr(en,zh),tr(de,dz))).join('')}</div>

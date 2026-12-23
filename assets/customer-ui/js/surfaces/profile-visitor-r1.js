@@ -318,4 +318,10 @@ function initialize(){
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});
 else initialize();
 
-export {modes,lenses,photoFiles,PHOTO_BASE};
+// Share display labels and approved image paths only, never assessment responses.
+document.addEventListener('phios:profile-display',event=>{
+ const request=event.detail;
+ if(request?.version==='RR-07.2-R4'&&typeof request.receive==='function'){
+  request.receive(structuredClone({modes,lenses,photoFiles,PHOTO_BASE}));
+ }
+});
