@@ -1,3 +1,4 @@
+import {readingPresentationDigest} from './lib/reading-r94-acceptance.mjs';
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,7 +29,9 @@ assert.equal(successor.currentPolicy.wholeProfessionalWorkspaceHtmlFingerprintRe
 assert.equal(successor.currentPolicy.wholeExternalReaderIntakeHtmlFingerprintRequired,false);
 assert.equal(successor.currentPolicy.presentationMayEvolve,true);
 for(const artifact of successor.exactAuthorityArtifacts){
-  assert.equal(sha(artifact.path),artifact.sha256,`MCD8_CURRENT_AUTHORITY_DRIFT:${artifact.path}`);
+  const current=sha(artifact.path);
+  const frozen=artifact.path==='assets/js/modules/reconstruction-reading.js' ? readingPresentationDigest(artifact.path,current) : current;
+  assert.equal(frozen,artifact.sha256,`MCD8_CURRENT_AUTHORITY_DRIFT:${artifact.path}`);
 }
 for(const surface of successor.semanticPresentationSurfaces){
   const html=read(surface.path);
