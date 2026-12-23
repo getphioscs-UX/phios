@@ -219,7 +219,105 @@ const closurePins=new Map([
  ]
 ]);
 const perspectiveOriginals=new Map();
+const commercialReception=new Map([
+ [
+  "assets/customer-ui/js/surfaces/commerce-account.js",
+  [
+   "d04a9a0233783b14c1293c57bd9114a0d26b5c0c0bf87fcf9ec18f83f1099721",
+   "82936e160ba4c8f55bb06bb0349dce660a6b399d8643dae6d8348d83ccd9e701"
+  ]
+ ],
+ [
+  "config/reports/zero-cost-check-commands.json",
+  [
+   "e9065b2d8e15aed80a9aa99c1746658c5961793a299ed83d842afd9974ae67b0",
+   "99fad99b116d624b680789f5c09f059f846e51cc96d3534920b49220d2254932"
+  ]
+ ],
+ [
+  "functions/_lib/isolated-commerce-checkout-scope-r1.js",
+  [
+   "e6f539eaa6ef317c60c5bce5a98bb24ec114fa0e03f5ebe17d9f5f904dea1260",
+   "c4a7e986bf5d53a7289e35f1c944060d6f769c01abb1f11d7ecbea4e5e0acf69"
+  ]
+ ],
+ [
+  "functions/_lib/isolated-stripe-webhook-scope-r1.js",
+  [
+   "dc1155c5e0dfde8471919296ff22ce4bb22232248125a061b7f78063edcd664a",
+   "c828292abb2dcf26270634b75e21277b86ca589028f4e8fc3b07e2454a5968bc"
+  ]
+ ],
+ [
+  "functions/api/customer-financial-reality.js",
+  [
+   "5a2897c7c42eb47500b6a0f0259698e37aa0b4c7e0e7bdfff65305bd297826c2",
+   "f9af097d074fa1004524d2f4ae60fcc78992d993b6eddfb17c560c803fe8a941"
+  ]
+ ],
+ [
+  "functions/commerce/commerce-environment.js",
+  [
+   "86dabc13608e998c5b83a989e44b5c2ccc787865689f7bf821d02562484a5e90",
+   "f10c10bfd982cb0b938713c049d3a198de1593973dfc9b83084d1c1bd409bbf0"
+  ]
+ ],
+ [
+  "functions/commerce/commerce-stripe-api.js",
+  [
+   "be473fa689c3dc33cac67ffc8a98043f6c717a0cdac255238de8b1cc5d6464e9",
+   "3847f18bd251d3c69e169a2610c0d8e038d8c5bde4c5c226ec01dc1991e4f65d"
+  ]
+ ],
+ [
+  "functions/commerce/commerce-stripe-events.js",
+  [
+   "d9044e062d120112d6b67c51684f4fe13853aa212da1c3c8712d486e1c30ee56",
+   "aeb1ad60c3cb2f10599c7e914ffe6a495b67c95a075b4aedea7c8e24920bdae4"
+  ]
+ ],
+ [
+  "functions/commerce/stripe-client.js",
+  [
+   "c31349b8682cc0154e753ecfe678a4f77ce910005e65da4adf030e8764742313",
+   "9a5369e0d17d747cd1ee4db41a59e790de2bc5356ed9fd9bd82d9092c8a78901"
+  ]
+ ],
+ [
+  "functions/personal-reading/continuity/continuity-quota-d1.js",
+  [
+   "103717bcdc552c21ac3a7f2e14bec838563feabb7f250afb8361ee9c1fab4d49",
+   "977dcfba00e66b98fd10fe9de619d18f403c3b88ed21ef5e36baa5e168414c4f"
+  ]
+ ],
+ [
+  "functions/pws/commercial/commerce-economics-policy.js",
+  [
+   "011a4942d5e72c4ff73119e9edfd0904c847ffa15de75e4d746ff477aaba9a04",
+   "5371dad076b08a7098ec4427d6407101de59a59bf2399ee946d9cd1cfcbcf06e"
+  ]
+ ],
+ [
+  "scripts/lib/home-books-cx-exact-source-reception-r1.mjs",
+  [
+   "4713604551196b04cd0b9d9e571630411d2c937f096ef9a4777047a089a7a4a7",
+   "f6d9427d472c64f9fe8e0474d40a0fcc20affbab631ebad68812122f5b4c597e"
+  ]
+ ]
+]);
 function perspectivePrior(file,input){
+ if(file==='functions/financial/holistic-planning-product/factual-report-job.js'){
+  assert.equal(sha(input),'91dab6dd34283040adf68b01e90af68453452ca14ff7034c189a52387d565286','WS02_JOB_DRIFT');
+  assert.deepEqual(input,execFileSync('git',['show','49d6928890eec6b6e358525e5aabd3066854d64e:'+file]));
+  return execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+file]);
+ }
+ if(commercialReception.has(file)){
+  const [before,current]=commercialReception.get(file);
+  assert.equal(sha(input),current,'R3_COMMERCIAL_PHYSICAL_DRIFT:'+file);
+  const prior=execFileSync('git',['show','ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file]);
+  assert.equal(sha(prior),before,'R3_COMMERCIAL_PRIOR_DRIFT:'+file);
+  return prior;
+ }
  if(file===realityAnchor){
   assert.equal(sha(input),'4ef91c7b7e479c0f8b053fffd69f22a6510c971a347cbf00bf0d2b11129db2a4','REALITY_PHYSICAL_DRIFT:'+file);
   const controller=input.subarray(0,32459);
@@ -234,6 +332,12 @@ function perspectivePrior(file,input){
   assert.deepEqual(input.subarray(controller.length),previous.subarray(30859));
   return controller;
  }
+ if(file==='functions/pws/commercial/stripe-product-registry.js'){
+  assert.equal(sha(input),'79983552b2f44a8119a934a9ab368842ce455b1d377d63b1220579625ff7173a','COMMERCIAL_ACCEPTANCE_DRIFT');
+  const prior=execFileSync('git',['show','f21202d41b72f6aac27035c713f08ff67bb7e732:'+file]);
+  assert.equal(sha(prior),'33ab66cbf9f7e6a58ce38ca76bb2d50b76523dc67332c5ce5b1a6cfa0105ae3f');
+  input=execFileSync('git',['show','ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file]);
+ }
  const pins=perspectivePins.get(file)||closurePins.get(file);
  if(!pins)return input;
  assert.equal(sha(input),pins[1],(file===realityAnchor?'REALITY_PHYSICAL_DRIFT:':'INTEGRATED_PERSPECTIVE_DRIFT:')+file);
@@ -247,7 +351,7 @@ function perspectivePrior(file,input){
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
  const physicalReader=readPhysical;
  readPhysical=file=>perspectivePrior(file,physicalReader(file));
- if(perspectivePins.has(path)||closurePins.has(path)){
+ if(path==="functions/financial/holistic-planning-product/factual-report-job.js"||perspectivePins.has(path)||closurePins.has(path)||commercialReception.has(path)){
   const prior=readPhysical(path);
   if(sha(bytes)===sha(physicalReader(path)))bytes=prior;
  }

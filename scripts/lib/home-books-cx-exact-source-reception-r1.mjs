@@ -18,7 +18,17 @@ const academyPins=new Map(Object.entries({
   "content/web-production/registries/book-public-samples-v1.json": "fbb35c95c6c191f23b44ee690fad53cfc664f3757a3fe2487fcc7fabe7447dff"
 }));
 const previousAcademy=new Map();
+function academyAcceptance(path,bytes){
+ if(path!=='scripts/check-academy-paid-video-r1.mjs')return bytes;
+ assert.equal(hash(bytes),'6b174342a41bf33637f506ad70fc795781bce894ca69976daf016faea709564d','ACADEMY_ACCEPTANCE_DRIFT');
+ const previous=runAcademyGit('git',['show','f21202d41b72f6aac27035c713f08ff67bb7e732:'+path]);
+ assert.equal(hash(previous),'fe05801efa648896476878515c3fa5c30b482322997def1893ba1c43a5096e0a');
+ const original=runAcademyGit('git',['show','ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+path]);
+ assert.equal(hash(original),academyPins.get(path));
+ return original;
+}
 export function academyR3Prior(path,bytes){
+ if(path==='scripts/check-academy-paid-video-r1.mjs'&&hash(bytes)==='6b174342a41bf33637f506ad70fc795781bce894ca69976daf016faea709564d')bytes=academyAcceptance(path,bytes);
  const digest=academyPins.get(path);
  if(!digest||hash(bytes)!==digest)return bytes;
  if(!previousAcademy.has(path))previousAcademy.set(path,runAcademyGit('git',['show',academyBase+':'+path]));
@@ -205,7 +215,7 @@ function validateAcademyFigureRevision(){
 export function validateAcademyR3(){
  validateAcademyFigureRevision();
  const [controller,styles,list,assets]=[...academyPins.keys()].map(path=>{
-  const raw=fs.readFileSync(path);
+  const raw=academyAcceptance(path,fs.readFileSync(path));
   assert.equal(hash(raw),academyPins.get(path),'ACADEMY_R3_SOURCE_DRIFT:'+path);
   return raw.toString('utf8');
  });
@@ -279,7 +289,7 @@ export function validateAcceptedCustomerCx(){
  validateAcademyLearningCx();
  return {sourceFiles:record.rows.length,unchangedKnowledgeBodies:record.knowledgePins.length,authorityGranted:false};}
 
-export function acceptedCxVerifiedPhysicalInput(path,bytes){if(academyPins.has(path))assert.equal(hash(bytes),academyPins.get(path),'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);if(path!==articleSurface)bytes=worldPublicAuditPredecessor(path,academyR3Prior(path,bytes));const row=record.rows.find(r=>r.path===path);if(path===articleSurface)verifiedArticleSuccessorInput(path,bytes);else if(row)assert.equal(hash(bytes),row.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return acceptedCxHistoricalInput(path,bytes);}
+export function acceptedCxVerifiedPhysicalInput(path,bytes){if(academyPins.has(path))assert.equal(hash(academyAcceptance(path,bytes)),academyPins.get(path),'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);if(path!==articleSurface)bytes=worldPublicAuditPredecessor(path,academyR3Prior(path,bytes));const row=record.rows.find(r=>r.path===path);if(path===articleSurface)verifiedArticleSuccessorInput(path,bytes);else if(row)assert.equal(hash(bytes),row.afterSHA256,'CUSTOMER_UI_PHYSICAL_SOURCE_DRIFT:'+path);return acceptedCxHistoricalInput(path,bytes);}
 export function paidAcademyPriorInput(path,bytes){bytes=sixPerspectivesPriorInput(path,bytes);const row=record.paidAcademySuccessor?.rows.find(x=>x.path===path);return row?.beforeBase64&&hash(bytes)===row.afterSHA256?Buffer.from(row.beforeBase64,'base64'):bytes;}
 export function validatePaidAcademyPhysicalSource(){const s=record.paidAcademySuccessor;assert.equal(s.ownerDecision,'OWNER_ACADEMY_PAID_VIDEO_COMMERCIAL_INTEGRATION_R1_20261216');assert.equal(s.checkoutOpened,false);assert.equal(s.languageRightsAssumed,false);for(const r of s.rows)assert.equal(hash(sixPerspectivesPriorInput(r.path,historicalCxRead(r.path))),r.afterSHA256,'ACADEMY_PAID_SOURCE_DRIFT:'+r.path);}
 export function validateAcademyLearningCx(){
