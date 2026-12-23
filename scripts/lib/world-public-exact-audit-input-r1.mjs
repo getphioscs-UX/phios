@@ -321,6 +321,8 @@ function perspectivePrior(file,input){
   return exactObject('9a14314485d876d7d5a07b950dcf68f5afb35775:'+file);
  }
  if(file==='config/reports/zero-cost-check-commands.json'){
+  assert.equal(sha(input),'f95e9f23bcf7349008ea18ff1d018fd481187f9817e02a03f82ad40f2f8117f9','RMO_ROUTE_DRIFT');
+  input=Buffer.from(input.toString('utf8').replace('node scripts/check-rmo-w0-w4-reality-foundation-r94.mjs','node scripts/check-rmo-w0-w4-reality-foundation.mjs'));
   assert.equal(sha(input),'2b91c5749c41885e2d73da15ba96bcd6a86173ef99ee23f9de74ff77bc619875','READING_ROUTE_DRIFT');
   input=exactObject('4e1c1e0cee52eeea05e6256c2a1b09292e681739:'+file);
  }
