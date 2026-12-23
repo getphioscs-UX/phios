@@ -311,6 +311,10 @@ function perspectivePrior(file,input){
   assert.deepEqual(input,execFileSync('git',['show','49d6928890eec6b6e358525e5aabd3066854d64e:'+file]));
   return execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+file]);
  }
+ if(file==='config/reports/zero-cost-check-commands.json'){
+  assert.equal(sha(input),'2b91c5749c41885e2d73da15ba96bcd6a86173ef99ee23f9de74ff77bc619875','READING_ROUTE_DRIFT');
+  input=execFileSync('git',['show','4e1c1e0cee52eeea05e6256c2a1b09292e681739:'+file]);
+ }
  if(commercialReception.has(file)){
   const [before,current]=commercialReception.get(file);
   assert.equal(sha(input),current,'R3_COMMERCIAL_PHYSICAL_DRIFT:'+file);

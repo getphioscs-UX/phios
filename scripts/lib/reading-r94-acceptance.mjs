@@ -7,6 +7,7 @@ import path from 'node:path';
 
 const main = '9a14314485d876d7d5a07b950dcf68f5afb35775';
 const pins = new Map([
+  ['scripts/check-reading-evidence-boundary.mjs','4e37009acf876c56c6148ba0b78136dbefa3c7621b1c66a1e3a4d55dee2ad862'],
   ['scripts/check-navigation-path-rules.mjs','efd7da6250fdc9405cf11aabefff93bf58dd79f1c162397a6dddff5b513468e9'],
   ['scripts/check-book-1-runtime-alignment.mjs','821de70d0dd6e5b288148d0ca3d636e9aac85731083fb736a9b37e9d2d434935'],
   ['scripts/check-reading-navigation-contract.mjs','2ace5e7e2c397a285a369a34e003e80bb8157c6516420c8e98c23970b48423c7']
