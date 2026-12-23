@@ -12,16 +12,7 @@ function clamp(value) {
   return Math.max(0, Math.min(1, Number(value) || 0));
 }
 
-function evidenceUnitCount(value) {
-  return list(value).reduce((count, item) => {
-    const text = typeof item === 'string'
-      ? item
-      : item?.statement || item?.summary || item?.sourceText || '';
-    const units = String(text).split(/[.!?。！？；;]+/)
-      .map(unit => unit.trim()).filter(unit => unit.length >= 8);
-    return count + Math.max(1, units.length);
-  }, 0);
-}
+import { normalizeReadingEvidenceBoundary } from './reading-evidence-boundary.js';
 
 export const PATTERN_THRESHOLD = Object.freeze({
   minimumObservedEvidence: 2,
@@ -30,7 +21,8 @@ export const PATTERN_THRESHOLD = Object.freeze({
 });
 
 export function assessPatternThreshold(boundary, grammar) {
-  const observedCount = evidenceUnitCount(boundary?.observedEvidence);
+  const evidence = normalizeReadingEvidenceBoundary(boundary);
+  const observedCount = evidence.events.length;
   const experienceCount = list(boundary?.reportedExperience).length;
   const grammarConfidence = clamp(grammar?.confidence);
   const blockers = [];
@@ -47,7 +39,14 @@ export function assessPatternThreshold(boundary, grammar) {
     blockers.push('insufficient_grammar_confidence');
   }
 
+  // A comparison is not a claim of stability across opportunities.
+  const window = evidence.window;
+  if (!evidence.comparable || observedCount <= 2 || !window?.complete ||
+      window.opportunities !== observedCount || evidence.events.some(event => event.roots.length === 0)) {
+    blockers.push('longitudinal_support_unverified');
+  }
   return {
+    comparable: evidence.comparable,
     established: blockers.length === 0,
     classification: blockers.length === 0
       ? 'primary_pattern'

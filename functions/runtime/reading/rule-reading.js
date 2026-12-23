@@ -22,7 +22,7 @@ import {
   buildReadingEvidenceAudit
 } from './reading-evidence-boundary.js';
 import { assessPatternThreshold } from './pattern-threshold.js';
-import { assessNavigationReadiness } from './navigation-readiness.js';
+import { assessNavigationReadiness, isCurrentComparison } from './navigation-readiness.js';
 import { buildReadingNavigationContract } from '../navigation/reading-navigation-builder.js';
 import { buildReadingExperience } from './reading-experience.js';
 import {
@@ -386,12 +386,17 @@ function matchingWords(corpus, words) {
   )];
 }
 
-function normalizeEvidenceBoundary(readingInput) {
+function normalizeEvidenceBoundary(readingInput, resolved) {
   const boundary = isObject(readingInput?.evidenceBoundary)
     ? readingInput.evidenceBoundary
     : {};
 
-  return normalizeReadingEvidenceBoundary(boundary);
+  // Never let a serialized confirmation turn a client assertion into a fact.
+  if (resolved) return normalizeReadingEvidenceBoundary(resolved);
+  return normalizeReadingEvidenceBoundary({
+    ...boundary,
+    statements: (Array.isArray(boundary.statements) ? boundary.statements : []).map(item => ({text:item?.text, kind:item?.kind}))
+  });
 }
 
 const DERIVED_UNKNOWN_FIELDS = Object.freeze({
@@ -1132,7 +1137,8 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
     options.locale || readingInput.locale
   );
 
-  const boundary = normalizeEvidenceBoundary(readingInput);
+  const comparison = isCurrentComparison(options.comparison, readingInput) ? options.comparison : null;
+  const boundary = normalizeEvidenceBoundary(readingInput, comparison?.input.evidenceBoundary);
   boundary.unknownReality = localizeDerivedUnknownReality(
     boundary.unknownReality,
     outputLanguage
@@ -1198,7 +1204,9 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
   );
 
   const localizedPriorityEvidence = localizeDerivedUnknownReality(
-    list(readingInput?.reconstruction?.direction?.priorityEvidence),
+    // Priority copy can contain method summaries. Only rule-derived
+    // observation questions accompany a server-resolved comparison.
+    comparison ? [] : list(readingInput?.reconstruction?.direction?.priorityEvidence),
     outputLanguage
   );
 
@@ -1281,6 +1289,7 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
   );
 
   const navigationReadiness = assessNavigationReadiness({
+    comparison,
     readingInput,
     boundary,
     patternAssessment,
@@ -1313,7 +1322,7 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
     initializationCoordinates: coordinates,
     runtimeCoordinate: list(readingInput?.reconstruction?.runtimeCoordinate),
     carrierOrganization: list(readingInput?.reconstruction?.carrierOrganization),
-    carrierConfiguration: list(readingInput?.reconstruction?.carrierConfiguration),
+    carrierConfiguration: comparison?.carrier.fields || [],
     runtimeRegions,
     runtimeCapabilities,
     primaryRuntimeRegion: primaryRegion,
@@ -1380,8 +1389,9 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
         knownCount +
           boundary.reportedExperience.length >= 2 &&
         boundary.unknownReality.length > 0,
-      professionalReviewUseful:
-        boundary.professionalAssessment.length > 0
+      // A prompt for review is not a direction or a paid recommendation.
+      safetyReviewSuggested: boundary.professionalAssessment.length > 0,
+      professionalReviewUseful: boundary.professionalAssessment.length > 0
     }
   };
 

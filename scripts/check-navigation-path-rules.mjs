@@ -5,7 +5,16 @@ import {
 } from '../functions/runtime/navigation/reading-navigation-contract.js';
 import generateNavigationPaths from '../functions/runtime/navigation/navigation-path-rules.js';
 
+import {checkHistorical,fixture} from './lib/reading-r94-acceptance.mjs';
+import {resolveComparison} from '../functions/runtime/reading/navigation-readiness.js';
+checkHistorical('scripts/check-navigation-path-rules.mjs');
+const scope=fixture({runtimeEntityId:'entity-ready',runtimeEntryId:'entry-ready',
+ runtimeEntry:{desiredDirection:{summary:'Make a more stable work decision.'}}});
+const comparison=await resolveComparison({resolveReadingScope:()=>scope},null,scope.input);
+assert.equal(comparison.revision,scope.revision);
 const readyBase = createReadingNavigationContract({
+  revision:comparison.revision, expiresAt:comparison.expiresAt,
+  evidenceVersion:comparison.evidenceVersion,reconstructionVersion:comparison.reconstructionVersion,
   runtimeEntityId: 'entity-ready',
   runtimeEntryId: 'entry-ready',
   readingSchemaVersion: 'phi-os.reality-reading.v1',
@@ -59,6 +68,10 @@ const readyContract = createReadingNavigationContract({
 const validation = validateReadingNavigationContract(readyContract);
 assert.equal(validation.valid, true, validation.errors.join('\n'));
 assert.equal(readyContract.selectedPath, null);
+for(const key of ['revision','expiresAt','evidenceVersion','reconstructionVersion']){
+ assert.equal(validateReadingNavigationContract({...readyContract,[key]:undefined}).valid,false);
+}
+assert.equal(validateReadingNavigationContract({...readyContract,expiresAt:Date.now()-1}).valid,false);
 
 const blockedBase = createReadingNavigationContract({
   runtimeEntityId: 'entity-blocked',

@@ -15,6 +15,11 @@ test('R3 monthly subscription preserves historical orders and rejects mismatched
   const order={environment,currency,product_id:p.productId,qa_price_id:sale.qaPriceId,amount_minor:sale.amountMinor};
   for(const amount_minor of [currency==='USD'?500:1900,sale.amountMinor]){
    const stored={...order,amount_minor};
+   if(environment==='QA'&&amount_minor!==sale.amountMinor){
+    assert.throws(()=>commerceOrderProduct(stored),/MISMATCH/);
+    stored.qa_price_id=currency==='USD'?'price_1UnF0aBEKXJyHMkKYcOyEYee':'price_1UGr3lBEKXJyHMkKOuDD7NVR';
+    assert.throws(()=>commerceOrderProduct({...stored,amount_minor:sale.amountMinor}),/MISMATCH/);
+   }
    assert.equal(commerceOrderProduct(stored).amountMinor,amount_minor);
    assert.deepEqual(commerceOrderEntitlements(stored),[{productId:p.productId,entitlementCode:'PHIOS_MEMBERSHIP'}]);
   }

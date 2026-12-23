@@ -10,7 +10,7 @@ test('new Academy price binding is exact for course, language, currency and bill
  for(const locale of ['en','zh-Hans'])for(const currency of ['USD','MYR']){const p=commerceStripeProduct(base,'QA',currency,{locale});assert.equal(p.purchasedCourseLocale,locale);const price={id:p.qaPriceId,product:p.qaProductId,currency:currency.toLowerCase(),unit_amount:p.amountMinor,active:true,livemode:false,type:'one_time',recurring:null,metadata:{commerce_product_id:p.productId,course_id:p.courseId,purchased_locale:locale}};await verifyCommerceQaPrice(env,p,async()=>Response.json(price));await assert.rejects(verifyCommerceQaPrice(env,p,async()=>Response.json({...price,metadata:{...price.metadata,purchased_locale:locale==='en'?'zh-Hans':'en'}})),/LANGUAGE_MISMATCH/);}
  assert.notEqual(commerceStripeProduct(base,'QA','USD',{locale:'en'}).qaPriceId,commerceStripeProduct(base,'QA','USD',{locale:'zh-Hans'}).qaPriceId);
  assert.throws(()=>commerceStripeProduct(base,'QA','USD',{locale:'fr'}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
- assert.throws(()=>commerceStripeProduct(commerceProduct(base.productId),'LIVE','USD',{locale:'en'}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
+ assert.throws(()=>commerceStripeProduct({...commerceProduct(base.productId),courseLocalePriceBindings:{}},'LIVE','USD',{locale:'en'}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
  await assert.rejects(academyCheckoutBinding({STRIPE_ENVIRONMENT:'QA'},base.courseId,'en',{currency:'USD'}),/VIDEO_RELEASE_REQUIRED/);
 });
 test('persistent Academy language rights merge separate purchases, retain legacy bilingual, and revoke only refunded purchase',async()=>{
@@ -31,8 +31,10 @@ test('R3 distinct Live course parents are pinned per locale and closed pending a
   const p=commerceProduct('COM-ACADEMY-'+code+'-BASIC');
   for(const locale of ['en','zh-Hans'])for(const currency of ['USD','MYR']){
    const entry=p.courseLocalePriceBindings.LIVE[locale][currency];
-   assert.throws(()=>commerceStripeProduct(p,'LIVE',currency,{locale}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
-   if(code==='BZR'&&locale==='zh-Hans'&&currency==='USD'){assert.equal(entry,undefined);continue;}
+   const exact=commerceStripeProduct(p,'LIVE',currency,{locale});
+   assert.equal(exact.qaPriceId,entry.priceId);
+   assert.throws(()=>commerceStripeProduct({...p,courseLocalePriceBindings:{}},'LIVE',currency,{locale}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
+   assert.throws(()=>commerceStripeProduct({...p,courseLocaleParents:{LIVE:{en:p.liveProductId,'zh-Hans':p.liveProductId}}},'LIVE',currency,{locale}),/PARENT_CONFLICT/);
    const sale=commerceStripeProduct(p,'LIVE',currency,{locale,priceId:entry.priceId});
    assert.equal(sale.qaProductId,p.courseLocaleParents.LIVE[locale]);
    assert.equal(sale.amountMinor,p.currencyPrices[currency]);assert.equal(sale.billingType,'ONE_TIME');
@@ -41,5 +43,5 @@ test('R3 distinct Live course parents are pinned per locale and closed pending a
    ids.add(entry.priceId);parents.add(sale.qaProductId);
   }
  }
- assert.equal(ids.size,31);assert.equal(parents.size,16);
+ assert.equal(ids.size,32);assert.equal(parents.size,16);
 });

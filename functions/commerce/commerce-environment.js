@@ -28,14 +28,7 @@ export function commerceStripeProduct(product,environment,currency=product.curre
   const canonical={...product,currency:'MYR',amountMinor:product.baseMyrAmountMinor??product.amountMinor,qaProductId:product.canonicalQaProductId??product.qaProductId};
   const slot=product.fulfillmentType==='CONTINUITY_QUOTA_REFILL'?'USD_REFILL':'USD',registered=canonical.currencyPriceBindings?.[environment]?.[slot],entries=Array.isArray(registered)?registered:registered?[registered]:[],matches=entries.filter(b=>priceId?b.priceId===priceId:b.activeForNewPurchases!==false);
   if(matches.length!==1)throw Object.assign(Error('SALES_CURRENCY_PRICE_NOT_BOUND'),{code:'SALES_CURRENCY_PRICE_NOT_BOUND',status:503});const binding=matches[0];
-  const previousTest=environment==='QA'&&canonical.productId==='COM-SUBSCRIPTION-MONTHLY'&&slot==='USD'&&binding.amountMinor===500;
-  const verified=validateGlobalPriceBinding(previousTest?{...canonical,amountMinor:1900}:canonical,binding,{currency,environment});
-  if(previousTest){
-   if(canonical.amountMinor!==2900||canonical.currencyPrices?.USD!==900)throw Error('MONTHLY_TEST_QUOTE_INVALID');
-   return {...product,currency,amountMinor:canonical.currencyPrices.USD,qaProductId:verified.stripeProductId,qaPriceId:verified.priceId,
-    baseMyrAmountMinor:canonical.amountMinor,canonicalQaProductId:canonical.qaProductId,canonicalQaPriceId:product.canonicalQaPriceId??product.qaPriceId,
-    salesPricingVersion:GLOBAL_PRICING_VERSION,requiresTestPriceVerification:true};
-  }
+  const verified=validateGlobalPriceBinding(canonical,binding,{currency,environment});
   return {...product,currency,amountMinor:verified.amountMinor,qaProductId:verified.stripeProductId,qaPriceId:verified.priceId,baseMyrAmountMinor:canonical.amountMinor,canonicalQaProductId:canonical.qaProductId,canonicalQaPriceId:product.canonicalQaPriceId??product.qaPriceId,salesPricingVersion:GLOBAL_PRICING_VERSION};
  }
  if(product.currency==='USD')product={...product,currency:'MYR',amountMinor:product.baseMyrAmountMinor,qaProductId:product.canonicalQaProductId,qaPriceId:product.canonicalQaPriceId};

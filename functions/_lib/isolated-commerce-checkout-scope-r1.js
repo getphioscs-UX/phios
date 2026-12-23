@@ -26,8 +26,26 @@ const previousCourseTitles=[
 async function previousIsolatedCatalog(){
  // Verify the exact current registry first, then reconstruct both admitted
  // predecessors for their original isolated-catalogue assertions.
- if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='0908d39b2b85c6443f6d2642980b016459c78079479f08010bd3ac1e0f3884e9')fail('QA_COMMERCE_REGISTRY_DRIFT');
- const monthly=STRIPE_PRODUCT_REGISTRY.map(({courseLocaleParents,courseLocalePriceBindings,...row})=>row);
+ // Freeze the complete R3 set before verifying each historical projection.
+ if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='a56eaac8f820f3dd1af51bbe61f8c2e70a9df8b611adc55ab21fd9ab283744fd')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const originalLocaleCatalog=STRIPE_PRODUCT_REGISTRY.filter(p=>!(p.baseProductId&&p.publicationVolume>4)).map(p=>{
+  if(p.productId===MEMBER){
+   const bindings=p.currencyPriceBindings;
+   return {...p,qaPriceId:'price_1UGr3lBEKXJyHMkKOuDD7NVR',currencyPriceBindings:{...bindings,QA:{USD:{
+    ...bindings.QA.USD,priceId:'price_1UnF0aBEKXJyHMkKYcOyEYee',amountMinor:500,evidenceRef:'GLOBAL_QA_MEMBERSHIP_USD_PRICE_20261216'}}}};
+  }
+  if(p.category==='BOOK'&&p.baseProductId){
+   const {liveCommerceCode,currencyPriceBindings,...row}=p;
+   return {...row,liveProductId:null,livePriceId:null};
+  }
+  if(!p.courseLocalePriceBindings)return p;
+  const prior=JSON.parse(JSON.stringify(p.courseLocalePriceBindings));
+  if(p.courseId==='AC-BZR-BASIC')delete prior.LIVE['zh-Hans'].USD;
+  for(const locale of Object.values(prior.LIVE))for(const entry of Object.values(locale))entry.activeForNewPurchases=false;
+  return {...p,courseLocalePriceBindings:prior};
+ });
+ if(await sha256Hex(JSON.stringify(originalLocaleCatalog))!=='0908d39b2b85c6443f6d2642980b016459c78079479f08010bd3ac1e0f3884e9')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const monthly=originalLocaleCatalog.map(({courseLocaleParents,courseLocalePriceBindings,...row})=>row);
  if(await sha256Hex(JSON.stringify(monthly))!=='09b499a8314d0a0d16cbafd23ea5a7a4b09dd2b9cf92297ee1290cef45caa032')fail('QA_COMMERCE_REGISTRY_DRIFT');
  const closure=monthly.map(p=>{
   if(p.productId==='COM-REPORT-ECR-FULL'){

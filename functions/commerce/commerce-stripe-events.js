@@ -35,7 +35,8 @@ function validateLineItems(lines,product,order){
   const surcharge=presentation?.surchargeAmountMinor||0;
   assert(lines?.has_more!==true&&lines?.data?.length===(surcharge?2:1));
   const line=lines.data[0],price=line.price||line.pricing?.price_details?.price;
-  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR'&&product.qaPriceId)assert(line.quantity===1&&id(price)===product.qaPriceId&&typeof price==='object'&&price.unit_amount===product.amountMinor&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  else if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
   else if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===product.amountMinor&&price.currency===product.currency.toLowerCase()&&id(price.product)===product.qaProductId&&!price.recurring);
   else assert(id(price)===product.qaPriceId&&line.quantity===1);
   if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&product.billingType==='RECURRING'&&typeof price==='object'){

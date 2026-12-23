@@ -67,7 +67,7 @@ const rows = [
     "currency": "MYR",
     "amountMinor": MONTHLY_MEMBERSHIP.prices.MYR,
     "qaProductId": "prod_VHPt9J27xVQl7q",
-    "qaPriceId": "price_1UGr3lBEKXJyHMkKOuDD7NVR",
+    "qaPriceId": "price_1UpflmBEKXJyHMkK8b14voI5",
     "liveProductId": null,
     "livePriceId": null,
     "active": true,
@@ -687,7 +687,7 @@ rows.push(...BUSINESS_PRODUCTS.map(p=>({productId:p.productId,category:'BUSINESS
 for(const [id,liveProductId,livePriceId] of [["COM-BUSINESS-SNAPSHOT","prod_VosiUTVEwX4qJb","price_1UnEx9B2F823WiPtxDIsvmSX"],["COM-BUSINESS-INTELLIGENCE","prod_Vost1VRZ16CLNt","price_1UnF89B2F823WiPtDkQvjHtd"],["COM-BUSINESS-STRATEGIC-REVIEW","prod_Vorysj9tsPAbkF","price_1UnEE7B2F823WiPth4iqYghq"]])Object.assign(rows.find(p=>p.productId===id),{liveProductId,livePriceId});
 // Exact existing Stripe objects observed read-only; product readiness and Live allowlist remain independent.
 for(const [id,liveProductId,livePriceId] of [["COM-SERVICE-NATURAL-HEALER","prod_VUXkk1ytXyTT4U","price_1UTYehB2F823WiPttQXKtgBk"],["COM-SERVICE-CASH-FLOW-GAME","prod_VUXk5upVXUkuoE","price_1UTYegB2F823WiPtaz3eVKzO"],["COM-SERVICE-FINANCIAL-CONSULTATION","prod_VUXk4TXHxtAqn4","price_1UTYeeB2F823WiPtAAwbuEu2"]])Object.assign(rows.find(p=>p.productId===id),{liveProductId,livePriceId});
-Object.assign(rows.find(p=>p.productId==='COM-SUBSCRIPTION-MONTHLY'),{currencyPriceBindings:Object.freeze({QA:Object.freeze({USD:Object.freeze({environment:'QA',currency:'USD',stripeProductId:'prod_VHPt9J27xVQl7q',priceId:'price_1UnF0aBEKXJyHMkKYcOyEYee',amountMinor:500,billingType:'RECURRING',interval:'month',intervalCount:1,verified:true,evidenceRef:'GLOBAL_QA_MEMBERSHIP_USD_PRICE_20261216'})})})});
+Object.assign(rows.find(p=>p.productId==='COM-SUBSCRIPTION-MONTHLY'),{currencyPriceBindings:Object.freeze({QA:Object.freeze({USD:Object.freeze({environment:'QA',currency:'USD',stripeProductId:'prod_VHPt9J27xVQl7q',priceId:'price_1UpflfBEKXJyHMkKhK4fGDMh',amountMinor:900,billingType:'RECURRING',interval:'month',intervalCount:1,verified:true,evidenceRef:'R3_QA_MONTHLY_PAID_20261223'})})})});
 for(const [id,stripeProductId,priceId,amountMinor] of [['COM-ACADEMY-ICHING-BASIC','prod_VobY2fg1ffeknQ','price_1UnEHmB2F823WiPtEfoQPlxP',900],['COM-ACADEMY-CROSS-BASIC','prod_VobaGMz4sYOlBA','price_1UnEG3B2F823WiPtbOlU4pCn',1900],['COM-BUSINESS-SNAPSHOT','prod_VosiUTVEwX4qJb','price_1UnExdB2F823WiPtzHHEDpK1',3900]])Object.assign(rows.find(p=>p.productId===id),{currencyPriceBindings:Object.freeze({LIVE:Object.freeze({USD:Object.freeze({environment:'LIVE',currency:'USD',stripeProductId,priceId,amountMinor,billingType:'ONE_TIME',verified:true,evidenceRef:'STRIPE_READONLY_GLOBAL_PRICING_20261216'})})})});
 // Owner Multilingual Commercial Entitlement R1; bilingual delivery must pass its own admission.
 for(const [id,stripeProductId,priceId,amountMinor] of [['COM-REPORT-FINANCIAL-FULL','prod_VPJ4q0LXYLPP8r','price_1UnGwWB2F823WiPt6bx0PSeh',1900],['COM-READING-TAROT-FULL','prod_VPJ4giIEyqQNex','price_1UnFc4B2F823WiPtsA4IFk6D',500],['COM-READING-ICHING-FULL','prod_VPJ48RwrcxQ47Z','price_1UnFbcB2F823WiPtcAUMp4Zl',1500]]){
@@ -720,6 +720,46 @@ for(const [id,parent,priceId,amountMinor] of [
 for(const p of rows.filter(p=>p.category==='ACADEMY')){const course=academyCatalog.items.find(c=>c.id===p.courseId);if(!course)throw Error('ACADEMY_CANONICAL_COURSE_MISSING');Object.assign(p,{catalogVisible:true,title:course.titleEn,titleZh:course.titleZh});}
 // Exact existing QA Financial product; USD19 Price created once after absence readback. No delivery admission.
 {const p=rows.find(p=>p.productId==='COM-REPORT-FINANCIAL-FULL');p.currencyPriceBindings=Object.freeze({...p.currencyPriceBindings,QA:Object.freeze({USD:Object.freeze({environment:'QA',currency:'USD',stripeProductId:'prod_VHPtDLeg1UajcN',priceId:'price_1UnIfiBEKXJyHMkKFnic8PlY',amountMinor:1900,billingType:'ONE_TIME',verified:true,evidenceRef:'FINANCIAL_QA_USD19_PRICE_20261216'})})});}
+// One SKU per language. I-IV retain the original internal order IDs and QA flow.
+for(const [volume,suffix,parent,usd,myr,usdAmount,myrAmount] of [
+ [1,"EN","prod_VUHoX7gwt8gwOM","price_1UnFWkB2F823WiPtneafeduH","price_1UTJF3B2F823WiPtsfx13AVq",2900,8900],
+ [1,"ZH","prod_VUHo5EWD1ZkBqx","price_1UnEryB2F823WiPt8z4snYtn","price_1UTJF5B2F823WiPtRebO9WGB",2900,8900],
+ [2,"EN","prod_VUHoIJ3oTg2lRc","price_1UnEm4B2F823WiPtXiWEJhiC","price_1UTJF8B2F823WiPtVYasnfVn",2900,8900],
+ [2,"ZH","prod_VUHowXFx4lzN3k","price_1UnEleB2F823WiPtUl9FekWd","price_1UTJFAB2F823WiPtC9BLLxZB",2900,8900],
+ [3,"EN","prod_VUHomGg0vNLgDs","price_1UnElFB2F823WiPtk7Tq6Qp2","price_1UTJFCB2F823WiPtzjpmuIir",2900,8900],
+ [3,"ZH","prod_VUHoZNzv919Lxm","price_1UnEkmB2F823WiPty2TIxzYg","price_1UTJFFB2F823WiPtJpZ3bmS6",2900,8900],
+ [4,"EN","prod_VUHow4o5t6BlHT","price_1UnEkPB2F823WiPtfQanhQfA","price_1UTJFHB2F823WiPtwbpQ1KGD",2900,8900],
+ [4,"ZH","prod_VUHoWwnNwtnEF5","price_1UnEjvB2F823WiPtO9fJNyt1","price_1UTJFKB2F823WiPtN4Fm1e0A",2900,8900],
+ [5,"EN","prod_VUHpat9gdbI8js","price_1UnEjPB2F823WiPtyQRa8kRt","price_1UTJFMB2F823WiPt1GyyaRUp",3500,10900],
+ [5,"ZH","prod_VUHpfGRBSLY91Z","price_1UnEiwB2F823WiPt0yLApcVY","price_1UTJFOB2F823WiPteyXq0EZG",3500,10900],
+ [6,"EN","prod_VUHp7LOARct0n6","price_1UnEibB2F823WiPtG1Od79hd","price_1UTJFRB2F823WiPtXsDlGh4K",3500,10900],
+ [6,"ZH","prod_VUHpnA3YbWRmwG","price_1UnEi2B2F823WiPtHB5rZhyW","price_1UTJFTB2F823WiPtnuQ3e74P",3500,10900],
+ [7,"EN","prod_VUHph0lSXGYBEV","price_1UnEhQB2F823WiPt9gNrvvLb","price_1UTJFVB2F823WiPtP3ikfFL9",1900,5900],
+ [7,"ZH","prod_VUHpKsaFGP7vWH","price_1UnEh3B2F823WiPtSws9byDl","price_1UTJFXB2F823WiPtHSVxpxpl",1900,5900],
+ [8,"EN","prod_VrGmEFOKe1Ox3t","price_1UpYFeB2F823WiPtcGnMGd5m","price_1UpYFLB2F823WiPtGWjjFfOM",1900,5900],
+ [8,"ZH","prod_VrGkm1jvcMdzag","price_1UpYD4B2F823WiPtbrTO7IKR","price_1UpYClB2F823WiPtnzDCMZRS",1900,5900]
+]){
+ const code='COM-BOOK-'+volume+'-'+suffix;
+ const base=rows.find(p=>p.publicationVolume===volume&&!p.baseProductId);
+ const language=suffix==='EN'?'en':'zh-Hans';
+ const p=volume<=4?rows.find(r=>r.productId==='COM-BOOK-0'+volume+'-'+suffix):{
+  ...base,productId:code,baseProductId:base.productId,language,
+  title:base.title+' · '+(suffix==='EN'?'English':'中文')+' PDF',
+  titleZh:base.titleZh+' · '+(suffix==='EN'?'English':'中文')+' PDF',
+  amountMinor:myrAmount,qaPriceId:null,qaProductId:null,
+  entitlementPolicy:'BOOK_0'+volume+'_'+suffix+'_PDF',
+  fulfillmentType:'WATERMARKED_PDF',deliveryFormat:'FULL_PDF_DOWNLOAD',
+  requiresBookPdfReadiness:true,webReaderRequired:false,
+  checkoutBlockedReason:volume===8?'PRIVATE_PUBLICATION_REQUIRED':null,
+  catalogVisible:volume!==8,pricingVersion:'BOOK-PDF-PER-LANGUAGE-R3'
+ };
+ if(p.language!==language||p.amountMinor!==myrAmount||productSalesPrices(p).USD!==usdAmount)throw Error('BOOK_CATALOGUE_CONFLICT');
+ Object.assign(p,{liveProductId:parent,livePriceId:myr,liveCommerceCode:code,
+  currencyPriceBindings:Object.freeze({...p.currencyPriceBindings,LIVE:Object.freeze({USD:Object.freeze({
+   environment:'LIVE',currency:'USD',stripeProductId:parent,priceId:usd,amountMinor:usdAmount,
+   billingType:'ONE_TIME',verified:true,evidenceRef:'R3_BOOK_LANGUAGE_PRICE_20261223'})})})});
+ if(volume>4)rows.push(p);
+}
 const monthly=rows.find(p=>p.productId===MONTHLY_MEMBERSHIP.productId);
 Object.assign(monthly,{pricingVersion:MONTHLY_MEMBERSHIP.version,interval:'month',intervalCount:1,
  includedCapabilities:MONTHLY_MEMBERSHIP.included});
@@ -728,8 +768,9 @@ for(const p of rows.filter(p=>['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].in
  Object.assign(p,{catalogVisible:false,checkoutBlockedReason:'COMMERCE_PRODUCT_RETIRED'});
 }
 // R3 Live catalogue, 2026-12-23. Only verified one-time course prices.
-// No new purchases before price metadata, private media, tax and release admission.
+// Price metadata verified. Media, tax and release remain independent gates.
 const coursePriceReceipts=[
+ ["AC-BZR-BASIC","zh-Hans","USD","prod_VrGSuozOPR0jPb","price_1UpXwNB2F823WiPtTOwzlPJc",1500],
  ["AC-CROSS-BASIC","zh-Hans","USD","prod_VrGhNlRvtd80a2","price_1UpYAfB2F823WiPtRfmK3qet",1900],
  ["AC-CROSS-BASIC","zh-Hans","MYR","prod_VrGhNlRvtd80a2","price_1UpYAMB2F823WiPtCdBAgYTt",6900],
  ["AC-ICHING-BASIC","zh-Hans","USD","prod_VrGfP3EeExoxGr","price_1UpY8gB2F823WiPtDR47RT1i",900],
@@ -774,7 +815,7 @@ for(const [courseId,locale,currency,parent,priceId,amountMinor] of coursePriceRe
  p.courseLocaleParents=Object.freeze({LIVE:Object.freeze({...parents,[locale]:parent})});
  const entry=Object.freeze({environment:'LIVE',currency,amountMinor,stripeProductId:parent,priceId,
   courseId,purchasedLocale:locale,languagePolicyVersion:'MULTILINGUAL-COMMERCIAL-ENTITLEMENT-R1',
-  billingType:'ONE_TIME',verified:true,activeForNewPurchases:false});
+  billingType:'ONE_TIME',verified:true,activeForNewPurchases:true});
  p.courseLocalePriceBindings=Object.freeze({LIVE:Object.freeze({...offers,
   [locale]:Object.freeze({...offers[locale],[currency]:entry})})});
 }
@@ -1186,7 +1227,7 @@ export function commerceOrderProduct(order){
   const p=commerceProduct(order.product_id),env=order.environment,cc=order.currency;
   if(!['LIVE','QA'].includes(env)||!['MYR','USD'].includes(cc))throw Error('MEMBERSHIP_ORDER_SCOPE');
   const historical=order.amount_minor===(cc==='USD'?500:1900);
-  const priceId=cc==='USD'?p.currencyPriceBindings[env].USD.priceId:env==='LIVE'?p.livePriceId:p.qaPriceId;
+  const priceId=historical&&env==='QA'?(cc==='USD'?'price_1UnF0aBEKXJyHMkKYcOyEYee':'price_1UGr3lBEKXJyHMkKOuDD7NVR'):cc==='USD'?p.currencyPriceBindings[env].USD.priceId:env==='LIVE'?p.livePriceId:p.qaPriceId;
   if(order.qa_price_id!==priceId||!historical&&order.amount_minor!==MONTHLY_MEMBERSHIP.prices[cc])throw Error('MEMBERSHIP_ORDER_MISMATCH');
   return Object.freeze({...p,amountMinor:order.amount_minor,currency:cc,qaPriceId:priceId,
    qaProductId:env==='LIVE'?p.liveProductId:p.qaProductId,

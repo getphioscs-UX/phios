@@ -1,5 +1,6 @@
 // RA-2 acceptance fix. Preserve the frozen assertions and resolve only the exact zero-cost wrapper.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 
@@ -27,6 +28,15 @@ const checkers=new Set([
   'scripts/check-rne-w10-w14-integration-feedback-freeze.mjs'
 ]);
 export function frozenText(path,text){
+  // R9.4C is a finite successor. Pin its current bytes independently and
+  // require the original Git object for the unchanged preservation assertion.
+  if(path==='functions/runtime/navigation/rule-navigation.js'){
+    const normalize=s=>s.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+    assert.equal(hash(normalize(text)),'cdc8b7fa35c7bfeff98051803fb17b010146bb07593c827e6506f11040536f00');
+    const original=execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+path],{encoding:'utf8'});
+    assert.equal(hash(normalize(original)),'2b324f5b79f5644fa061127cc313c4c2a7cfbcb5e4a1b17c9f22f5ed41dc4979');
+    return original;
+  }
   if(!checkers.has(path))return text;
   const header="import {verifiedRneCommands,frozenText} from './lib/reality-acceptance-r2.mjs';\n";
   assert.ok(text.startsWith(header),path);

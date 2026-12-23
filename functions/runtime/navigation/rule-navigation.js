@@ -1,3 +1,5 @@
+import {CARRIER_CONFIGURATION_LAYERS} from '../formation/book-1-runtime-model.js';
+import {isCurrentComparison} from '../reading/navigation-readiness.js';
 /**
  * PHI OS bounded, rule-first Reality Navigation Engine.
  *
@@ -328,41 +330,6 @@ function localizedTransitionLabel(value, primaryArc, language, fallback) {
   return definition[language];
 }
 
-function localizedAlternativeSummary(value, unknownReality, language) {
-  const text = cleanText(value);
-  const comparable = normalizedComparable(text);
-  const unresolvedTemplate =
-    comparable.startsWith('a different reading remains possible because this material question is unresolved') ||
-    comparable.startsWith('由于以下关键问题仍未解决另一种读取依然成立');
-  const interpretationTemplate = [
-    'The current interpretation may be accurate, but it remains separate from Observed Evidence and should be tested against future material.',
-    '目前的解释可能成立，但它仍须与观察证据分开，并由后续材料继续检验。'
-  ].map(normalizedComparable).includes(comparable);
-  const coverageTemplate = [
-    'The apparent pattern may reflect limited Entry coverage rather than a stable Runtime structure.',
-    '目前呈现的模式也可能来自现实入口覆盖不足，而不是已经稳定的 Runtime 结构。'
-  ].map(normalizedComparable).includes(comparable);
-
-  if (unresolvedTemplate && unknownReality[0]) {
-    return language === 'zh'
-      ? `由于以下关键问题仍未解决，另一种读取依然成立：“${unknownReality[0]}”`
-      : `A different reading remains possible because this material question is unresolved: “${unknownReality[0]}”`;
-  }
-
-  if (interpretationTemplate) {
-    return language === 'zh'
-      ? '目前的解释可能成立，但它仍须与观察证据分开，并由后续材料继续检验。'
-      : 'The current interpretation may be accurate, but it remains separate from Observed Evidence and should be tested against future material.';
-  }
-
-  if (coverageTemplate) {
-    return language === 'zh'
-      ? '目前呈现的模式也可能来自现实入口覆盖不足，而不是已经稳定的 Runtime 结构。'
-      : 'The apparent pattern may reflect limited Entry coverage rather than a stable Runtime structure.';
-  }
-
-  return text;
-}
 
 
 /* =========================================================
@@ -479,7 +446,7 @@ function buildAvailablePaths({
   risks,
   boundary,
   primaryRegion,
-  alternativeReading
+  desiredDirection
 }) {
   const firstEvidenceWatch =
     firstText(
@@ -502,27 +469,10 @@ function buildAvailablePaths({
   /*
    * Original Evidence values stay in their source language.
    */
-  const firstReportedExperience =
-    firstText(
-      boundary.reportedExperience,
-      ''
-    );
-
   const firstObservedEvidence =
     firstText(
       boundary.observedEvidence,
       ''
-    );
-
-  const firstProfessionalAssessment =
-    firstText(
-      boundary.professionalAssessment,
-      ''
-    );
-
-  const alternativeSummary =
-    cleanText(
-      alternativeReading?.summary
     );
 
   const primaryRegionValue =
@@ -531,22 +481,22 @@ function buildAvailablePaths({
   const observeEvidenceBasis =
     unique([
       firstObservedEvidence,
-      firstReportedExperience,
+      desiredDirection,
       firstEvidenceWatch
     ], 4);
 
   const clarifyEvidenceBasis =
     unique([
       primaryUnknown,
-      firstReportedExperience,
+      desiredDirection,
       firstEvidenceWatch
     ], 4);
 
   const verifyEvidenceBasis =
     unique([
       firstObservedEvidence,
-      firstReportedExperience,
-      alternativeSummary
+      desiredDirection,
+      firstEvidenceWatch
     ], 4);
 
   const repositionEvidenceBasis =
@@ -558,7 +508,7 @@ function buildAvailablePaths({
 
   const reconnectEvidenceBasis =
     unique([
-      firstReportedExperience,
+      desiredDirection,
       firstConstraint,
       transitionLabel
     ], 4);
@@ -574,12 +524,12 @@ function buildAvailablePaths({
     unique([
       firstRisk,
       firstConstraint,
-      firstReportedExperience
+      desiredDirection
     ], 4);
 
   const professionalEvidenceBasis =
     unique([
-      firstProfessionalAssessment,
+      desiredDirection,
       firstRisk,
       primaryUnknown,
       firstConstraint
@@ -717,28 +667,20 @@ function buildAvailablePaths({
         verify.label,
 
       direction:
-        alternativeSummary
-          ? verify.directionWithAlternative
-          : verify.directionWithoutAlternative,
+        verify.directionWithoutAlternative,
 
       boundary:
         verify.boundary,
 
       rationale:
-        alternativeSummary
-          ? verify.rationaleWithAlternative
-          : verify.rationaleWithoutAlternative,
+        verify.rationaleWithoutAlternative,
 
       evidenceBasis:
         verifyEvidenceBasis,
 
       unknownReality:
         unique([
-          primaryUnknown,
-
-          alternativeSummary
-            ? verify.alternativeUnknown
-            : ''
+          primaryUnknown
         ], 5),
 
       reviewConditions:
@@ -1623,91 +1565,37 @@ function addCandidate(
   });
 }
 
+// This is the only keyword corpus used to infer applicable domains.
+export function comparisonContext(events,focus,constraints) {
+  const corpus = corpusText([focus,...constraints,...events.map(event=>event.text)]);
+  return {corpus,highImpact:containsAnyTerm(corpus,HIGH_IMPACT_TERMS),
+    financial:containsAnyTerm(corpus,FINANCIAL_TERMS)};
+}
+
 function selectContextualPaths({
   allPaths,
   readingConfidence,
   unknownReality,
   evidenceWatch,
-  risks,
   constraints,
-  currentRuntime,
-  transitionLabel,
-  alternativeReading,
+  contextCorpus,
   professionalReviewRecommended,
   boundary
 }) {
   const candidates = [];
-
-  const contextCorpus =
-    corpusText([
-      currentRuntime,
-      transitionLabel,
-      ...unknownReality,
-      ...evidenceWatch,
-      ...risks,
-      ...constraints,
-      ...list(
-        boundary.reportedExperience
-      ),
-      ...list(
-        boundary.interpretation
-      ),
-      ...list(
-        boundary.professionalAssessment
-      ),
-      cleanText(
-        alternativeReading?.summary
-      )
-    ]);
-
-  const unknownCorpus =
-    corpusText(
-      unknownReality
-    );
-
-  const riskCorpus =
-    corpusText(
-      risks
-    );
-
   const constraintCorpus =
     corpusText(
       constraints
     );
 
-  const observedEvidenceCount =
-    unique(
-      boundary.observedEvidence
-    ).length;
-
-  const reportedExperienceCount =
-    unique(
-      boundary.reportedExperience
-    ).length;
-
-  const professionalAssessmentCount =
-    unique(
-      boundary.professionalAssessment
-    ).length;
-
-  const alternativeAvailable =
-    Boolean(
-      cleanText(
-        alternativeReading?.summary
-      )
-    );
-
+  const observedEvidenceCount = list(boundary.events).length;
   const hasUnknownReality =
     unknownReality.length > 0;
 
   const hasEvidenceWatch =
     evidenceWatch.length > 0;
 
-  const hasHighImpactContext =
-    containsAnyTerm(
-      contextCorpus,
-      HIGH_IMPACT_TERMS
-    );
+  const hasHighImpactContext = professionalReviewRecommended;
 
   const hasFinancialContext =
     containsAnyTerm(
@@ -1839,41 +1727,7 @@ function selectContextualPaths({
         20
       );
 
-    if (
-      unknownCorpus.includes(
-        'cause'
-      ) ||
-      unknownCorpus.includes(
-        'causation'
-      ) ||
-      unknownCorpus.includes(
-        'dependency'
-      ) ||
-      unknownCorpus.includes(
-        'relationship'
-      ) ||
-      unknownCorpus.includes(
-        'counter'
-      ) ||
-      unknownCorpus.includes(
-        '反向证据'
-      ) ||
-      unknownCorpus.includes(
-        '因果'
-      ) ||
-      unknownCorpus.includes(
-        '依赖'
-      ) ||
-      unknownCorpus.includes(
-        '关系'
-      ) ||
-      unknownCorpus.includes(
-        '转变'
-      )
-    ) {
-      score += 18;
-    }
-
+    // A gap permits clarification, never a topic-dependent boost.
     addCandidate(
       candidates,
       clarifyPath,
@@ -1882,51 +1736,9 @@ function selectContextualPaths({
     );
   }
 
-  /*
-   * Verify when interpretations exceed direct evidence,
-   * counter-evidence is unresolved, or an alternative exists.
-   */
-  if (
-    alternativeAvailable ||
-    reportedExperienceCount >
-      observedEvidenceCount ||
-    unknownCorpus.includes(
-      'evidence'
-    ) ||
-    unknownCorpus.includes(
-      '证据'
-    ) ||
-    unknownCorpus.includes(
-      '反向'
-    )
-  ) {
-    let score = 48;
-
-    if (alternativeAvailable) {
-      score += 20;
-    }
-
-    if (
-      reportedExperienceCount >
-      observedEvidenceCount
-    ) {
-      score += 12;
-    }
-
-    if (
-      unknownCorpus.includes(
-        '反向'
-      ) ||
-      unknownCorpus.includes(
-        'counter'
-      ) ||
-      unknownCorpus.includes(
-        'contradict'
-      )
-    ) {
-      score += 20;
-    }
-
+  // Verify a limited comparison or a specific evidence gap.
+  if (observedEvidenceCount === 2 || hasUnknownReality) {
+    const score = observedEvidenceCount === 2 ? 68 : 48;
     addCandidate(
       candidates,
       verifyPath,
@@ -2029,16 +1841,16 @@ function selectContextualPaths({
    */
   if (
     capacityStrength >= 2 ||
-    riskCorpus.includes(
+    contextCorpus.includes(
       'distress'
     ) ||
-    riskCorpus.includes(
+    contextCorpus.includes(
       'burnout'
     ) ||
-    riskCorpus.includes(
+    contextCorpus.includes(
       '痛苦'
     ) ||
-    riskCorpus.includes(
+    contextCorpus.includes(
       '耗竭'
     )
   ) {
@@ -2060,29 +1872,8 @@ function selectContextualPaths({
    * Professional Review appears only when an actual
    * professional or high-impact boundary is present.
    */
-  if (
-    professionalReviewRecommended ||
-    hasHighImpactContext ||
-    professionalAssessmentCount > 0
-  ) {
-    let score = 75;
-
-    if (hasHighImpactContext) {
-      score += 15;
-    }
-
-    if (
-      professionalAssessmentCount > 0
-    ) {
-      score += 15;
-    }
-
-    if (
-      readingConfidence < 0.5
-    ) {
-      score += 10;
-    }
-
+  if (professionalReviewRecommended) {
+    const score = 90;
     addCandidate(
       candidates,
       hasFinancialContext
@@ -2286,6 +2077,12 @@ export function navigateRuntimeRuleFirst(
       ? navigationInput.reading
       : {};
 
+  if (!isCurrentComparison(options.comparison,options.comparison?.input) ||
+      reading.navigationReadiness?.ready !== true ||
+      reading.navigationHandoff?.revision !== options.comparison.revision) {
+    throw new Error('Server comparison scope required.');
+  }
+
   const navigationContext =
     isObject(
       navigationInput.navigationContext
@@ -2300,17 +2097,7 @@ export function navigateRuntimeRuleFirst(
       ? reading.integratedReading
       : {};
 
-  const boundary =
-    isObject(
-      navigationInput.evidenceBoundary
-    )
-      ? navigationInput.evidenceBoundary
-      : isObject(
-          reading.evidenceBoundary
-        )
-        ? reading.evidenceBoundary
-        : {};
-
+  const boundary = reading.evidenceBoundary;
   const transition =
     isObject(
       navigationInput.transition
@@ -2379,66 +2166,20 @@ export function navigateRuntimeRuleFirst(
     );
 
   const desiredDirection =
-    cleanText(
-      navigationContext.desiredDirection
-    ) ||
+    cleanText(reading.navigationHandoff.desiredDirection) ||
     copy.guidance.desiredFallback;
 
   const primaryUnknown =
     unknownReality[0] ||
     '';
 
-  const risks =
-    unique(
-      integrated.risks,
-      8
-    );
-
-  const constraints =
-    unique([
-      ...risks,
-
-      ...list(
-        navigationContext.activeConstraints
-      ),
-
-      ...list(
-        integrated.constraints
-      ),
-
-      ...list(
-        reading.constraints
-      )
-    ], 12);
-
-  const sourceAlternativeReading =
-    isObject(
-      integrated.alternativeReading
-    )
-      ? integrated.alternativeReading
-      : {};
-
-  const alternativeReading = {
-    ...sourceAlternativeReading,
-    summary:
-      localizedAlternativeSummary(
-        sourceAlternativeReading.summary,
-        unknownReality,
-        languageContract.outputLanguage
-      )
-  };
-
-  const readingConfidence =
-    clamp(
-      reading.confidence
-    );
-
-  const professionalReviewRecommended =
-    risks.length >= 2 ||
-    readingConfidence < 0.5 ||
-    list(
-      boundary.professionalAssessment
-    ).length > 0;
+  // Never tokenize localized copy, summaries, assessments, unknowns,
+  // method responses or hypotheses as evidence of a high-impact situation.
+  const risks = [];
+  const constraints = unique(reading.navigationHandoff.constraints,12);
+  const {corpus:contextCorpus,highImpact:professionalReviewRecommended} =
+    comparisonContext(boundary.events,desiredDirection,constraints);
+  const readingConfidence = clamp(reading.confidence);
 
   const priority =
     buildPriority({
@@ -2463,7 +2204,7 @@ export function navigateRuntimeRuleFirst(
       risks,
       boundary,
       primaryRegion,
-      alternativeReading
+      desiredDirection
     });
 
   /*
@@ -2477,11 +2218,8 @@ export function navigateRuntimeRuleFirst(
       readingConfidence,
       unknownReality,
       evidenceWatch,
-      risks,
       constraints,
-      currentRuntime,
-      transitionLabel,
-      alternativeReading,
+      contextCorpus,
       professionalReviewRecommended,
       boundary
     });
@@ -2703,7 +2441,17 @@ export function navigateRuntimeRuleFirst(
     languageContract,
 
     navigationReadiness,
+    safetyReviewSuggested: professionalReviewRecommended || reading.routingHints?.safetyReviewSuggested === true ||
+      containsAnyTerm(corpusText([...list(boundary.interpretation),...list(boundary.reportedExperience)]),HIGH_IMPACT_TERMS),
 
+    // Advisory verification only. These references never enter ranking or evidence.
+    carrierChecks:options.comparison.carrier.fields.map(({id,sourceId,subject,version})=>{
+      const layer=CARRIER_CONFIGURATION_LAYERS.find(item=>item.id===id);
+      const prompt=languageContract.outputLanguage==='zh'
+        ? '比较前，请核实你在“'+layer.zh+'”下自述的条件现在是否仍适用？'
+        : 'Before comparing, does your reported condition for '+layer.label+' still apply?';
+      return {id,sourceId,subject,version,use:'verify_condition',prompt};
+    }),
     pathSelection: {
       method:
         'contextual_rule_selection',

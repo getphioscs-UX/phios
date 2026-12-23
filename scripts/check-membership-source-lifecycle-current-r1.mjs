@@ -37,11 +37,11 @@ await A.applyRuntimeMigrations({db,migrations:[...loaded.migrations,...candidate
 const now=Math.floor(Date.now()/1000),clock=()=>now*1000,end=now+2592000,stamp=new Date(clock()).toISOString();
 const env={RUNTIME_DB:db,STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_SYNTHETIC_NOT_A_SECRET',PHIOS_CONTINUITY_QUOTA_ENABLED:'true',PHIOS_CONTINUITY_DISPATCHER:'CREDIT_V1'};
 await A.ensureCommerceProducts(env,clock);await A.bindCommerceCustomer(env,'lifecycle-owner','cus_lifecycle');
-const product=A.commerceProduct('COM-SUBSCRIPTION-MONTHLY');
+const product={...A.commerceProduct('COM-SUBSCRIPTION-MONTHLY')};if(process.argv.includes('--legacy-monthly'))product.qaPriceId='price_1UGr3lBEKXJyHMkKOuDD7NVR';
 const monthlyAmount=process.argv.includes('--legacy-monthly')?1900:2900;
 assert.equal(product.amountMinor,2900);
 function seedOrder(id,productId,locale='en'){
- const p=A.commerceProduct(productId);
+ const p={...A.commerceProduct(productId)};if(productId===product.productId&&monthlyAmount===1900)p.qaPriceId='price_1UGr3lBEKXJyHMkKOuDD7NVR';
  // Replay both original and current monthly invoices against their recorded orders.
  const recordedAmount=productId===product.productId?monthlyAmount:p.amountMinor;
  sqlite.prepare("INSERT INTO commerce_checkout_attempts(checkout_attempt_id,customer_id,product_id,idempotency_key_hash,order_state,amount_minor,currency,qa_price_id,review_required,environment,context_json,status,locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,'lifecycle-owner',productId,id,'FULFILLED',recordedAmount,'MYR',p.qaPriceId,0,'QA','{}','paid',locale,stamp,stamp);

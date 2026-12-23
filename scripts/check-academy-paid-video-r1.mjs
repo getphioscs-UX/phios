@@ -52,7 +52,11 @@ for(const p of visible){
  assert.equal(p.academyLanguageOffers.length,2);
  assert(p.academyLanguageOffers.every(o=>o.checkoutAvailable===false));
 }
-const hidden=STRIPE_PRODUCT_REGISTRY.filter(p=>p.catalogVisible===false);
+const hidden=STRIPE_PRODUCT_REGISTRY.filter(p=>p.catalogVisible===false&&p.active);
+for(const id of ['COM-BOOK-8-EN','COM-BOOK-8-ZH']){
+ assert(!projection.products.some(p=>p.productId===id));
+ assert.throws(()=>commerceProduct(id),e=>e.code==='commerce_product_invalid');
+}
 assert.equal(hidden.filter(p=>!['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].includes(p.productId)).length,9);
 assert.equal(hidden.length,11);
 for(const p of hidden)assert(!projection.products.some(x=>x.productId===p.productId));
@@ -82,7 +86,7 @@ const child=spawnSync(process.execPath,['--import','./scripts/lib/pages-json-imp
 const c=paid[0],saved=structuredClone(c),metadata={courseId:c.id,assetId:c.id+'-VIDEO-v1',publicationDecision:'OWNER_ACCEPTED_PRIVATE_VIDEO',versions:{en:{locale:'en',objectKey:'academy/'+c.id+'/en/v1/full.mp4',version:'v1',contentType:'video/mp4',sha256:'a'.repeat(64),bytes:16,durationSeconds:3,published:true}}};let r2reads=0;env.PHIOS_ACADEMY_PRIVATE_VIDEO_MANIFEST=JSON.stringify({[c.id]:metadata});env.MANUSCRIPTS={head:async key=>{assert.equal(key,metadata.versions.en.objectKey);return{size:16,etag:'synthetic-etag',httpMetadata:{contentType:'video/mp4'},customMetadata:{sha256:'a'.repeat(64),courseId:c.id,locale:'en'}};},get:async(key,opt)=>{r2reads++;assert.deepEqual(opt.onlyIf,{etagMatches:'synthetic-etag'});const bytes=new Uint8Array(16).fill(1),range=opt.range;return{body:range?bytes.slice(range.offset,range.offset+range.length):bytes};}};
 const offer=preparation.proposals.find(p=>p.courseId===c.id),savedTax=offer.taxStatus;
 try{offer.taxStatus='OWNER_CONFIRMED';Object.assign(c,{checkoutEnabled:true,languageEntitlementStatus:'OWNER_CONFIRMED',languageEntitlementMode:'SINGLE',includedVideoLocales:['en'],videoPublicationDecision:'OWNER_ACCEPTED_PRIVATE_VIDEO',privateMediaRef:metadata.assetId});const query='?course='+c.id+'&locale=en';
-await assert.rejects(academyCheckoutBinding(env,c.id,'en'),e=>e.code==='ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED');
+await assert.rejects(academyCheckoutBinding({...env,STRIPE_ENVIRONMENT:'QA'},c.id,'en'),e=>e.code==='ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED');
 const {registerHooks}=await import('node:module');
 const fixtureUrl=new URL('../functions/academy/paid-course-access.js?synthetic-qa',import.meta.url).href;
 const product=commerceProduct(c.commerceProductCode);
