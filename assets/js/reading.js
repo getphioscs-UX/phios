@@ -61,6 +61,11 @@ const state = {
   removeLocaleListener: null
 };
 
+window.addEventListener('phios:reading-invalidated',()=>{
+  state.response = null;
+  state.readingInput = null;
+});
+
 
 /* =========================================================
    READING OPTIONS
@@ -201,6 +206,7 @@ export async function runRealityReading({
         }
       );
 
+    if (result.current && !result.current()) return;
     if (!result.success) {
       state.error =
         result.error ||

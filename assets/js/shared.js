@@ -74,8 +74,8 @@ export function escapeHTML(s=''){
   );
 }
 
-export async function postJSON(url,payload){
-  const res=await fetch(url,{
+export async function postJSON(url,payload,send=fetch){
+  const res=await send(url,{
     method:'POST',
     headers:{
       'content-type':'application/json'
