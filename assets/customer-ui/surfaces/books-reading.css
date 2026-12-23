@@ -1,0 +1,124 @@
+/* Books share the illustrated Articles palette and type stack. */
+body:is([data-book-id],[data-cx-knowledge-view="books"]) {
+  --article-paper:#faf9f5;
+  --article-forest:#153b35;
+  --article-line:#dce2dc;
+  --article-serif:Georgia,"Noto Serif CJK SC","Songti SC",serif;
+}
+.book-reading-list {margin:2rem 0;border-block:1px solid var(--article-line);padding:1rem 0}
+.book-reading-list summary {cursor:pointer;font:600 1.1rem/1.6 system-ui}
+.book-reading-list input {margin-top:1rem;padding:.75rem;width:min(100%,32rem);border:1px solid #81968c;border-radius:.5rem;font:inherit}
+.book-reading-list li {padding:.75rem .25rem;border-bottom:1px solid var(--article-line)}
+.book-reading-list a {color:var(--article-forest);font:1.15rem/1.6 var(--article-serif);text-underline-offset:.22em}
+
+[data-books-start]:not(:empty) {
+  display:flex;
+  flex-wrap:wrap;
+  gap:1rem;
+  align-items:center;
+  padding:1.5rem;
+  border-block:1px solid var(--article-line);
+  color:var(--article-forest);
+}
+[data-books-start] select {flex:1;min-width:min(100%,14rem);max-width:100%;padding:.7rem;font:inherit;color:inherit;border:1px solid #81968c;border-radius:.5rem;background:white}
+[data-books-start] a {padding:.7rem;color:inherit;text-underline-offset:.25em}
+[data-books-start] a:last-child {background:var(--article-forest);color:white;border-radius:.5rem;padding-inline:1.2rem}
+[data-books-start] [hidden] {display:none}
+
+/* Keep all lettering in the supplied artwork visible at its original ratio. */
+body[data-book-id] .book-cx-hero {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);
+  align-items:center;
+  max-width:none;
+  min-height:0!important;
+  height:auto;
+  padding:0;
+  background:#0d1723!important;
+}
+body[data-book-id] .book-cx-hero::before {
+  content:"";
+  display:block;
+  grid-area:1/2;
+  position:relative;
+  inset:auto;
+  z-index:0;
+  width:100%;
+  aspect-ratio:16/9;
+  background:var(--book-hero) center/contain no-repeat;
+  filter:none;
+  opacity:1;
+}
+body[data-book-id="book-7"] .book-cx-hero::before {aspect-ratio:3/2}
+body[data-book-id="book-8"] [data-vr2-role="SHARED_BOOK_HERO"] img,
+[data-cx-knowledge-view="books"] .cx-knowledge-hero--books img {
+  filter:none;
+  mix-blend-mode:normal;
+  object-fit:contain;
+  opacity:1;
+}
+[data-book-id] [data-knowledge-article-section] {scroll-margin-top:6rem}
+body[data-book-id] .book-cx-hero .book-cx-hero-grid {
+  grid-area:1/1;
+  display:block;
+  width:100%;
+  box-sizing:border-box;
+  max-width:40rem;
+  padding:clamp(1.25rem,3vw,3.5rem);
+}
+[data-book-id] .book-cx-hero .book-cx-cover {display:none}
+[data-book-id] .book-cx-hero h1 {font-size:clamp(2rem,3.35vw,3.5rem);margin:.45em 0}
+[data-book-id] .book-cx-hero .book-cx-status {flex-basis:100%}
+[data-book-id] .book-cx-hero .knowledge-actions {gap:.65rem}
+[data-book-id] .book-preview-reader progress {display:block;width:100%;accent-color:#153b35;margin:.5rem 0}
+[data-book-id] .book-preview-reader [hidden] {display:none}
+.book-directory {max-width:1240px;width:100%;box-sizing:border-box;margin:0 auto;padding:0 24px;color:#153b35}
+.book-directory summary {padding:1rem 0;border-bottom:1px solid #dce2dc;cursor:pointer;font-weight:600}
+.book-directory nav {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:1rem;padding-block:1rem}
+.book-directory section {padding:0;margin:0;min-width:0}
+.book-directory h3 {font:600 1.1rem/1.5 var(--article-serif);margin:.6rem 0;color:#153b35}
+.book-directory a {display:block;padding:.55rem 0;color:#174c42;line-height:1.55;text-underline-offset:.25em}
+.book-directory .book-related {padding:1rem 0;border-bottom:1px solid #dce2dc}
+@media(max-width:520px){
+  .book-directory {padding:0 16px}
+  .book-directory nav {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .book-directory a {min-height:44px;box-sizing:border-box}
+}
+@media(max-width:940px) {
+  body[data-book-id] .book-cx-hero {display:block}
+  body[data-book-id] .book-cx-hero .book-cx-hero-grid {max-width:48rem;padding:1.5rem}
+}
+/* The catalogue uses a separate image element and a site-wide overlay. */
+body[data-cx-knowledge-view="books"] .cx-knowledge-hero--books [data-pis-hero-content] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);
+  align-items:center;
+  gap:1.25rem 0;
+  background:#0d1723;
+  min-height:0;
+  padding:0;
+}
+[data-cx-knowledge-view="books"] [data-pis-hero-content]::after {content:none}
+[data-cx-knowledge-view="books"] [data-pis-hero-content] > img {
+  position:static!important;
+  grid-area:1/2/3/3;
+  z-index:auto;
+  height:auto!important;
+  width:100%!important;
+  object-fit:contain!important;
+  opacity:1!important;
+}
+[data-cx-knowledge-view="books"] [data-pis-hero-content] > div {
+  padding:2rem 2rem 0;
+  align-self:end;
+}
+[data-cx-knowledge-view="books"] [data-pis-hero-content] > a {
+  justify-self:start;
+  margin:0 2rem 2rem;
+}
+@media(max-width:940px) {
+  body[data-cx-knowledge-view="books"] .cx-knowledge-hero--books [data-pis-hero-content] {grid-template-columns:1fr}
+  [data-cx-knowledge-view="books"] [data-pis-hero-content] > img {grid-area:1/1}
+  [data-cx-knowledge-view="books"] [data-pis-hero-content] > div {padding:0 1.25rem}
+  [data-cx-knowledge-view="books"] [data-pis-hero-content] > a {margin-inline:1.25rem}
+}

@@ -199,6 +199,120 @@ const registeredMigrations = new Set(
     .map(migration => migration.file)
 );
 
+// Owner R3.1. Only the ten exact R9.4C replacements are versioned.
+// The frozen PDS tree and the Main predecessor must agree byte for byte.
+function admitReadingSuccessor(changed, baselineFiles, frozen) {
+  const before = '9a14314485d876d7d5a07b950dcf68f5afb35775';
+  const after = '3c53c60b11e43fefe46411aba3bbb56968f97235';
+  const pins = new Map([
+  [
+    "functions/runtime/formation/book-1-runtime-model.js",
+    [
+      "f72dbc49a648fc326bcf02d2e4a4a97f24a90fb7",
+      "1c3feac7a6c6a5ee818ab03abb0046e84e26dec04508dbaa47efa3e6924ecb45",
+      "0e7b7a9ee1dd03dac66179bbe42aca4c0ad74cad",
+      "5d578676b06599109ecaaa499404e2aef93c969069949652ba3075fb798c86df"
+    ]
+  ],
+  [
+    "functions/runtime/navigation/reading-navigation-builder.js",
+    [
+      "0e91933072534520c54bd0a9a07584a75a9c709b",
+      "32afb45d1d80e52b28f9de624da4d3647c91e5f64db1d60862e685d297d43d15",
+      "d5378507ef993778ad6b41a1c909649caf130248",
+      "1b765ad82c80fdf6ee4aadd38a20ebd6480e952eb5cc9d53c0c1d1d9bdda6b15"
+    ]
+  ],
+  [
+    "functions/runtime/navigation/reading-navigation-contract.js",
+    [
+      "0c560bdc5cd6dd470fdcb7cd659f52592c05bd2b",
+      "e13cbe27699a2c8ace980eab46c7ba22c379ff97d82db7e121def2726b6f3001",
+      "849f6f57a4df60ff8bb26fe21158ea22c8529553",
+      "c05fa5ff047465c00018eff9efc9ef5c8d604a1e49b045cd3011dc41cd97c8b3"
+    ]
+  ],
+  [
+    "functions/runtime/navigation/rule-navigation.js",
+    [
+      "017e2c878bca176e428a9567c2a7fd65cbab5861",
+      "2b324f5b79f5644fa061127cc313c4c2a7cfbcb5e4a1b17c9f22f5ed41dc4979",
+      "7219a80e666c20ed7bc48172b93dfadc860564fe",
+      "cdc8b7fa35c7bfeff98051803fb17b010146bb07593c827e6506f11040536f00"
+    ]
+  ],
+  [
+    "functions/runtime/reading/navigation-readiness.js",
+    [
+      "1e0c4be1ac72d92d6b6b5804e5346f32038f9837",
+      "974a9cd27616aac887c9dde055bb105b5fc0936f349638342ede84decf84d749",
+      "c18fd14c50bc107b698117ff6f5406679279178f",
+      "933bab437e795c53d34adffa2baa8d58350214e35585e2b7cbc9584d8fc0b05a"
+    ]
+  ],
+  [
+    "functions/runtime/reading/pattern-threshold.js",
+    [
+      "c58fa04502278f0910a1dd2874ed60da39371218",
+      "88570b207f2df2057b63921bfbd30a4b388a879c7cca843ad52a21fed0e46a32",
+      "6ab6325588718c7d8b5a3040ff9f855532826ba4",
+      "4d656ef589c36d1b0c5f549ab2ad91967a57b14752a6516bfda71edb87a785b4"
+    ]
+  ],
+  [
+    "functions/runtime/reading/provider-router.js",
+    [
+      "079b449454acdba105f40ef00751681979a9862c",
+      "57adbf4b69229f0b00616ee62840c4194d96056350cc3a8804a5e9d719a9a99a",
+      "a7fb73b5ac9733138379dda686536f539de1cc83",
+      "3eefcc5f5f876ec6beaeb377907cc5a1e67d055e6424dfe806d4e76ea363db52"
+    ]
+  ],
+  [
+    "functions/runtime/reading/reading-evidence-boundary.js",
+    [
+      "5492651adaa35ec9f02c25e52e0c6182055ae09e",
+      "c8f45b85280ad959abd87e65e61b3fc05926d09098c9c043e5e611e3faf32dcd",
+      "7c395b860b274c63fd0ea450d887436397aff7fe",
+      "aa7cbb19ca6fff6dd6f386f00a41a0d05dc0146ef6e8693b623c37c35400d222"
+    ]
+  ],
+  [
+    "functions/runtime/reading/rule-reading.js",
+    [
+      "7ccf2f0248ab34d0925ffa6169bf59f590503236",
+      "03352e4a0ae8d0d9aac9e5c4354c6f5a6e76ec0443b5cd8e7bab98a4762a5fd4",
+      "14ed81efca05a3c1a6d29ff5b02ee0dd4da6f8d4",
+      "d55319a17fc03d368828e5bc01a34a3292acb38529e599e5fae20b473dfb3506"
+    ]
+  ],
+  [
+    "functions/runtime/reconstruction/rule-reconstruction.js",
+    [
+      "2435b333ed0deb9c42f8051aa12e9e21b9e709cd",
+      "f7290e8778bf52276c513874df95a211ed47baca46f0afaeb6b05e507cd464e5",
+      "208376ca4c367d3ee7de567bde7e239d7c76a1af",
+      "b603a4d51845ab533a3ef80e5195755068e2b2a4f0dae330cdd75e91f2c03174"
+    ]
+  ]
+]);
+  assert.equal(pins.size, 10);
+  const replacements = changed.filter(file => baselineFiles.includes(file));
+  assert.deepEqual(replacements.sort(), [...pins.keys()].sort(), 'PDS_W0_READING_SCOPE_DRIFT');
+  const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  for (const [file, [oldBlob, oldHash, newBlob, newHash]] of pins) {
+    for (const [ref, blob, hash] of [[frozen,oldBlob,oldHash], [before,oldBlob,oldHash], [after,newBlob,newHash]]) {
+      assert.equal(git(['rev-parse', ref + ':' + file]), blob, 'PDS_W0_READING_BLOB:' + file);
+      assert.equal(digest(execFileSync(gitExecutable, ['cat-file','blob',blob])), hash, 'PDS_W0_READING_HISTORY:' + file);
+    }
+    assert.ok(fs.lstatSync(file).isFile(), file);
+    assert.equal(git(['ls-files','--stage','--',file]).split(' ')[0], '100644', file);
+    assert.equal(digest(fs.readFileSync(file)), newHash, 'PDS_W0_READING_CURRENT:' + file);
+    assert.equal(git(['hash-object','--no-filters',file]), newBlob, file);
+  }
+  return changed.filter(file => !pins.has(file));
+}
+
 for (const protectedPath of fixture.protectedPaths) {
   const baselineFiles = git([
     'ls-tree',
@@ -237,7 +351,8 @@ for (const protectedPath of fixture.protectedPaths) {
     assert.equal(ecrLocales.newUnregisteredFilesAllowed, false);
     // ECR has a three-file successor, but W0 protects the entire runtime tree.
     // Keep locale topology exact and review every non-locale addition separately.
-    const otherChanges = partitionRuntimeTopology(changedFiles, baselineFiles, ecrLocales.files.map(x => x.path));
+    const additions = admitReadingSuccessor(changedFiles, baselineFiles, contract.baseline.commit);
+    const otherChanges = partitionRuntimeTopology(additions, baselineFiles, ecrLocales.files.map(x => x.path));
     for (const entry of ecrLocales.files) {
       assert.equal(baselineFiles.includes(entry.path), false, 'PDS_W0_ECR_BASELINE_FILE_CHANGED');
       assert.equal(canonicalTextSha256(entry.path), entry.sha256, `PDS_W0_ECR_LOCALE_DRIFT:${entry.path}`);

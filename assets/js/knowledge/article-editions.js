@@ -418,9 +418,7 @@ const digests = new Map([
   ['institutions-v-y', '107b0735cd60a756f06de517c3c840dfd1235056cd28c284ba47c7cb8008a4f5'],
 ]);
 
-export async function readEdition(slug) {
-  const part = parts.get(slug);
-  if (!part) return null;
+async function readPart(part) {
   const response = await fetch(root + part + '.json', {
     credentials: 'same-origin', signal: AbortSignal.timeout(12000)
   });
@@ -430,7 +428,13 @@ export async function readEdition(slug) {
   if (Array.from(digest, b => b.toString(16).padStart(2, '0')).join('') !== digests.get(part)) {
     throw Error('Invalid reading edition');
   }
-  const pair = JSON.parse(new TextDecoder().decode(bytes))[slug];
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+export async function readEdition(slug) {
+  const part = parts.get(slug);
+  if (!part) return null;
+  const pair = (await readPart(part))[slug];
   if (!pair?.en || !pair['zh-Hans']) throw Error('Incomplete reading edition');
   return pair;
 }
@@ -490,4 +494,50 @@ export function withReadingEdition(article) {
     ...article, title, summary, hero, shortAnswer: hero.lead, sections, visualAssets,
     legacyAnchors, furtherReading, connections: {...connections, relatedBooks}
   };
+}
+
+// Keep the reading index on the same verified parts as individual Articles.
+export async function bookReadingIndex(bookCode, locale) {
+  const prefix = bookCode.toLowerCase() + '-p';
+  const keys = [...digests.keys()].filter(key => key.startsWith(prefix));
+  keys.sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)));
+  const groups = await Promise.all(keys.map(readPart));
+  const indexed = groups.flatMap((group, i) => Object.entries(group).map(([slug, pair]) => {
+    const row = pair?.[locale];
+    if (!pair?.en || !pair['zh-Hans'] || !row || row.locale !== locale ||
+        row.bookCode !== bookCode || parts.get(slug) !== keys[i] ||
+        row.slug !== slug || row.publicHref !== '/articles/' + slug) {
+      throw Error('Invalid book reading index');
+    }
+    const {title, summary, nodeCode, publicHref, partCode} = row;
+    return {slug, title, summary, nodeCode, publicHref, partCode, locale, bookCode};
+  }));
+  if (!['BOOK-1', 'BOOK-2'].includes(bookCode)) return indexed;
+
+  // Some public articles are edited in place. Historical node numbers do not
+  // identify their current volume, so check the published provenance instead.
+  const direct = await directReadingRows(bookCode, locale).catch(() => []);
+  return indexed.concat(direct);
+}
+
+async function directReadingRows(bookCode, locale) {
+  const base = '/content/knowledge/public/';
+  const load = async path => {
+    const response = await fetch(path, {credentials: 'same-origin', signal: AbortSignal.timeout(12000)});
+    if (!response.ok) throw Error('Missing published article');
+    return response.json();
+  };
+  const {records} = await load(base + 'visual-article-release.json');
+  const candidates = records.filter(row => row.locale === locale && row.status === 'published' &&
+    row.nodeCode.startsWith('KN-') && !parts.has(row.slug) &&
+    row.path === base + 'visual-articles/' + locale + '/' + row.slug + '.json');
+  const rows = await Promise.all(candidates.map(async row => {
+    const article = await load(row.path).catch(() => null);
+    if (article?.provenance?.bookCode !== bookCode || article.nodeCode !== row.nodeCode ||
+        article.slug !== row.slug || article.locale !== locale ||
+        article.publicHref !== row.href || row.href !== '/articles/' + row.slug) return null;
+    const {title, summary, nodeCode, publicHref, slug} = article;
+    return {title, summary, nodeCode, publicHref, slug, locale, bookCode, partCode: article.provenance.partCode};
+  }));
+  return rows.filter(Boolean);
 }
