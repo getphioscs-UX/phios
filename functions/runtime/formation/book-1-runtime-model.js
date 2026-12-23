@@ -98,16 +98,28 @@ export function buildCarrierOrganization(runtimeEntry = {}, language = 'en') {
   return CARRIER_ORGANIZATION_LAYERS.map(definition => state(definition, values[definition.id], language));
 }
 
-export function buildCarrierConfiguration(runtimeEntry = {}, language = 'en') {
+export function buildCarrierConfiguration(runtimeEntry = {}, language = 'en', sources = []) {
   const values = {
     reality_intake: clean(runtimeEntry?.realityChange?.rawStatement || runtimeEntry?.observedChange),
     environment_runtime: evidenceFor(runtimeEntry, 'runtime_conditions') || clean(runtimeEntry?.initialContext?.summary),
     perceptual_interface: evidenceFor(runtimeEntry, 'carrier_coordinates'),
     cognition_connectivity: evidenceFor(runtimeEntry, 'identity_style'),
-    biological_runtime: evidenceFor(runtimeEntry, 'carrier_coordinates'),
+    // Workload and generic coordinates do not establish a biological condition.
+    biological_runtime: '',
     runtime_regulation: evidenceFor(runtimeEntry, 'agency_style')
   };
-  return CARRIER_CONFIGURATION_LAYERS.map(definition => state(definition, values[definition.id], language));
+  return CARRIER_CONFIGURATION_LAYERS.map(definition => {
+    const matches = list(sources).filter(item=>item?.id===definition.id);
+    const [item]=matches;
+    // Only explicit, subject-bound self reports can cross the module boundary.
+    if (matches.length===1 && item.kind==='self_report' && clean(item.statement) &&
+        clean(item.sourceId) && Number.isSafeInteger(item.version) && item.version>0 &&
+        item.subject===runtimeEntry.runtimeEntityId && item.entryId===runtimeEntry.runtimeEntryId) {
+      return {...state(definition,item.statement,language),subject:item.subject,entryId:item.entryId,
+        sourceId:item.sourceId,version:item.version,kind:item.kind};
+    }
+    return state(definition, values[definition.id], language);
+  });
 }
 
 export function buildDecisionContext({ strongestGrammar, primaryCapability, language = 'en' } = {}) {

@@ -526,7 +526,7 @@ export function reconstructRuntime(runtimeEntry, options = {}){
   const inquiry = createInquiry(runtimeEntry, language);
   const runtimeCoordinate = buildRuntimeCoordinate(runtimeEntry, language);
   const carrierOrganization = buildCarrierOrganization(runtimeEntry, language);
-  const carrierConfiguration = buildCarrierConfiguration(runtimeEntry, language);
+  const carrierConfiguration = buildCarrierConfiguration(runtimeEntry, language, options.carrierSources);
   const grammarMaturity = Math.min(1, grammarStates.length/16);
   const inquiryMaturity = inquiry.answeredCount/inquiry.totalTargets;
 

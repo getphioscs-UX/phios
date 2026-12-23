@@ -67,6 +67,8 @@ export function createReadingNavigationContract(source = {}) {
     runtimeEntryId: cleanText(input.runtimeEntryId),
     readingSchemaVersion: cleanText(input.readingSchemaVersion),
     readingStatus: cleanText(input.readingStatus) || 'partial',
+    carrierRevision: readiness.carrierRevision ?? input.carrierRevision,
+    carrierRefs: list(input.carrierConfiguration).map(({id,sourceId,version})=>({id,sourceId,version})),
     revision: cleanText(readiness.revision ?? input.revision),
     evidenceVersion: readiness.evidenceVersion ?? input.evidenceVersion,
     reconstructionVersion: readiness.reconstructionVersion ?? input.reconstructionVersion,

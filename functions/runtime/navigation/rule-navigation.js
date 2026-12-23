@@ -1,3 +1,4 @@
+import {CARRIER_CONFIGURATION_LAYERS} from '../formation/book-1-runtime-model.js';
 import {isCurrentComparison} from '../reading/navigation-readiness.js';
 /**
  * PHI OS bounded, rule-first Reality Navigation Engine.
@@ -2443,6 +2444,14 @@ export function navigateRuntimeRuleFirst(
     safetyReviewSuggested: professionalReviewRecommended || reading.routingHints?.safetyReviewSuggested === true ||
       containsAnyTerm(corpusText([...list(boundary.interpretation),...list(boundary.reportedExperience)]),HIGH_IMPACT_TERMS),
 
+    // Advisory verification only. These references never enter ranking or evidence.
+    carrierChecks:options.comparison.carrier.fields.map(({id,sourceId,subject,version})=>{
+      const layer=CARRIER_CONFIGURATION_LAYERS.find(item=>item.id===id);
+      const prompt=languageContract.outputLanguage==='zh'
+        ? '比较前，请核实你在“'+layer.zh+'”下自述的条件现在是否仍适用？'
+        : 'Before comparing, does your reported condition for '+layer.label+' still apply?';
+      return {id,sourceId,subject,version,use:'verify_condition',prompt};
+    }),
     pathSelection: {
       method:
         'contextual_rule_selection',

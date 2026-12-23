@@ -1,4 +1,4 @@
-import { resolveComparison, stopped } from '../runtime/reading/navigation-readiness.js';
+import { resolveComparison, stopped, boundedReadingInput } from '../runtime/reading/navigation-readiness.js';
 /*
  * PHI OS Reality Reading API
  * File: functions/api/read-runtime.js
@@ -388,6 +388,8 @@ export async function onRequestPost({ request, env = {}, data }) {
       readingInput = comparison.input;
       if (validateReadingInput(readingInput,language).length) return json({success:false,code:'scope_invalid'},403);
       runtimeOptions.comparison = comparison;
+    } else {
+      readingInput = boundedReadingInput(readingInput);
     }
     const routed = await routeRealityReading({
       env,

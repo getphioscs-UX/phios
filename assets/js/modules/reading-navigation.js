@@ -195,6 +195,8 @@ export function createNavigationInput(
         schemaVersion:h.schemaVersion,readingSchemaVersion:h.readingSchemaVersion,
         runtimeEntityId:h.runtimeEntityId,runtimeEntryId:h.runtimeEntryId,
         navigationReady:h.navigationReady,revision:h.revision,expiresAt:h.expiresAt,
+        carrierRevision:h.carrierRevision,
+        carrierRefs:list(h.carrierRefs).map(({id,sourceId,version})=>({id,sourceId,version})),
         reconstructionVersion:h.reconstructionVersion,evidenceVersion:h.evidenceVersion,
         desiredDirection:h.desiredDirection, evidenceBoundary:h.evidenceBoundary,
         blockers:h.blockers,advisories:h.advisories,selectedPath:h.selectedPath,

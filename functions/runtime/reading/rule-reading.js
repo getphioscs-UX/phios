@@ -1322,7 +1322,7 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
     initializationCoordinates: coordinates,
     runtimeCoordinate: list(readingInput?.reconstruction?.runtimeCoordinate),
     carrierOrganization: list(readingInput?.reconstruction?.carrierOrganization),
-    carrierConfiguration: list(readingInput?.reconstruction?.carrierConfiguration),
+    carrierConfiguration: comparison?.carrier.fields || [],
     runtimeRegions,
     runtimeCapabilities,
     primaryRuntimeRegion: primaryRegion,

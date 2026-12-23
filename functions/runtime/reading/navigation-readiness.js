@@ -14,6 +14,7 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
+import {CARRIER_CONFIGURATION_LAYERS} from '../formation/book-1-runtime-model.js';
 import { normalizeReadingEvidenceBoundary } from './reading-evidence-boundary.js';
 
 function hasDirection(readingInput) {
@@ -48,6 +49,79 @@ export function stopped(input) {
     (input?.permissionExpiresAt != null && !(new Date(input.permissionExpiresAt).getTime() > Date.now()));
 }
 
+// This projection consumes the request-local resolver's Reconstruction, never
+// an HTTP grant or a browser-provided report. A missing plan grants no fields.
+function carrierProjection(scope) {
+  const {input,carrier:plan}=scope;
+  const {runtimeEntityId:subject,runtimeEntryId:entryId,reconstruction:rec}=input;
+  const empty={fields:[],expiresAt:scope.expiresAt};
+  if (plan === undefined) return empty;
+  const denied={...empty,blocker:'carrier_denied'};
+  const missing={...empty,blocker:'carrier_missing'};
+  if (!plan || plan.subject!==subject || plan.entryId!==entryId ||
+      plan.scope!=='individual' || (input.scope ?? 'individual')!=='individual' ||
+      (input.runtimeEntry?.scope ?? 'individual')!=='individual' ||
+      plan.purpose!=='COMPARE' || !cleanText(plan.revision) || plan.revoked===true ||
+      plan.reconstructionVersion!==rec.reconstructionVersion || plan.evidenceVersion!==rec.evidenceVersion ||
+      !Number.isSafeInteger(plan.expiresAt) || plan.expiresAt<=Date.now() ||
+      !Array.isArray(plan.required) || new Set(plan.required).size!==plan.required.length ||
+      plan.required.some(id=>!CARRIER_CONFIGURATION_LAYERS.some(layer=>layer.id===id))) return denied;
+  const fields=[];
+  let expiresAt=Math.min(scope.expiresAt,plan.expiresAt);
+  for (const id of plan.required) {
+    const grants=list(plan.grants).filter(g=>g?.id===id);
+    const [grant]=grants;
+    if (grants.length!==1 || grant.allowed!==true || grant.revoked!==false ||
+        !cleanText(grant.sourceId) || !positiveVersion(grant.version)) return denied;
+    if (grant.expiresAt!==undefined) {
+      if (!Number.isSafeInteger(grant.expiresAt) || grant.expiresAt<=Date.now()) return denied;
+      expiresAt=Math.min(expiresAt,grant.expiresAt);
+    }
+    const sources=list(rec.carrierConfiguration).filter(c=>c?.id===id);
+    const [field]=sources;
+    if (sources.length!==1 || field.subject!==subject || field.entryId!==entryId ||
+        field.version!==grant.version || field.sourceId!==grant.sourceId ||
+        field.status!=='provisional' || field.evidenceClass!=='reported_experience' ||
+        field.kind!=='self_report' || !cleanText(field.evidence)) return missing;
+    fields.push({id,subject,entryId,sourceId:grant.sourceId,version:grant.version,
+      status:'provisional',evidenceClass:'reported_experience',evidence:cleanText(field.evidence)});
+  }
+  return {fields,revision:plan.revision,expiresAt};
+}
+
+// Strip legacy copies before routing and echoing input. Raw reconstruction
+// answers, parallel coordinates and signatures are not field permissions.
+export function boundedReadingInput(input,projection) {
+  const copies=['carrierSources','carrierConfiguration','carrierGrants','carrierPlan'];
+  // Keep the canonical object for ordinary RR-02 callers. Only projections
+  // with carrier fields or a field policy require a new bounded instance.
+  if (!projection?.revision && !projection?.blocker &&
+      ![input,input.runtimeEntry,input.reconstruction].some(row=>copies.some(key=>Object.hasOwn(row||{},key)))) {
+    return input;
+  }
+  const bounded={...input,runtimeEntry:{...input.runtimeEntry},reconstruction:{...input.reconstruction}};
+  for (const record of [bounded,bounded.runtimeEntry,bounded.reconstruction]) {
+    for (const key of copies) delete record[key];
+  }
+  if (projection?.revision || projection?.blocker) {
+    for (const record of [bounded,bounded.runtimeEntry,bounded.reconstruction]) {
+      for (const key of ['carrier','carrierOrganization','runtimeCoordinate','reconstructionEvidence']) delete record[key];
+    }
+    bounded.persistence={storageAllowed:false};
+  }
+  bounded.reconstruction.carrierConfiguration=projection?.fields || [];
+  return bounded;
+}
+
+function currentCarrier(h,projection) {
+  if (projection.blocker || h.carrierRevision!==projection.revision) return false;
+  const refs=h.carrierRefs;
+  if (!projection.revision) return refs===undefined || (Array.isArray(refs) && !refs.length);
+  return Array.isArray(refs) && refs.length===projection.fields.length &&
+    projection.fields.every(({id,version,sourceId},i)=>refs[i]?.id===id &&
+      refs[i].version===version && refs[i].sourceId===sourceId);
+}
+
 export async function resolveComparison(data, request, input) {
   if (stopped(input) || stopped(input?.reading) || typeof data?.resolveReadingScope !== 'function') return null;
   const {runtimeEntityId, runtimeEntryId} = input;
@@ -76,6 +150,7 @@ export async function resolveComparison(data, request, input) {
   if (canonical.interpretationPolicy?.evidenceBeforeInterpretation !== true ||
       canonical.interpretationPolicy?.preserveUnknownReality !== true ||
       (gate.expiresAt != null && !(new Date(gate.expiresAt).getTime() > Date.now()))) return null;
+  const carrier=carrierProjection(scope);
   if (input.reading) {
     const r = input.reading, h = r.navigationHandoff;
     if (r.runtimeEntityId !== runtimeEntityId || r.runtimeEntryId !== runtimeEntryId ||
@@ -83,7 +158,7 @@ export async function resolveComparison(data, request, input) {
         (r.expiresAt != null && !(new Date(r.expiresAt).getTime() > Date.now())) ||
         h?.runtimeEntityId !== runtimeEntityId || h.runtimeEntryId !== runtimeEntryId ||
         h.navigationReady !== true || h.revision !== scope.revision || h.expiresAt <= Date.now() ||
-        !Number.isSafeInteger(h.expiresAt) || h.expiresAt > scope.expiresAt ||
+        !Number.isSafeInteger(h.expiresAt) || h.expiresAt > carrier.expiresAt || !currentCarrier(h,carrier) ||
         h.evidenceVersion !== rec.evidenceVersion || h.reconstructionVersion !== rec.reconstructionVersion ||
         h.desiredDirection !== focus) return null;
   } else if (input.reconstruction?.readingGate?.allowed !== true ||
@@ -95,7 +170,7 @@ export async function resolveComparison(data, request, input) {
       (input.runtimeEntry?.desiredTransition?.summary || input.runtimeEntry?.desiredDirection?.summary) !== focus) {
     return null;
   }
-  const result = {input:canonical,revision:scope.revision,expiresAt:scope.expiresAt,
+  const result = {input:boundedReadingInput(canonical,carrier),carrier,revision:scope.revision,expiresAt:carrier.expiresAt,
     evidenceVersion:rec.evidenceVersion,reconstructionVersion:rec.reconstructionVersion};
   resolved.add(result);
   return result;
@@ -148,6 +223,7 @@ export function assessNavigationReadiness({
 
   if (!directionEstablished) blockers.push('explicit_direction_required');
   if (!isCurrentComparison(comparison,readingInput)) blockers.push('comparison_scope_required');
+  if (comparison?.carrier?.blocker) blockers.push(comparison.carrier.blocker);
   const ready = blockers.length === 0;
   const score = Math.max(0, Math.min(1,
     (Number(confidence) || 0) * 0.55 +
@@ -177,7 +253,7 @@ export function assessNavigationReadiness({
       clarify:true, limitedReading:evidence.statements.length > 0, generalObservation:true,
       compare:ready, confirmPlan:false, execute:false, recordObservation:false
     },
-    ...(ready ? {revision:comparison.revision, expiresAt:comparison.expiresAt,
+    ...(ready ? {carrierRevision:comparison.carrier.revision,revision:comparison.revision, expiresAt:comparison.expiresAt,
       evidenceVersion:comparison.evidenceVersion,reconstructionVersion:comparison.reconstructionVersion} : {}),
     score: Number(score.toFixed(2)),
     reason,

@@ -60,7 +60,7 @@ export function buildReadingNavigationContract({ reading, readingInput, options 
     driverPriority: reading?.decisionContext?.driverPriority,
     runtimeCoordinate: readingInput?.reconstruction?.runtimeCoordinate,
     carrierOrganization: readingInput?.reconstruction?.carrierOrganization,
-    carrierConfiguration: readingInput?.reconstruction?.carrierConfiguration,
+    carrierConfiguration: reading?.carrierConfiguration,
     desiredDirection: directionFromInput(readingInput),
     constraints: constraintsFromInput(readingInput),
     evidenceBoundary: {
