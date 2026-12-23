@@ -15,6 +15,11 @@ export function commerceStripeProduct(product,environment,currency=product.curre
   const canonical={...product,currency:'MYR',amountMinor:product.baseMyrAmountMinor??product.amountMinor,qaProductId:product.canonicalQaProductId??product.qaProductId};
   const registered=canonical.courseLocalePriceBindings?.[environment]?.[locale]?.[currency],entries=Array.isArray(registered)?registered:registered?[registered]:[],candidates=entries.filter(b=>priceId?b.priceId===priceId:b.activeForNewPurchases===true);
   if(!['en','zh-Hans'].includes(locale)||candidates.length!==1||candidates[0].courseId!==product.courseId||candidates[0].purchasedLocale!==locale||candidates[0].languagePolicyVersion!=='MULTILINGUAL-COMMERCIAL-ENTITLEMENT-R1')throw Object.assign(Error('ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED'),{code:'ACADEMY_LANGUAGE_PRICE_BINDING_REQUIRED',status:503});
+  const parents=canonical.courseLocaleParents?.[environment];
+  if(parents){
+   if(!parents[locale]||parents.en===parents['zh-Hans'])throw Error('ACADEMY_LANGUAGE_PARENT_CONFLICT');
+   canonical[environment==='LIVE'?'liveProductId':'qaProductId']=parents[locale];
+  }
   const bound=validateGlobalPriceBinding(canonical,candidates[0],{currency,environment});
   return {...product,currency,amountMinor:bound.amountMinor,qaProductId:bound.stripeProductId,qaPriceId:bound.priceId,baseMyrAmountMinor:canonical.amountMinor,canonicalQaProductId:canonical.qaProductId,canonicalQaPriceId:product.canonicalQaPriceId??product.qaPriceId,purchasedCourseLocale:locale,salesPricingVersion:GLOBAL_PRICING_VERSION};
  }

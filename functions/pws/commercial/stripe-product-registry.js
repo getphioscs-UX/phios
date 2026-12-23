@@ -727,6 +727,57 @@ Object.assign(monthly,{pricingVersion:MONTHLY_MEMBERSHIP.version,interval:'month
 for(const p of rows.filter(p=>['COM-REPORT-ECR-FULL','COM-ACADEMY-ECR-BASIC'].includes(p.productId))){
  Object.assign(p,{catalogVisible:false,checkoutBlockedReason:'COMMERCE_PRODUCT_RETIRED'});
 }
+// R3 Live catalogue, 2026-12-23. Only verified one-time course prices.
+// No new purchases before price metadata, private media, tax and release admission.
+const coursePriceReceipts=[
+ ["AC-CROSS-BASIC","zh-Hans","USD","prod_VrGhNlRvtd80a2","price_1UpYAfB2F823WiPtRfmK3qet",1900],
+ ["AC-CROSS-BASIC","zh-Hans","MYR","prod_VrGhNlRvtd80a2","price_1UpYAMB2F823WiPtCdBAgYTt",6900],
+ ["AC-ICHING-BASIC","zh-Hans","USD","prod_VrGfP3EeExoxGr","price_1UpY8gB2F823WiPtDR47RT1i",900],
+ ["AC-ICHING-BASIC","zh-Hans","MYR","prod_VrGfP3EeExoxGr","price_1UpY8CB2F823WiPtRzbcFAtI",2900],
+ ["AC-TAROT-BASIC","zh-Hans","USD","prod_VrGdQBJf62xurg","price_1UpY6JB2F823WiPtqlDMISL9",900],
+ ["AC-TAROT-BASIC","zh-Hans","MYR","prod_VrGdQBJf62xurg","price_1UpY62B2F823WiPtyzmTqqKG",2900],
+ ["AC-HD-BASIC","zh-Hans","USD","prod_VrGajmfD0ZLaSF","price_1UpY3qB2F823WiPtCLl1RVkX",1500],
+ ["AC-HD-BASIC","zh-Hans","MYR","prod_VrGajmfD0ZLaSF","price_1UpY3WB2F823WiPtjPpGQakc",4900],
+ ["AC-NUM-BASIC","zh-Hans","USD","prod_VrGYGcUqB2ne4m","price_1UpY1lB2F823WiPte9aZidAV",900],
+ ["AC-NUM-BASIC","zh-Hans","MYR","prod_VrGYGcUqB2ne4m","price_1UpY1RB2F823WiPtyf8l9kPp",2900],
+ ["AC-ZWR-BASIC","zh-Hans","USD","prod_VrGVVvGzTnw9ek","price_1UpXzBB2F823WiPtQyHWuFFZ",1500],
+ ["AC-ZWR-BASIC","zh-Hans","MYR","prod_VrGVVvGzTnw9ek","price_1UpXyuB2F823WiPtJZdAFSOt",4900],
+ ["AC-BZR-BASIC","zh-Hans","MYR","prod_VrGSuozOPR0jPb","price_1UpXw3B2F823WiPtJyqV2r7p",4900],
+ ["AC-AST-BASIC","zh-Hans","USD","prod_VrGOOr5qPJFnKi","price_1UpXsgB2F823WiPtgAOv04km",1500],
+ ["AC-AST-BASIC","zh-Hans","MYR","prod_VrGOOr5qPJFnKi","price_1UpXs7B2F823WiPtJ58sQ7XT",4900],
+ ["AC-CROSS-BASIC","en","USD","prod_VobaGMz4sYOlBA","price_1UnEG3B2F823WiPtbOlU4pCn",1900],
+ ["AC-CROSS-BASIC","en","MYR","prod_VobaGMz4sYOlBA","price_1UmyNkB2F823WiPtFghqfeMF",6900],
+ ["AC-ICHING-BASIC","en","USD","prod_VobY2fg1ffeknQ","price_1UnEHmB2F823WiPtEfoQPlxP",900],
+ ["AC-ICHING-BASIC","en","MYR","prod_VobY2fg1ffeknQ","price_1UmyLgB2F823WiPt6dYv3S6v",2900],
+ ["AC-TAROT-BASIC","en","USD","prod_VobWiz0WwbDlfT","price_1UnEbzB2F823WiPtFb1X9Y8p",900],
+ ["AC-TAROT-BASIC","en","MYR","prod_VobWiz0WwbDlfT","price_1UmyJQB2F823WiPtbAWTNLC2",2900],
+ ["AC-HD-BASIC","en","USD","prod_VobO7A4dFXXOpw","price_1UnEdzB2F823WiPt1MDUCdnn",1500],
+ ["AC-HD-BASIC","en","MYR","prod_VobO7A4dFXXOpw","price_1UmyC6B2F823WiPtyobvHe8p",4900],
+ ["AC-NUM-BASIC","en","USD","prod_VobM8adMYMsRDr","price_1UnEeLB2F823WiPtTfwizn1a",900],
+ ["AC-NUM-BASIC","en","MYR","prod_VobM8adMYMsRDr","price_1Umy9KB2F823WiPtnLEoY9Fq",2900],
+ ["AC-ZWR-BASIC","en","USD","prod_VobJt01VNqT2ix","price_1UnEemB2F823WiPtlT1KMQu8",1500],
+ ["AC-ZWR-BASIC","en","MYR","prod_VobJt01VNqT2ix","price_1Umy6dB2F823WiPtRubws0KF",4900],
+ ["AC-BZR-BASIC","en","USD","prod_VobFVwd5wEiXww","price_1UnEfEB2F823WiPtMP4tdK00",1500],
+ ["AC-BZR-BASIC","en","MYR","prod_VobFVwd5wEiXww","price_1Umy2xB2F823WiPtkwe2uJwo",4900],
+ ["AC-AST-BASIC","en","USD","prod_Vob9XqXKtHPU1c","price_1UnEfaB2F823WiPtZBeKB5Ym",1500],
+ ["AC-AST-BASIC","en","MYR","prod_Vob9XqXKtHPU1c","price_1UmxxKB2F823WiPt0NdZcEsv",4900]
+];
+const admittedCoursePrices=new Set();
+for(const [courseId,locale,currency,parent,priceId,amountMinor] of coursePriceReceipts){
+ const p=rows.find(row=>row.category==='ACADEMY'&&row.courseId===courseId);
+ if(!p||p.billingType!=='ONE_TIME'||p.catalogVisible!==true||productSalesPrices(p)[currency]!==amountMinor||
+    (locale==='en'?parent!==p.liveProductId:locale!=='zh-Hans'||parent===p.liveProductId)||
+    admittedCoursePrices.has(priceId))throw Error('ACADEMY_CATALOGUE_CONFLICT');
+ admittedCoursePrices.add(priceId);
+ const parents=p.courseLocaleParents?.LIVE||{},offers=p.courseLocalePriceBindings?.LIVE||{};
+ if(parents[locale]&&parents[locale]!==parent||offers[locale]?.[currency])throw Error('ACADEMY_LANGUAGE_PARENT_CONFLICT');
+ p.courseLocaleParents=Object.freeze({LIVE:Object.freeze({...parents,[locale]:parent})});
+ const entry=Object.freeze({environment:'LIVE',currency,amountMinor,stripeProductId:parent,priceId,
+  courseId,purchasedLocale:locale,languagePolicyVersion:'MULTILINGUAL-COMMERCIAL-ENTITLEMENT-R1',
+  billingType:'ONE_TIME',verified:true,activeForNewPurchases:false});
+ p.courseLocalePriceBindings=Object.freeze({LIVE:Object.freeze({...offers,
+  [locale]:Object.freeze({...offers[locale],[currency]:entry})})});
+}
 export const STRIPE_PRODUCT_REGISTRY = Object.freeze(rows.map(row => Object.freeze({...row,...(row.currency==='MYR'?{currencyPrices:productSalesPrices(row),salesPricingVersion:GLOBAL_PRICING_VERSION,primarySalesCurrency:'USD'}:{})})));
 export function commerceProduct(id) {
   const product = STRIPE_PRODUCT_REGISTRY.find(row => row.productId === id);

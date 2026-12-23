@@ -56,7 +56,7 @@ export async function commerceApi(context,action){
       }
     }
     if(action==='catalog') return json({success:true,salesCurrency:requestedCurrency,environment:commerceEnvironment(env),liveEnabled:commerceEnvironment(env)==='LIVE'&&commerceCheckoutAvailable(env),checkoutAvailable:commerceCheckoutAvailable(env),products:STRIPE_PRODUCT_REGISTRY.filter(p=>p.active&&p.catalogVisible!==false).map(registered=>{
-      const {qaPriceId,qaProductId,livePriceId,liveProductId,currencyPriceBindings,...publicProduct}=registered;
+      const {qaPriceId,qaProductId,livePriceId,liveProductId,currencyPriceBindings,courseLocaleParents,courseLocalePriceBindings,...publicProduct}=registered;
       let currencyBlock=null,selected=registered;
       if(requestedCurrency==='USD')try{selected=commerceStripeProduct(registered,commerceEnvironment(env),'USD');}catch(error){currencyBlock=error.code||'SALES_CURRENCY_PRICE_NOT_BOUND';selected={...registered,currency:'USD',amountMinor:registered.currencyPrices?.USD??null};}
       const academyLanguageOffers=academyCatalog.get(registered.productId);if(academyLanguageOffers)currencyBlock=academyLanguageOffers.some(o=>o.checkoutAvailable)?null:academyLanguageOffers[0]?.blockedReason;

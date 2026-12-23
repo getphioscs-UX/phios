@@ -26,8 +26,10 @@ const previousCourseTitles=[
 async function previousIsolatedCatalog(){
  // Verify the exact current registry first, then reconstruct both admitted
  // predecessors for their original isolated-catalogue assertions.
- if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='09b499a8314d0a0d16cbafd23ea5a7a4b09dd2b9cf92297ee1290cef45caa032')fail('QA_COMMERCE_REGISTRY_DRIFT');
- const closure=STRIPE_PRODUCT_REGISTRY.map(p=>{
+ if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='0908d39b2b85c6443f6d2642980b016459c78079479f08010bd3ac1e0f3884e9')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const monthly=STRIPE_PRODUCT_REGISTRY.map(({courseLocaleParents,courseLocalePriceBindings,...row})=>row);
+ if(await sha256Hex(JSON.stringify(monthly))!=='09b499a8314d0a0d16cbafd23ea5a7a4b09dd2b9cf92297ee1290cef45caa032')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const closure=monthly.map(p=>{
   if(p.productId==='COM-REPORT-ECR-FULL'){
    const {checkoutBlockedReason,catalogVisible,...row}=p;return row;
   }

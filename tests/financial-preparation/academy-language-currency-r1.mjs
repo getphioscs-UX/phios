@@ -24,3 +24,22 @@ test('persistent Academy language rights merge separate purchases, retain legacy
  add('legacy',['en','zh-Hans'],'PUBLISHED_BILINGUAL');assert.deepEqual((await ownedAcademyCourses(context()))[0].locales,['en','zh-Hans']);assert.equal(sql.prepare("SELECT COUNT(*) n FROM commerce_purchases WHERE currency='MYR'").get().n,3);
  }finally{sql.close();}
 });
+
+test('R3 distinct Live course parents are pinned per locale and closed pending admission',()=>{
+ const ids=new Set(),parents=new Set();
+ for(const code of ['CROSS','ICHING','TAROT','HD','NUM','ZWR','BZR','AST']){
+  const p=commerceProduct('COM-ACADEMY-'+code+'-BASIC');
+  for(const locale of ['en','zh-Hans'])for(const currency of ['USD','MYR']){
+   const entry=p.courseLocalePriceBindings.LIVE[locale][currency];
+   assert.throws(()=>commerceStripeProduct(p,'LIVE',currency,{locale}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
+   if(code==='BZR'&&locale==='zh-Hans'&&currency==='USD'){assert.equal(entry,undefined);continue;}
+   const sale=commerceStripeProduct(p,'LIVE',currency,{locale,priceId:entry.priceId});
+   assert.equal(sale.qaProductId,p.courseLocaleParents.LIVE[locale]);
+   assert.equal(sale.amountMinor,p.currencyPrices[currency]);assert.equal(sale.billingType,'ONE_TIME');
+   assert.throws(()=>commerceStripeProduct(p,'LIVE',currency,{locale:locale==='en'?'zh-Hans':'en',priceId:entry.priceId}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
+   assert.throws(()=>commerceStripeProduct(p,'QA',currency,{locale,priceId:entry.priceId}),/LANGUAGE_PRICE_BINDING_REQUIRED/);
+   ids.add(entry.priceId);parents.add(sale.qaProductId);
+  }
+ }
+ assert.equal(ids.size,31);assert.equal(parents.size,16);
+});
