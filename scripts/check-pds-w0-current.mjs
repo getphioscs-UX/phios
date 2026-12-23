@@ -313,6 +313,52 @@ function admitReadingSuccessor(changed, baselineFiles, frozen) {
   return changed.filter(file => !pins.has(file));
 }
 
+// R3.2 approval is separate from the ten R9.4C runtime paths.
+// Compare both sides of the recorded transition even if a file is rolled back.
+const apiSuccessors = new Map([
+  [
+    "functions/api/read-runtime.js",
+    [
+      "0d8328f22ec354d5365d03a9c08cdfdf6e9b559c",
+      "dfcd72a25e7289da87763d58cc586906d6cb263f1d2f6b4aa77c5312c8b0ef88",
+      "90f755b9de38b98ad2a1cd6515c63f4446415033",
+      "281d9112e02ec473cd88aed8a6480b647aec5eb765ca91ed29892ad1168db894"
+    ]
+  ],
+  [
+    "functions/api/navigate-runtime.js",
+    [
+      "d2367a1664bc1b2a23b3b8b4e820022938880b81",
+      "5148746542baa77f36fde7f4fd42f621b874b4dbf6d13375efdc572f21da5eb4",
+      "32781b840eaeff98bff92cb751f4c3f781073482",
+      "c82532174e2104c9a4362c752b950f438ef7dbae9d9db106fa5f19840b03d567"
+    ]
+  ]
+]);
+function verifyReadingApi(file) {
+  const [oldBlob, oldHash, newBlob, newHash] = apiSuccessors.get(file);
+  const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  for (const [ref, blob, hash] of [
+    [contract.baseline.commit, oldBlob, oldHash],
+    ['9a14314485d876d7d5a07b950dcf68f5afb35775', oldBlob, oldHash],
+    ['3c53c60b11e43fefe46411aba3bbb56968f97235', newBlob, newHash],
+    ['a266a433b920adcfd0596ce908ba568effc7d540', newBlob, newHash],
+    ['da796611ce900a27130f8f99744e85a474f9cddd', newBlob, newHash]
+  ]) {
+    assert.equal(git(['rev-parse',ref+':'+file]),blob,'PDS_API_SOURCE:'+file);
+    assert.equal(digest(execFileSync(gitExecutable,['cat-file','blob',blob])),hash,'PDS_API_HISTORY:'+file);
+  }
+  assert.ok(fs.lstatSync(file).isFile(),file);
+  assert.equal(git(['ls-files','--stage','--',file]).split(' ')[0],'100644',file);
+  assert.equal(digest(fs.readFileSync(file)),newHash,'PDS_API_DRIFT:'+file);
+  assert.equal(git(['hash-object','--no-filters',file]),newBlob,file);
+  return oldBlob;
+}
+for (const file of apiSuccessors.keys()) {
+  assert.ok(fixture.protectedPaths.includes(file));
+  verifyReadingApi(file);
+}
+
 for (const protectedPath of fixture.protectedPaths) {
   const baselineFiles = git([
     'ls-tree',
@@ -460,7 +506,8 @@ for (const protectedPath of fixture.protectedPaths) {
 
   const exactBaselineRecovery = changedFiles.every(file => {
     if (!baselineFiles.includes(file) || !exists(file)) return false;
-    return git(['rev-parse', `${contract.baseline.commit}:${file}`]) === git(['hash-object', file]);
+    const originalBlob = apiSuccessors.has(file) ? verifyReadingApi(file) : git(['hash-object', file]);
+    return git(['rev-parse', contract.baseline.commit + ':' + file]) === originalBlob;
   });
   assert.equal(exactBaselineRecovery, true, `PDS_W0_UNAUTHORIZED_PROTECTED_PATH_CHANGE:${protectedPath}`);
 }

@@ -176,6 +176,7 @@ function paint(input){
   renderNavigationFormationConcept(document.querySelector('[data-network-formation]'),{locale:locale()});
   const view=normalizeWorkspace(input);currentView=view;setWorkspaceLoadState('ready');restoreWorkspaceTab();renderContextSummary(view);renderOverview(view);renderCurrent(view);renderPerspectives(view);renderReading(view);renderNavigation(view);renderActions(view);renderObservations();renderReview(view);renderHistory(view);renderReports(view);renderContinuity(view);renderSide(view);
 }
+let refreshLivingReality;
 function setWorkspaceLoadState(state){
  currentLoadState=state;document.body.dataset.realityLoadState=state;
  const loading=state==='loading',blocked=!currentView&&state!=='ready';
@@ -184,6 +185,7 @@ function setWorkspaceLoadState(state){
  if(retry){retry.hidden=state!=='error';retry.disabled=loading;}
  for(const e of document.querySelectorAll('[data-cx-tab],[data-reality-structure-tab]')){e.disabled=blocked;e.setAttribute('aria-busy',String(loading));}
  document.querySelector('[data-cx-workspace]')?.setAttribute('aria-busy',String(loading));
+ refreshLivingReality?.();
 }
 async function loadCurrent(){
  if(!inPersonal()||pendingRead)return;
@@ -304,3 +306,6 @@ document.addEventListener('click',event=>{const button=event.target.closest('[da
   renderPrompt();reRenderOnLocale(renderPrompt);
  }
 }
+
+import {installLivingReality} from './living-reality-r4.js';
+refreshLivingReality=installLivingReality(inPersonal,()=>currentView,()=>currentLoadState==='ready');

@@ -104,7 +104,7 @@ function createDimensionCards(){
  const grid=create('div','prf-visitor-dimensions__grid');
  for(const lens of lenses){
   const card=create('button','prf-visitor-dimension-card');
-  card.type='button';card.dataset.prfDimension=lens.id;
+  card.type='button';card.dataset.prfDimension=lens.id;card.id='profile-lens-'+lens.id;
   card.setAttribute('aria-label',pair('Explore '+lens.en,'了解'+lens.zh));
   const visual=create('span','prf-visitor-dimension-card__image');
   visual.dataset.photoState='loading';
@@ -160,7 +160,7 @@ function decorateChoices(){
   if(!button||button.querySelector('.prf-visitor-method-icon'))continue;
   const icon=image(m.icon);icon.className='prf-visitor-method-icon';
   button.insertBefore(icon,button.firstChild);
-  button.dataset.prfVisitorMode=m.id;
+  button.dataset.prfVisitorMode=m.id;button.id='profile-mode-'+m.id;
  }
  const grid=document.querySelector('#profile-modes .prf-mode-grid');
  if(grid&&!grid.querySelector('[data-prf-group]')){
@@ -317,3 +317,5 @@ function initialize(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});
 else initialize();
+
+export {modes,lenses,photoFiles,PHOTO_BASE};

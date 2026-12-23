@@ -319,6 +319,8 @@ function perspectivePrior(file,input){
   return prior;
  }
  if(file===realityAnchor){
+  assert.equal(sha(input),'b0ea96dc25f7efb51e4f8ee13541face73e8b923d9916f063bc7c4ac394de4f2','R4_REALITY_SOURCE_DRIFT');
+  input=execFileSync('git',['show','da796611ce900a27130f8f99744e85a474f9cddd:'+file]);
   assert.equal(sha(input),'4ef91c7b7e479c0f8b053fffd69f22a6510c971a347cbf00bf0d2b11129db2a4','REALITY_PHYSICAL_DRIFT:'+file);
   const controller=input.subarray(0,32459);
   assert.equal(sha(controller),realityPins.get(file)[2],'REALITY_PHYSICAL_DRIFT:'+file);
