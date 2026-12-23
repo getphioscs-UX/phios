@@ -65,7 +65,7 @@ export function buildReadingNavigationContract({ reading, readingInput, options 
     desiredDirection: directionFromInput(readingInput),
     constraints: constraintsFromInput(readingInput),
     evidenceBoundary: {
-      observedEvidenceCount: list(boundary.observedEvidence).length,
+      observedEvidenceCount: list(boundary.events).length,
       reportedExperienceCount: list(boundary.reportedExperience).length,
       interpretationExcluded: true,
       professionalAssessmentExcluded: true,

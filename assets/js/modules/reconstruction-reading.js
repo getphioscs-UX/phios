@@ -213,6 +213,9 @@ function normalizeEvidenceBoundary(
     {};
 
   return {
+    statements: arrayValue(boundary.statements),
+    counterEvidence: arrayValue(boundary.counterEvidence),
+    window: boundary.window,
     observedEvidence:
       arrayValue(
         boundary.observedEvidence
@@ -789,6 +792,9 @@ export function createReadingInput(
     },
 
     evidenceBoundary: {
+      statements: evidenceBoundary.statements,
+      counterEvidence: evidenceBoundary.counterEvidence,
+      window: evidenceBoundary.window,
       observedEvidence:
         uniqueTextList(
           evidenceBoundary.observedEvidence

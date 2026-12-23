@@ -14,16 +14,7 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function evidenceUnitCount(value) {
-  return list(value).reduce((count, item) => {
-    const text = typeof item === 'string'
-      ? item
-      : item?.statement || item?.summary || item?.sourceText || '';
-    const units = String(text).split(/[.!?。！？；;]+/)
-      .map(unit => unit.trim()).filter(unit => unit.length >= 8);
-    return count + Math.max(1, units.length);
-  }, 0);
-}
+import { normalizeReadingEvidenceBoundary } from './reading-evidence-boundary.js';
 
 function hasDirection(readingInput) {
   const entry = readingInput?.runtimeEntry || {};
@@ -55,7 +46,8 @@ export function assessNavigationReadiness({
 }) {
   const blockers = [];
   const advisories = [];
-  const observedCount = evidenceUnitCount(boundary?.observedEvidence);
+  const evidence = normalizeReadingEvidenceBoundary(boundary);
+  const observedCount = evidence.events.length;
   const experienceCount = list(boundary?.reportedExperience).length;
   const directionEstablished = hasDirection(readingInput);
   const boundedFocusEstablished = hasBoundedFocus(readingInput);
@@ -67,6 +59,8 @@ export function assessNavigationReadiness({
   if (observedCount < 2) {
     blockers.push('insufficient_observed_evidence');
   }
+
+  if (!evidence.comparable) blockers.push('comparison_unverified');
 
   if (experienceCount < 1) {
     advisories.push('insufficient_reported_experience');

@@ -553,6 +553,8 @@ export function reconstructRuntime(runtimeEntry, options = {}){
     ),
 
     evidenceBoundary:{
+      statements:arr(runtimeEntry?.evidenceBoundary?.statements),
+      window:runtimeEntry?.evidenceBoundary?.window,
       observedEvidence:uniqueText([
         ...arr(runtimeEntry?.knownReality),
         ...arr(runtimeEntry?.evidenceBoundary?.observedEvidence)

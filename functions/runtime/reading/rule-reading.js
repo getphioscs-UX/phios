@@ -386,12 +386,17 @@ function matchingWords(corpus, words) {
   )];
 }
 
-function normalizeEvidenceBoundary(readingInput) {
+function normalizeEvidenceBoundary(readingInput, resolved) {
   const boundary = isObject(readingInput?.evidenceBoundary)
     ? readingInput.evidenceBoundary
     : {};
 
-  return normalizeReadingEvidenceBoundary(boundary);
+  // Never let a serialized confirmation turn a client assertion into a fact.
+  if (resolved) return normalizeReadingEvidenceBoundary(resolved);
+  return normalizeReadingEvidenceBoundary({
+    ...boundary,
+    statements: (Array.isArray(boundary.statements) ? boundary.statements : []).map(item => ({text:item?.text, kind:item?.kind}))
+  });
 }
 
 const DERIVED_UNKNOWN_FIELDS = Object.freeze({
@@ -1132,7 +1137,7 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
     options.locale || readingInput.locale
   );
 
-  const boundary = normalizeEvidenceBoundary(readingInput);
+  const boundary = normalizeEvidenceBoundary(readingInput, options.resolvedEvidence);
   boundary.unknownReality = localizeDerivedUnknownReality(
     boundary.unknownReality,
     outputLanguage
