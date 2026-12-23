@@ -61,6 +61,7 @@ function presentationPredecessor(path, bytes) {
  return Buffer.from(source);
 }
 // Book VI bilingual CI successor. Reverse only the three reviewed edits.
+const exactObjects=new Map();
 const bookCheck='scripts/check-books-1-6-publication-commerce.mjs';
 const bookDigest='73236737b3e1a9695eea3a99ceab7d078085a00e2195e202f01d1ac197bad5b3';
 function bookCiInput(path,bytes){
@@ -86,7 +87,7 @@ function academyPhysical(path,physical){
  const expected=academySuccessors.get(path);
  if(!expected)return physical;
  assert.equal(sha(physical),expected,'ACADEMY_R3_PHYSICAL_DRIFT:'+path);
- if(!academyArchive.has(path))academyArchive.set(path,execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+path]));
+ if(!academyArchive.has(path))academyArchive.set(path,exactObject('9a14314485d876d7d5a07b950dcf68f5afb35775:'+path));
  return academyArchive.get(path);
 }
 // Fixed runtime identities, ordered as WS-08 R3, WS-09 RA-2 and WS-09 RA-3A.
@@ -169,7 +170,7 @@ function realityAuditInput(path,bytes,readPhysical){
  assert.equal(digest,versions[revision],'REALITY_UNBACKED_SUCCESSOR:'+path);
  if(!realityFrozen.has(path))return bytes;
  if(!priorReality.has(path)){
-  const prior=execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+path]);
+  const prior=exactObject('9a14314485d876d7d5a07b950dcf68f5afb35775:'+path);
   assert.equal(sha(prior),versions[0],'REALITY_ORIGINAL_DRIFT:'+path);
   priorReality.set(path,prior);
  }
@@ -305,31 +306,39 @@ const commercialReception=new Map([
   ]
  ]
 ]);
+// Immutable Git objects only. Always re-read physical candidates and
+// give callers a fresh buffer so mutation tests cannot contaminate later checks.
+
+function exactObject(ref){
+ assert.match(ref,/^[0-9a-f]{40}:/);
+ if(!exactObjects.has(ref))exactObjects.set(ref,execFileSync('git',['show',ref]));
+ return Buffer.from(exactObjects.get(ref));
+}
 function perspectivePrior(file,input){
  if(file==='functions/financial/holistic-planning-product/factual-report-job.js'){
   assert.equal(sha(input),'91dab6dd34283040adf68b01e90af68453452ca14ff7034c189a52387d565286','WS02_JOB_DRIFT');
-  assert.deepEqual(input,execFileSync('git',['show','49d6928890eec6b6e358525e5aabd3066854d64e:'+file]));
-  return execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+file]);
+  assert.deepEqual(input,exactObject('49d6928890eec6b6e358525e5aabd3066854d64e:'+file));
+  return exactObject('9a14314485d876d7d5a07b950dcf68f5afb35775:'+file);
  }
  if(file==='config/reports/zero-cost-check-commands.json'){
   assert.equal(sha(input),'2b91c5749c41885e2d73da15ba96bcd6a86173ef99ee23f9de74ff77bc619875','READING_ROUTE_DRIFT');
-  input=execFileSync('git',['show','4e1c1e0cee52eeea05e6256c2a1b09292e681739:'+file]);
+  input=exactObject('4e1c1e0cee52eeea05e6256c2a1b09292e681739:'+file);
  }
  if(commercialReception.has(file)){
   const [before,current]=commercialReception.get(file);
   assert.equal(sha(input),current,'R3_COMMERCIAL_PHYSICAL_DRIFT:'+file);
-  const prior=execFileSync('git',['show','ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file]);
+  const prior=exactObject('ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file);
   assert.equal(sha(prior),before,'R3_COMMERCIAL_PRIOR_DRIFT:'+file);
   return prior;
  }
  if(file===realityAnchor){
   assert.equal(sha(input),'b0ea96dc25f7efb51e4f8ee13541face73e8b923d9916f063bc7c4ac394de4f2','R4_REALITY_SOURCE_DRIFT');
-  input=execFileSync('git',['show','da796611ce900a27130f8f99744e85a474f9cddd:'+file]);
+  input=exactObject('da796611ce900a27130f8f99744e85a474f9cddd:'+file);
   assert.equal(sha(input),'4ef91c7b7e479c0f8b053fffd69f22a6510c971a347cbf00bf0d2b11129db2a4','REALITY_PHYSICAL_DRIFT:'+file);
   const controller=input.subarray(0,32459);
   assert.equal(sha(controller),realityPins.get(file)[2],'REALITY_PHYSICAL_DRIFT:'+file);
   if(!perspectiveOriginals.has(file)){
-   const previous=execFileSync('git',['show','84bbf8b65ae8418e5b6394e463346165f19660f8:'+file]);
+   const previous=exactObject('84bbf8b65ae8418e5b6394e463346165f19660f8:'+file);
    assert.equal(sha(previous),perspectivePins.get(file)[1]);
    perspectiveOriginals.set(file,previous);
   }
@@ -340,9 +349,9 @@ function perspectivePrior(file,input){
  }
  if(file==='functions/pws/commercial/stripe-product-registry.js'){
   assert.equal(sha(input),'79983552b2f44a8119a934a9ab368842ce455b1d377d63b1220579625ff7173a','COMMERCIAL_ACCEPTANCE_DRIFT');
-  const prior=execFileSync('git',['show','f21202d41b72f6aac27035c713f08ff67bb7e732:'+file]);
+  const prior=exactObject('f21202d41b72f6aac27035c713f08ff67bb7e732:'+file);
   assert.equal(sha(prior),'33ab66cbf9f7e6a58ce38ca76bb2d50b76523dc67332c5ce5b1a6cfa0105ae3f');
-  input=execFileSync('git',['show','ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file]);
+  input=exactObject('ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file);
  }
  const pins=perspectivePins.get(file)||closurePins.get(file);
  if(!pins)return input;
@@ -383,7 +392,7 @@ export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readF
   const [before,after]=bookChecks.get(path);
   const current=readPhysical(path);
   assert.equal(sha(current),after,'R32_BOOK_CHECK_DRIFT:'+path);
-  const previous=execFileSync('git',['show','d70c301282c3fcbc967270c87e0cb48e91300e64:'+path]);
+  const previous=exactObject('d70c301282c3fcbc967270c87e0cb48e91300e64:'+path);
   assert.equal(sha(previous),before,'R32_BOOK_CHECK_BASE_DRIFT:'+path);
   const reader=readPhysical;
   readPhysical=file=>file===path?previous:reader(file);
