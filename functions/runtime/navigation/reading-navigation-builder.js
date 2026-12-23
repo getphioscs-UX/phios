@@ -1,3 +1,4 @@
+import {comparisonContext} from './rule-navigation.js';
 /** Build the bounded Reading → Navigation handoff and attach rule-generated path options. */
 import {
   createReadingNavigationContract,
@@ -30,17 +31,15 @@ function directionFromInput(readingInput = {}) {
 
 function constraintsFromInput(readingInput = {}) {
   const entry = readingInput.runtimeEntry || {};
-  return [
-    ...list(entry.activeConstraints),
-    ...list(entry.constraints),
-    ...list(readingInput.reconstruction?.context?.constraints)
-  ];
+  return list(entry.activeConstraints).map(cleanText).filter(Boolean);
 }
 
 export function buildReadingNavigationContract({ reading, readingInput, options = {} }) {
   const integrated = reading?.integratedReading || {};
   const boundary = reading?.evidenceBoundary || {};
 
+  const context = comparisonContext(list(boundary.events),directionFromInput(readingInput),constraintsFromInput(readingInput));
+  const financial = context.highImpact && context.financial;
   const contract = createReadingNavigationContract({
     runtimeEntityId: reading?.runtimeEntityId,
     runtimeEntryId: reading?.runtimeEntryId,
@@ -74,12 +73,11 @@ export function buildReadingNavigationContract({ reading, readingInput, options 
     },
     evidenceWatch: integrated.evidenceWatch,
     unknownReality: boundary.unknownReality,
+    // Professional assessment is a reflection channel. Only the
+    // Navigation rules evaluate professional paths against scoped facts.
     professionalBoundary: {
-      escalationNeeded: reading?.routingHints?.professionalReviewUseful === true,
-      domains: [],
-      reasons: reading?.routingHints?.professionalReviewUseful === true
-        ? ['professional_assessment_present']
-        : []
+      escalationNeeded:financial, domains:financial ? ['financial'] : [],
+      reasons:financial ? ['scoped_financial_boundary'] : []
     }
   });
 

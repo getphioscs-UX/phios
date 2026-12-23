@@ -67,7 +67,12 @@ function project(value) {
       s[key] = cleanText(input?.[key]);
     }
     s.kind = classify(s.text, cleanText(input?.kind));
-    s.confirmed = input?.confirmed === true;
+    // Existing direct records have no sourceKind. Explicit non-event
+    // provenance cannot become evidence, even with an asserted confirmation.
+    s.sourceKind = cleanText(input?.sourceKind ?? 'direct');
+    s.confirmed = input?.confirmed === true &&
+      ['direct','witness','record'].includes(s.sourceKind) &&
+      !input?.methodRef && !input?.simulationRef && !input?.modelGenerated;
     s.dependsOn = list(input?.dependsOn).map(cleanText);
     if (s.statementId && byId.has(s.statementId)) {
       if (JSON.stringify(byId.get(s.statementId)) === JSON.stringify(s)) continue;
@@ -182,7 +187,9 @@ export function buildReadingEvidenceAudit(boundary) {
       source,
       'maySupportConfiguration'
     ),
-    navigationSources: allowedEvidenceFor(source, 'maySupportNavigation'),
+    navigationSources: source.events.map(({eventId,roots,text})=>({
+      eventId, roots, statement:text, evidenceClass:READING_EVIDENCE_CLASSES.OBSERVED
+    })),
     excludedFromInference: [
       ...source.interpretation.map(statement => ({
         statement,

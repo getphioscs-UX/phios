@@ -1204,7 +1204,9 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
   );
 
   const localizedPriorityEvidence = localizeDerivedUnknownReality(
-    list(readingInput?.reconstruction?.direction?.priorityEvidence),
+    // Priority copy can contain method summaries. Only rule-derived
+    // observation questions accompany a server-resolved comparison.
+    comparison ? [] : list(readingInput?.reconstruction?.direction?.priorityEvidence),
     outputLanguage
   );
 
@@ -1387,8 +1389,9 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
         knownCount +
           boundary.reportedExperience.length >= 2 &&
         boundary.unknownReality.length > 0,
-      professionalReviewUseful:
-        boundary.professionalAssessment.length > 0
+      // A prompt for review is not a direction or a paid recommendation.
+      safetyReviewSuggested: boundary.professionalAssessment.length > 0,
+      professionalReviewUseful: boundary.professionalAssessment.length > 0
     }
   };
 

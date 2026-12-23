@@ -742,7 +742,11 @@ export async function onRequestPost({
       runtimeCopyVersion:
         NAVIGATION_RUNTIME_COPY_VERSION,
 
-      navigationInput,
+      navigationInput:{
+        schemaVersion:navigationInput.schemaVersion,
+        runtimeEntityId:reading.runtimeEntityId,runtimeEntryId:reading.runtimeEntryId,
+        revision:comparison.revision
+      },
 
       navigation,
 
