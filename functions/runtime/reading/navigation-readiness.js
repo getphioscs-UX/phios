@@ -36,7 +36,77 @@ function hasBoundedFocus(readingInput) {
   ));
 }
 
+
+// Scope resolution is a request-local server dependency. No HTTP field can
+// supply it. Real cases stay closed pending permission, method and carrier review.
+const resolved = new WeakSet();
+const positiveVersion = n => Number.isSafeInteger(n) && n > 0;
+
+export function stopped(input) {
+  return input?.consent?.revoked === true || input?.consent?.stop === true ||
+    input?.consent?.allowed === false || input?.permissionStatus === 'REVOKED' ||
+    (input?.permissionExpiresAt != null && !(new Date(input.permissionExpiresAt).getTime() > Date.now()));
+}
+
+export async function resolveComparison(data, request, input) {
+  if (stopped(input) || stopped(input?.reading) || typeof data?.resolveReadingScope !== 'function') return null;
+  const {runtimeEntityId, runtimeEntryId} = input;
+  let scope;
+  try {
+    scope = await data.resolveReadingScope({request,runtimeEntityId,runtimeEntryId,purpose:'COMPARE'});
+  } catch { return null; }
+  const canonical = scope?.input;
+  const rec = canonical?.reconstruction;
+  const gate = rec?.readingGate;
+  const entry = canonical?.runtimeEntry;
+  const boundary = canonical?.evidenceBoundary;
+  const focus = entry?.desiredTransition?.summary || entry?.desiredDirection?.summary;
+  if (!scope || scope.allowed !== true || scope.revoked !== false || scope.fictional !== true ||
+      scope.purpose !== 'COMPARE' || !cleanText(scope.revision) ||
+      !Number.isSafeInteger(scope.expiresAt) || scope.expiresAt <= Date.now() ||
+      scope.gateSource !== 'reconstruction' || gate?.allowed !== true || gate.status !== 'ready' ||
+      canonical.schemaVersion !== 'phi-os.reading-input.v1' || stopped(canonical) ||
+      runtimeEntityId !== canonical.runtimeEntityId || runtimeEntryId !== canonical.runtimeEntryId ||
+      !positiveVersion(rec.reconstructionVersion) || rec.reconstructionVersion !== gate.reconstruction_version ||
+      !positiveVersion(rec.evidenceVersion) || rec.evidenceVersion !== entry?.evidenceVersion ||
+      !cleanText(focus) || focus !== scope.focus || !boundary?.window ||
+      !Array.isArray(boundary.statements) || boundary.statements.some(s => s?.subject !== runtimeEntityId) ||
+      list(rec.counterEvidence).length || list(entry.counterEvidence).length) return null;
+
+  if (canonical.interpretationPolicy?.evidenceBeforeInterpretation !== true ||
+      canonical.interpretationPolicy?.preserveUnknownReality !== true ||
+      (gate.expiresAt != null && !(new Date(gate.expiresAt).getTime() > Date.now()))) return null;
+  if (input.reading) {
+    const r = input.reading, h = r.navigationHandoff;
+    if (r.runtimeEntityId !== runtimeEntityId || r.runtimeEntryId !== runtimeEntryId ||
+        stopped(r) || r.status === 'stale_dependency' || r.navigationReadiness?.ready !== true ||
+        (r.expiresAt != null && !(new Date(r.expiresAt).getTime() > Date.now())) ||
+        h?.runtimeEntityId !== runtimeEntityId || h.runtimeEntryId !== runtimeEntryId ||
+        h.navigationReady !== true || h.revision !== scope.revision || h.expiresAt <= Date.now() ||
+        !Number.isSafeInteger(h.expiresAt) || h.expiresAt > scope.expiresAt ||
+        h.evidenceVersion !== rec.evidenceVersion || h.reconstructionVersion !== rec.reconstructionVersion ||
+        h.desiredDirection !== focus) return null;
+  } else if (input.reconstruction?.readingGate?.allowed !== true ||
+      input.reconstruction.readingGate.status !== 'ready' ||
+      input.reconstruction.reconstructionVersion !== rec.reconstructionVersion ||
+      input.reconstruction.evidenceVersion !== rec.evidenceVersion ||
+      input.reconstruction.readingGate.reconstruction_version !== rec.reconstructionVersion ||
+      input.runtimeEntry?.evidenceVersion !== rec.evidenceVersion ||
+      (input.runtimeEntry?.desiredTransition?.summary || input.runtimeEntry?.desiredDirection?.summary) !== focus) {
+    return null;
+  }
+  const result = {input:canonical,revision:scope.revision,expiresAt:scope.expiresAt,
+    evidenceVersion:rec.evidenceVersion,reconstructionVersion:rec.reconstructionVersion};
+  resolved.add(result);
+  return result;
+}
+
+export function isCurrentComparison(scope,input) {
+  return resolved.has(scope) && scope.input === input && scope.expiresAt > Date.now();
+}
+
 export function assessNavigationReadiness({
+  comparison,
   readingInput,
   boundary,
   patternAssessment,
@@ -76,6 +146,8 @@ export function assessNavigationReadiness({
     advisories.push('runtime_region_not_established');
   }
 
+  if (!directionEstablished) blockers.push('explicit_direction_required');
+  if (!isCurrentComparison(comparison,readingInput)) blockers.push('comparison_scope_required');
   const ready = blockers.length === 0;
   const score = Math.max(0, Math.min(1,
     (Number(confidence) || 0) * 0.55 +
@@ -98,6 +170,15 @@ export function assessNavigationReadiness({
 
   return {
     ready,
+    observationPrompt: language === 'zh'
+      ? '最近一次实际发生了什么？有哪些情况仍未核实？'
+      : 'What happened on the last occasion, and what remains unverified?',
+    capabilities: {
+      clarify:true, limitedReading:evidence.statements.length > 0, generalObservation:true,
+      compare:ready, confirmPlan:false, execute:false, recordObservation:false
+    },
+    ...(ready ? {revision:comparison.revision, expiresAt:comparison.expiresAt,
+      evidenceVersion:comparison.evidenceVersion,reconstructionVersion:comparison.reconstructionVersion} : {}),
     score: Number(score.toFixed(2)),
     reason,
     blockers,
@@ -111,7 +192,7 @@ export function assessNavigationReadiness({
       reportedExperienceRequiredForObservation: false,
       boundedFocusEstablished,
       directionEstablished,
-      directionRequired: false,
+      directionRequired: true,
       runtimeRegionEstablished: Boolean(primaryRegion),
       runtimeRegionRequired: false
     },

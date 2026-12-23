@@ -322,6 +322,8 @@ export function createNavigationInput(
 
   if (
     !isObject(reading) ||
+    reading.navigationHandoff?.readingSchemaVersion !== reading.schemaVersion ||
+    !reading.navigationHandoff?.revision || !(reading.navigationHandoff.expiresAt > Date.now()) ||
     reading
       ?.navigationReadiness
       ?.ready !==

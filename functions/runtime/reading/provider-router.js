@@ -661,7 +661,7 @@ export async function routeRealityReading({
   const ruleReading =
     readRuntimeRuleFirst(
       readingInput,
-      runtimeOptions
+      {...runtimeOptions, comparison:options.comparison}
     );
 
   const requestedProvider =

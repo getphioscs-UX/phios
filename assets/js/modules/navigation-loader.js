@@ -177,7 +177,9 @@ export function canReuseStoredNavigation(
   if (
     !isObject(input) ||
     !isObject(response) ||
-    !isObject(response.navigation)
+    !isObject(response.navigation) ||
+    // Rebuild personalized Navigation only after a fresh server decision.
+    input.reading || response.navigation.availablePaths?.length || response.navigation.recommendedDirection
   ) {
     return false;
   }

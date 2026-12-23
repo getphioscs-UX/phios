@@ -1,3 +1,6 @@
+import {resolveComparison} from '../runtime/reading/navigation-readiness.js';
+import readRuntime from '../runtime/reading/rule-reading.js';
+import {validateReadingNavigationContract} from '../runtime/navigation/reading-navigation-contract.js';
 /**
  * PHI OS Reality Navigation API.
  *
@@ -530,7 +533,7 @@ export async function onRequestGet() {
 }
 
 export async function onRequestPost({
-  request
+  data, request
 }) {
   const contentType = cleanText(
     request
@@ -607,7 +610,7 @@ export async function onRequestPost({
   const language =
     requestLanguage(body);
 
-  const navigationInput =
+  let navigationInput =
     requestNavigationInput(body);
 
   const runtimeOptions =
@@ -658,6 +661,25 @@ export async function onRequestPost({
   }
 
   try {
+    const denied = () => json({success:false,code:'comparison_requires_review'},403);
+    if (navigationInput.reading.schemaVersion !== SCHEMA_IDS.REALITY_READING ||
+        navigationInput.schemaVersion !== SCHEMA_IDS.NAVIGATION_INPUT) return denied();
+    if (!validateReadingNavigationContract(navigationInput.reading.navigationHandoff).valid) return denied();
+    const comparison = await resolveComparison(data,request,navigationInput);
+    if (!comparison) return denied();
+    const reading = readRuntime(comparison.input,{...runtimeOptions,comparison});
+    if (!reading.navigationReadiness.ready) return denied();
+    // Rebuild all ranking inputs. No request corpus or cached recommendation is authoritative.
+    navigationInput = {
+      schemaVersion: SCHEMA_IDS.NAVIGATION_INPUT,
+      runtimeEntryId:reading.runtimeEntryId, runtimeEntityId:reading.runtimeEntityId,
+      reading, evidenceBoundary:reading.evidenceBoundary,
+      navigationContext:{desiredDirection:reading.navigationHandoff.desiredDirection,
+        activeConstraints:reading.navigationHandoff.constraints},
+      interpretationPolicy:{evidenceBeforeInterpretation:true,preserveUnknownReality:true},
+      navigationPolicy:{userChoiceRequired:true,automaticPathSelectionAllowed:false}
+    };
+    runtimeOptions.comparison = comparison;
     const navigation =
       navigateRuntimeRuleFirst(
         navigationInput,

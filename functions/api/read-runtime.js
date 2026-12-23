@@ -1,3 +1,4 @@
+import { resolveComparison, stopped } from '../runtime/reading/navigation-readiness.js';
 /*
  * PHI OS Reality Reading API
  * File: functions/api/read-runtime.js
@@ -309,7 +310,7 @@ export async function onRequestGet() {
   });
 }
 
-export async function onRequestPost({ request, env = {} }) {
+export async function onRequestPost({ request, env = {}, data }) {
   const contentType = cleanText(
     request?.headers?.get('content-type')
   ).toLowerCase();
@@ -346,7 +347,7 @@ export async function onRequestPost({ request, env = {} }) {
   }
 
   const language = requestLanguage(body);
-  const readingInput = body.readingInput || body.reading_input || body.input;
+  let readingInput = body.readingInput || body.reading_input || body.input;
   const runtimeOptions = normalizeRequestOptions(
     readingInput,
     body.options
@@ -376,6 +377,18 @@ export async function onRequestPost({ request, env = {} }) {
   }
 
   try {
+    const comparison = await resolveComparison(data,request,readingInput);
+    if (stopped(readingInput) || (data?.resolveReadingScope && !comparison)) {
+      return json({success:false,code:'scope_unavailable'},403);
+    }
+    if (comparison) {
+      if (readingInput.persistence?.storageAllowed === false) {
+        comparison.input = {...comparison.input,persistence:{storageAllowed:false}};
+      }
+      readingInput = comparison.input;
+      if (validateReadingInput(readingInput,language).length) return json({success:false,code:'scope_invalid'},403);
+      runtimeOptions.comparison = comparison;
+    }
     const routed = await routeRealityReading({
       env,
       readingInput,

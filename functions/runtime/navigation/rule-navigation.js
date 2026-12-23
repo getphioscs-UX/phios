@@ -1,3 +1,4 @@
+import {isCurrentComparison} from '../reading/navigation-readiness.js';
 /**
  * PHI OS bounded, rule-first Reality Navigation Engine.
  *
@@ -2285,6 +2286,12 @@ export function navigateRuntimeRuleFirst(
     )
       ? navigationInput.reading
       : {};
+
+  if (!isCurrentComparison(options.comparison,options.comparison?.input) ||
+      reading.navigationReadiness?.ready !== true ||
+      reading.navigationHandoff?.revision !== options.comparison.revision) {
+    throw new Error('Server comparison scope required.');
+  }
 
   const navigationContext =
     isObject(

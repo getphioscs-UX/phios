@@ -22,7 +22,7 @@ import {
   buildReadingEvidenceAudit
 } from './reading-evidence-boundary.js';
 import { assessPatternThreshold } from './pattern-threshold.js';
-import { assessNavigationReadiness } from './navigation-readiness.js';
+import { assessNavigationReadiness, isCurrentComparison } from './navigation-readiness.js';
 import { buildReadingNavigationContract } from '../navigation/reading-navigation-builder.js';
 import { buildReadingExperience } from './reading-experience.js';
 import {
@@ -1137,7 +1137,8 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
     options.locale || readingInput.locale
   );
 
-  const boundary = normalizeEvidenceBoundary(readingInput, options.resolvedEvidence);
+  const comparison = isCurrentComparison(options.comparison, readingInput) ? options.comparison : null;
+  const boundary = normalizeEvidenceBoundary(readingInput, comparison?.input.evidenceBoundary);
   boundary.unknownReality = localizeDerivedUnknownReality(
     boundary.unknownReality,
     outputLanguage
@@ -1286,6 +1287,7 @@ export function readRuntimeRuleFirst(readingInput, options = {}) {
   );
 
   const navigationReadiness = assessNavigationReadiness({
+    comparison,
     readingInput,
     boundary,
     patternAssessment,
