@@ -89,3 +89,111 @@ export async function invoke(handler,scope,body,options={}) {
   const response=await handler({request,env:{},data:{resolveReadingScope:async()=>scope}});
   return {http:response.status,...await response.json()};
 }
+
+// R3.2 historical presentation assertions keep their original frozen digests.
+// Only these WS-09 bytes can be checked against the exact Main predecessor.
+const m3cReadingVersions = new Map([
+  [
+    "assets/js/modules/navigation-loader.js",
+    [
+      "93937470d353d53f4e1b6c944450c869d2e1b61c9034c0bf9af07a85431c0d17",
+      "b8c587b23b689df9122e8651b59623e55180beb40f2ccfde1a896d9adec301eb"
+    ]
+  ],
+  [
+    "assets/js/modules/reading-loader.js",
+    [
+      "e7c28a8ac849b68f27042508780274964660137affbdb2b666b71e8c609b4e7b",
+      "b07cf4e3987ebfb5bc4b5b0ff386c8511fa7d7ce8dc01bc0eb340e725dabb2ad"
+    ]
+  ],
+  [
+    "assets/js/modules/reading-navigation.js",
+    [
+      "ebe4845003c7c35b5dd168a552a47c90dadb9a50a5d87656ec23058ea9d521f3",
+      "096bd38ab9005f753502758fc76f69e6b7267e94230485ecc74748e25c41b7dc"
+    ]
+  ],
+  [
+    "assets/js/modules/reconstruction-reading.js",
+    [
+      "895fe8f30ff8de3c56d91a0b42def97323be559834666bb118562e35daeca722",
+      "6be111573bcbd32722e804efa73b921e26f3404738e7efa8b773660f37e4f875"
+    ]
+  ],
+  [
+    "assets/js/modules/runtime-persistence.js",
+    [
+      "2cc87a5866ce5378fbacb9aca89ec182ff3887cf771c80614b5f164e427fd33d",
+      "64ab7d54cd3cb4540ed15d879f28fe145a26260fecf8bf9d9efd7f65aaca7708"
+    ]
+  ],
+  [
+    "functions/api/navigate-runtime.js",
+    [
+      "5148746542baa77f36fde7f4fd42f621b874b4dbf6d13375efdc572f21da5eb4",
+      "c82532174e2104c9a4362c752b950f438ef7dbae9d9db106fa5f19840b03d567"
+    ]
+  ],
+  [
+    "functions/api/read-runtime.js",
+    [
+      "dfcd72a25e7289da87763d58cc586906d6cb263f1d2f6b4aa77c5312c8b0ef88",
+      "281d9112e02ec473cd88aed8a6480b647aec5eb765ca91ed29892ad1168db894"
+    ]
+  ],
+  [
+    "functions/runtime/navigation/reading-navigation-contract.js",
+    [
+      "e13cbe27699a2c8ace980eab46c7ba22c379ff97d82db7e121def2726b6f3001",
+      "c05fa5ff047465c00018eff9efc9ef5c8d604a1e49b045cd3011dc41cd97c8b3"
+    ]
+  ],
+  [
+    "functions/runtime/navigation/rule-navigation.js",
+    [
+      "2b324f5b79f5644fa061127cc313c4c2a7cfbcb5e4a1b17c9f22f5ed41dc4979",
+      "cdc8b7fa35c7bfeff98051803fb17b010146bb07593c827e6506f11040536f00"
+    ]
+  ],
+  [
+    "functions/runtime/reading/navigation-readiness.js",
+    [
+      "974a9cd27616aac887c9dde055bb105b5fc0936f349638342ede84decf84d749",
+      "933bab437e795c53d34adffa2baa8d58350214e35585e2b7cbc9584d8fc0b05a"
+    ]
+  ],
+  [
+    "functions/runtime/reading/reading-evidence-boundary.js",
+    [
+      "c8f45b85280ad959abd87e65e61b3fc05926d09098c9c043e5e611e3faf32dcd",
+      "aa7cbb19ca6fff6dd6f386f00a41a0d05dc0146ef6e8693b623c37c35400d222"
+    ]
+  ],
+  [
+    "functions/runtime/reading/rule-reading.js",
+    [
+      "03352e4a0ae8d0d9aac9e5c4354c6f5a6e76ec0443b5cd8e7bab98a4762a5fd4",
+      "d55319a17fc03d368828e5bc01a34a3292acb38529e599e5fae20b473dfb3506"
+    ]
+  ],
+  [
+    "functions/runtime/reconstruction/rule-reconstruction.js",
+    [
+      "f7290e8778bf52276c513874df95a211ed47baca46f0afaeb6b05e507cd464e5",
+      "b603a4d51845ab533a3ef80e5195755068e2b2a4f0dae330cdd75e91f2c03174"
+    ]
+  ]
+]);
+export function readingPresentationDigest(file, current) {
+  const pair=m3cReadingVersions.get(file);
+  if(!pair)return current;
+  const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const physical=fs.readFileSync(file);
+  assert.equal(digest(physical),pair[1],'R94_PHYSICAL_DRIFT:'+file);
+  assert.equal(current,pair[1],'R94_CHECK_INPUT_DRIFT:'+file);
+  assert.deepEqual(physical,execFileSync('git',['show','3c53c60b11e43fefe46411aba3bbb56968f97235:'+file]));
+  const original=execFileSync('git',['show',main+':'+file]);
+  assert.equal(digest(original),pair[0],'R94_ORIGINAL_DRIFT:'+file);
+  return digest(original);
+}
