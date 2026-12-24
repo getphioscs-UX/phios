@@ -99,7 +99,16 @@ export async function processCommerceStripeEvent({env,event,fetcher,origin,clock
       let invoice=null;
       if(event.type==='invoice.paid'){
         assert(object.status==='paid'&&object.paid!==false&&object.amount_paid===product.amountMinor&&object.currency===product.currency.toLowerCase()&&id(object.customer)===id(subscription.customer));
-        validateLineItems(object.lines,product);
+        // Dahlia invoice lines reference a Price by ID. Resolve only against the
+        // expanded Price of this already authenticated and validated subscription.
+        let invoiceLines=object.lines;
+        const line=invoiceLines?.data?.[0],ref=line?.pricing?.price_details?.price;
+        if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&product.currency==='USD'&&line?.price==null&&typeof ref==='string'){
+          const expanded=subscription.items.data[0].price;
+          assert(invoiceLines.data.length===1&&ref===expanded.id&&ref===product.qaPriceId);
+          invoiceLines={...invoiceLines,data:[{...line,price:expanded}]};
+        }
+        validateLineItems(invoiceLines,product);
         assert(Number.isSafeInteger(object.lines.data[0].period?.end));
         if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')assert(Number.isSafeInteger(object.lines.data[0].period?.start)&&object.lines.data[0].period.start<object.lines.data[0].period.end);
         invoice=object;

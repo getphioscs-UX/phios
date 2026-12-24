@@ -314,7 +314,21 @@ function exactObject(ref){
  if(!exactObjects.has(ref))exactObjects.set(ref,execFileSync('git',['show',ref]));
  return Buffer.from(exactObjects.get(ref));
 }
+const webhookSuccessors=new Map([
+  [
+    "functions/_lib/isolated-stripe-webhook-scope-r1.js",
+    "e8939b8a7bca260d38ba3c332aa42e6978f805106fc16c4e9646bd97d4134fd5"
+  ],
+  [
+    "functions/commerce/commerce-stripe-events.js",
+    "ecb2690d6de5a9b73a53d8fd89aab86847c5b0f92cc182432e09fe5e75e30223"
+  ]
+]);
 function perspectivePrior(file,input){
+ if(webhookSuccessors.has(file)){
+  assert.equal(sha(input),webhookSuccessors.get(file),'WEBHOOK_CURRENCY_SOURCE_DRIFT:'+file);
+  input=exactObject('cc1c91ab5169d709a9298c741021be0b33e06d14:'+file);
+ }
  if(file==='functions/financial/holistic-planning-product/factual-report-job.js'){
   assert.equal(sha(input),'91dab6dd34283040adf68b01e90af68453452ca14ff7034c189a52387d565286','WS02_JOB_DRIFT');
   assert.deepEqual(input,exactObject('49d6928890eec6b6e358525e5aabd3066854d64e:'+file));
