@@ -365,7 +365,38 @@ function perspectivePrior(file,input){
  }
  return Buffer.from(perspectiveOriginals.get(file));
 }
+// R3.2.1 audit inputs only. Check the physical version even when the caller
+// supplies a historical buffer. Never translate an unrecognised input.
+const baseline = '9a14314485d876d7d5a07b950dcf68f5afb35775';
+const approved = '9f1970f17ba6580fdad16acc398e577297daefbd';
+const postPr26Pins = new Map([
+  ['assets/js/knowledge/eight-volume-summary-catalog.js', {
+    before: '494748d74b760b9daf617f7805f3c07fab494b5b14a11b2a8bb10f98b06d9feb',
+    after:  '67f9b50172bded33ce94263daf0f9902a40e8ef33b2ff46f1cd62b00d01939a3'
+  }],
+  ['scripts/check-pds-w0-current.mjs', {
+    before: 'c55f72ac8cd5446a7346d3a1eab3f2af554dfb190bae02695171156f264411af',
+    after:  '5c52f47312b8171a8970dc792f284f0bedbcfd9df5cf6f741fbe2beb2d5be975'
+  }],
+  ['assets/js/knowledge/book-public-samples.js', {
+    before: 'cb47b36bfe01420cff7ca5b371527a7cff76999b357166ba7c599d5cf2606d8b',
+    after:  '4d3691fea207992572113b46b31940465973c3f7321c4907c6904e33c0b6f3e9'
+  }]
+]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ const pin = postPr26Pins.get(path);
+ if (pin) {
+  const current = readPhysical(path);
+  const drift = 'POST_PR26_PHYSICAL_SOURCE_DRIFT:' + path;
+  assert.equal(sha(current), pin.after, drift);
+  assert.deepEqual(current, exactObject(approved + ':' + path), drift);
+  const previous = exactObject(baseline + ':' + path);
+  assert.equal(sha(previous), pin.before, 'POST_PR26_BASELINE_DRIFT:' + path);
+  // A supplied copy of Main is a rollback, not evidence of the current version.
+  const digest = sha(bytes);
+  assert.notEqual(digest, pin.before, drift);
+  return digest === pin.after ? previous : bytes;
+ }
  // Historical World inputs require both the R3.2 checker and the original source.
  const bookChecks=new Map([
   [
