@@ -401,7 +401,34 @@ const postPr26Pins = new Map([
     after:  '4d3691fea207992572113b46b31940465973c3f7321c4907c6904e33c0b6f3e9'
   }]
 ]);
+const memberQualitySuccessors=new Map([
+ ["functions/_lib/isolated-commerce-checkout-scope-r1.js",["64521e272de02f3758b71c14031e653f622339722d7cbdd8790a8ce905aa06dc","8f6fd2f348b39487b9a589eb1a01a6e23414f448d5cc9647759b1059cd67e4f4"]],
+ ["functions/personal-reading/continuity/membership-storage-contract.js",["213ce77f30040729eb353655a2c11013fc5da2b359b72124693884eeb38d90e6","d67e54f134eff833239ff26ae72f0673e318b4b71a2948b8ec1e96f185339c81"]],
+  [
+    "functions/personal-reading/continuity/membership-short-delivery-qa.js",
+    [
+      "cc35000705c6429f216d9341bbcfcb8b5a98d9b930102d5bcca6bb80927a0f1c",
+      "05fa82391d8a44e06c7978edef467b15442f56cd87702ef3126d0082f88695b3"
+    ]
+  ],
+  [
+    "functions/personal-reading/continuity/membership-auto-delivery-candidate.js",
+    [
+      "02cf56d152c5f9c29fecc8af6bf63ab4e4245af8efc9c8a809a0a0c34d270035",
+      "b775ebe6f15e63ba61c1830656c8de8d237ea7d4dff815e0f2b4a7fbacfbe429"
+    ]
+  ]
+]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ if(memberQualitySuccessors.has(path)){
+  const [before,after]=memberQualitySuccessors.get(path);
+  assert.equal(sha(readPhysical(path)),after,'MEMBER_QUALITY_PHYSICAL_DRIFT:'+path);
+  const previous=exactObject('f11cd214220b25bf2aba982a074590a9033abd6e:'+path);
+  assert.equal(sha(previous),before,'MEMBER_QUALITY_PRIOR_DRIFT:'+path);
+  if(sha(bytes)===after)bytes=previous;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?previous:physical(file);
+ }
  const pin = postPr26Pins.get(path);
  if (pin) {
   const current = readPhysical(path);
