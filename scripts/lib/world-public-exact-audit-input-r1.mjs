@@ -325,6 +325,10 @@ const webhookSuccessors=new Map([
   ]
 ]);
 function perspectivePrior(file,input){
+ if(file==='functions/_lib/isolated-commerce-checkout-scope-r1.js'){
+  assert.equal(sha(input),'64521e272de02f3758b71c14031e653f622339722d7cbdd8790a8ce905aa06dc','QA_FIXED_PRICE_SCOPE_DRIFT:'+file);
+  input=exactObject('42d2885f017274be7d7568963a4bb65de87855c2:'+file);
+ }
  if(webhookSuccessors.has(file)){
   assert.equal(sha(input),webhookSuccessors.get(file),'WEBHOOK_CURRENCY_SOURCE_DRIFT:'+file);
   input=exactObject('cc1c91ab5169d709a9298c741021be0b33e06d14:'+file);
