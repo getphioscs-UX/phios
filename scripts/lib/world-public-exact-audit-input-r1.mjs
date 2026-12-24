@@ -402,6 +402,7 @@ const postPr26Pins = new Map([
   }]
 ]);
 const memberQualitySuccessors=new Map([
+ ["functions/_lib/isolated-stripe-webhook-scope-r1.js",["e8939b8a7bca260d38ba3c332aa42e6978f805106fc16c4e9646bd97d4134fd5","636e69ec738994e91102c312f9bc349d4997b45623cab8258ae164fdb2b68ede"]],
  ["functions/_lib/isolated-commerce-checkout-scope-r1.js",["64521e272de02f3758b71c14031e653f622339722d7cbdd8790a8ce905aa06dc","8f6fd2f348b39487b9a589eb1a01a6e23414f448d5cc9647759b1059cd67e4f4"]],
  ["functions/personal-reading/continuity/membership-storage-contract.js",["213ce77f30040729eb353655a2c11013fc5da2b359b72124693884eeb38d90e6","d67e54f134eff833239ff26ae72f0673e318b4b71a2948b8ec1e96f185339c81"]],
   [
