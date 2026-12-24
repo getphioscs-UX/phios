@@ -5,6 +5,13 @@ async function save(p){const response=await draftApi(a.context({action:'save',dr
 const download=(s,mode='SIMPLE_PREPARATION_RECORD',owner='synthetic-owner')=>willInformationDelivery(a.context({draftId:s.draftId,expectedVersion:s.version,reviewConsent:true,...(mode?{preparationMode:mode}:{})},{owner,url:'/api/account-will-information-report'}));
 try{
  const saved=await save(payload),response=await download(saved);assert.equal(response.status,200);const html=await response.text();assert(html.includes('60%')&&html.includes('40%'));assert(html.includes('lang="zh-Hans"')&&html.includes('lang="en"'));assert(html.includes('NOT AN EXECUTED WILL'));assert(!html.includes('Membership'));
+ assert(html.includes('Reference Will draft / 参考遗嘱草稿')&&html.includes('Synthetic First · 60%')&&html.includes('Synthetic Second · 40%'));
+ assert(html.includes('Substitute / 替补人选 · Synthetic Second')&&html.includes('No jurisdiction-specific legal review'));
+ assert.equal(response.headers.get('cache-control'),'private, no-store');
+ assert(!(await (await download(saved,null)).text()).includes('Reference Will draft'));
+ assert.equal((await download({...saved,version:99})).status,409);
+ const orphan=structuredClone(payload);orphan.sections.beneficiaries.items.pop();
+ assert.equal((await download(await save(orphan))).status,422);
  const wrong=structuredClone(payload);wrong.sections.gifts.items[1].percentage=30;const ws=await save(wrong);assert.equal((await download(ws)).status,422);assert.equal((await download(ws,null)).status,200,'incomplete information record is still free and is not a simple preparation draft');
  const unnamed=structuredClone(payload);unnamed.sections.family.items[0].label='';assert.equal((await download(await save(unnamed))).status,422);
  const precision=structuredClone(payload);precision.sections.gifts.items[0].percentage=33.33;precision.sections.gifts.items[1].percentage=66.67;assert.equal((await download(await save(precision))).status,200);

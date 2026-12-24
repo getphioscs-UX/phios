@@ -263,6 +263,10 @@ function heroCopy(){
  'Begin with a short assessment or information you choose to share. Understand your results, then revisit them as your life changes.',
  '用简短测评、你选择提供的资料与生活观察，整理一份能随着经历持续更新的个人画像。');
  const links=grid.querySelectorAll('.pm-actions > a');
+ const home=create('a','cx-button cx-button--secondary');
+ localized(home,'My Reality · Self-observation','我的现实 · 自我观察');
+ home.href='/reality/?locale='+pair('en','zh-Hans')+'#my-profile';
+ grid.querySelector('.pm-actions')?.prepend(home);
  if(links[0]){localized(links[0],'Try a short assessment','开始一个简单测评');links[0].href='#profile-modes';}
  if(links[1]){localized(links[1],'View saved records','查看已保存记录');links[1].href='#profile-saved-evidence';}
  if(links[2]){localized(links[2],'Continue without an assessment','不做测评，继续个人阅读');}

@@ -56,6 +56,17 @@ export function installEstatePlanning({form,readFinancialInventory}){
  });
 
  const draftHost=document.createElement('div');estateForm.after(draftHost);
+ // The same versioned account download handles both information and simple drafts.
+ draftHost.addEventListener('click',event=>{
+  if(!event.target.closest('[data-will-download]')||!draftHost.querySelector('[data-will-delivery-consent]')?.checked)return;
+  if(!window.confirm(tr(
+   'This download is for Will preparation and reference only. It does not establish legal review in your jurisdiction, valid signing, witnessing or a final legal Will. Continue?',
+   '本文件仅供遗嘱准备与参考，不代表已获适用司法管辖区的法律审核，也不应视为已有效签署、见证或正式成立的最终遗嘱。确认继续下载？'
+  ))){event.preventDefault();event.stopImmediatePropagation();}
+ },true);
+ const draftHint=document.createElement('p');
+ draftHint.innerHTML=text('For a bilingual reference Will draft, save your version and select the simple preparation record. Complex arrangements require review.','如需双语参考遗嘱草稿，请保存版本并选择简单准备记录。复杂安排须另行复核。');
+ draftHost.before(draftHint);
  installSecureDrafts({host:draftHost,kind:'WILL',capture:()=>{
   const p={financialImport:imported,financialImportConsent:imported,sections:{},...(financialSource?{financialSource}:{})};for(const k of ['dataDate','jurisdiction','currency'])p[k]=estateForm.querySelector(`[data-estate-field="${k}"]`).value;
   for(const [id] of sections){const s=host.querySelector(`[data-estate-section="${id}"]`);p.sections[id]={status:s.querySelector('[data-estate-field="status"]').value,items:[...s.querySelectorAll('[data-estate-row]')].map(row=>({...Object.fromEntries([...row.querySelectorAll('[data-estate-field]')].map(el=>[el.dataset.estateField,el.value])),...(['identity','family'].includes(id)?{personId:row.dataset.personId}:{})}))};}return p;
