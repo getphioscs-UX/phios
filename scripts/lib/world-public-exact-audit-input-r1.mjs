@@ -421,14 +421,15 @@ const memberQualitySuccessors=new Map([
   ]
 ]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
- if(path==='functions/api/_middleware.js'){
+ if(realityPins.has(path)){
+  const apiPath='functions/api/_middleware.js';
   const successor='d49e5b39f80aee33708c82d2971b8db5dbe5df6ed2776b0747ce091e1d8ccae8';
-  assert.equal(sha(readPhysical(path)),successor,'PUBLIC_WRITE_PHYSICAL_DRIFT:'+path);
-  const prior=exactObject('118c1650c1ce5f2731cff712fc11ba61157100dd:'+path);
+  assert.equal(sha(readPhysical(apiPath)),successor,(path===apiPath?'REALITY_PHYSICAL_DRIFT:':'REALITY_SET_DRIFT:')+apiPath);
+  const prior=exactObject('118c1650c1ce5f2731cff712fc11ba61157100dd:'+apiPath);
   assert.equal(sha(prior),'4355ebf1d74e4cf250db05483a16ff0e80726b1ac7002dfdef64744cf159f512','PUBLIC_WRITE_PRIOR_DRIFT:'+path);
-  if(sha(bytes)===successor)bytes=prior;
+  if(path===apiPath&&sha(bytes)===successor)bytes=prior;
   const physical=readPhysical;
-  readPhysical=file=>file===path?prior:physical(file);
+  readPhysical=file=>file===apiPath?prior:physical(file);
  }
  if(path==='functions/personal-reading/continuity/membership-auto-delivery-candidate.js'){
   const successor='953906f8bd08bee93e69b45dc0da1f40df16922fc5ec3e818cffd75a600a4682';
