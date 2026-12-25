@@ -421,6 +421,15 @@ const memberQualitySuccessors=new Map([
   ]
 ]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ if(path==='functions/personal-reading/continuity/membership-auto-delivery-candidate.js'){
+  const successor='953906f8bd08bee93e69b45dc0da1f40df16922fc5ec3e818cffd75a600a4682';
+  assert.equal(sha(readPhysical(path)),successor,'MEMBER_CLASSIFICATION_PHYSICAL_DRIFT:'+path);
+  const prior=exactObject('b8e1a5fde845ba325e056e8e0098016f846748fc:'+path);
+  assert.equal(sha(prior),memberQualitySuccessors.get(path)[1],'MEMBER_CLASSIFICATION_PRIOR_DRIFT:'+path);
+  if(sha(bytes)===successor)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?prior:physical(file);
+ }
  if(memberQualitySuccessors.has(path)){
   const [before,after]=memberQualitySuccessors.get(path);
   assert.equal(sha(readPhysical(path)),after,'MEMBER_QUALITY_PHYSICAL_DRIFT:'+path);

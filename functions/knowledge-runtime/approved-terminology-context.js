@@ -40,6 +40,10 @@ export function approvedCrossLocaleSearch(question,fromLocale,toLocale){
   [/\bobserv(?:e|ed|ing|ation|ations)\b/iu,'观察'],[/\bexist(?:s|ed|ence)?\b/iu,'存在'],[/\bevidence|proof|prove\b/iu,'证据'],[/\black|absence\b/iu,'缺少 未观察'],
   [/\bmaintenance\b/iu,'维护 维持'],[/\brepair\b/iu,'修理'],[/\bdamage|fault|failure\b/iu,'损坏 故障'],[/\bbefore\b/iu,'之前'],[/\bafter\b/iu,'之后'],[/\brecovery|recover\b/iu,'恢复'],[/\bwar\b/iu,'战争']
  ].filter(([pattern])=>pattern.test(question)).map(([,text])=>text):[];
+ if(fromLocale==='en'&&toLocale==='zh-Hans'){
+  if(/\b(?:detect(?:s|ed|ing)? nothing|no (?:observation|detection)|not (?:observed|detected)|fail(?:s|ed)? to (?:observe|detect))\b/i.test(question))hints.push('未观察 没有观察到');
+  if(/\b(?:absent|absence|nonexistence|not exist)\b/i.test(question))hints.push('不存在');
+ }
  const expansion=[...new Set([...aliases,...hints])];
  return {originalQuestion:question,retrievalQuery:expansion.length?expansion.join(' '):question,aliases,linguisticHints:hints,linguisticHintsAuthority:'SEARCH_ONLY_NOT_ACCEPTED_TERMINOLOGY',createsAnswerEvidence:false};
 }
