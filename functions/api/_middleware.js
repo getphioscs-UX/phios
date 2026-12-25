@@ -1,8 +1,11 @@
+import {enforcePublicBoundary} from '../_lib/public-commerce-boundary.js';
 import {verifyIChingLimitedSession,applyIChingLimitedAuthority} from '../iching-limited-production/iching-limited-production-v1.js';
 import {onRequestPost as executeIChingLimited} from './symbolic-method-execute-v4.js';
 import {authenticate,requireSameOrigin} from '../account/oidc-auth.js';
 const eligible=new Set(['/api/iching-runtime-status','/api/symbolic-method-context','/api/symbolic-method-save','/api/symbolic-method-readings','/api/symbolic-method-execute']);
 export async function onRequest(context){
+  const blocked=enforcePublicBoundary(context);
+  if(blocked)return blocked;
   const url=new URL(context.request.url);
   // Only this server-verified bridge supplies ordinary customer identity.
   // Authentication does not grant consent, entitlements or professional rights.

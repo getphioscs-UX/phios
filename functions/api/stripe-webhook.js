@@ -1,3 +1,4 @@
+import {commercialWritesPaused,pausedResponse} from '../_lib/public-commerce-boundary.js';
 import {
   registerWebhookEvent
 } from '../commerce/book-commerce-store.js';
@@ -57,6 +58,9 @@ export async function onRequestPost({
       return json({success:false,code:'stripe_live_event_rejected'},400);
     }
     if (env.STRIPE_ENVIRONMENT === 'LIVE' && (event.livemode !== true || event.data?.object?.livemode !== true)) return json({success:false,code:'stripe_test_event_rejected'},400);
+    // A non-2xx keeps the event available for Stripe retry or authorized replay.
+    // Do not consume its idempotency key before processing is authorized.
+    if (commercialWritesPaused(env, request)) return pausedResponse();
     const firstDelivery = await registerWebhookEvent({
       env,
       event,
