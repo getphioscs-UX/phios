@@ -421,6 +421,13 @@ const memberQualitySuccessors=new Map([
   ]
 ]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ if(path==='assets/customer-ui/js/surfaces/account-persons.js'){
+  const successor='456117437169f25f9cdeeefc138e61972ee9d01b08d04af4ffae4a2ab71ec5e7';
+  assert.equal(sha(readPhysical(path)),successor,'ACCOUNT_EDITOR_PHYSICAL_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),'65079535244307dd1a8864e2973dd900c4ab0fff161437d67d6c94dd6b3532c2','ACCOUNT_EDITOR_PRIOR_DRIFT:'+path);
+  if(sha(bytes)===successor)return prior;
+ }
  if(realityPins.has(path)){
   const apiPath='functions/api/_middleware.js';
   const successor='d49e5b39f80aee33708c82d2971b8db5dbe5df6ed2776b0747ce091e1d8ccae8';
