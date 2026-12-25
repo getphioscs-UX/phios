@@ -15,13 +15,11 @@ const NAVIGATION = Object.freeze([
   { id: 'about', href: '/about/founder/', key: 'publicShell.nav.about' },
   { id: 'reality', href: '/reality/', key: 'publicShell.nav.myReality' },
   { id: 'perspectives', href: '/perspectives/', key: 'publicShell.nav.perspectives' },
-  { id: 'knowledge', href: '/knowledge/', key: 'publicShell.nav.knowledge' },
   { id: 'professional', href: '/professional/', key: 'publicShell.nav.professional' }
 ]);
 
 const FOOTER_LINKS = Object.freeze([
   { href: '/knowledge/ask/', key: 'worldRecovery.terms.ask' },
-  { href: '/knowledge/', key: 'publicShell.nav.knowledge' },
   { href: '/articles', key: 'publicShell.footer.articles' },
   { href: '/books/', key: 'publicShell.footer.books' },
   { href: '/world/', key: 'publicShell.footer.atlas' },

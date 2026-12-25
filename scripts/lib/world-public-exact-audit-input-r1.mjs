@@ -426,7 +426,48 @@ const memberQualitySuccessors=new Map([
     ]
   ]
 ]);
+const discoveryPins = new Map([
+  ["scripts/check-homepage-r5.mjs",["df09cae8e3097d467ec7f0f9b180b52c99c5a3919bd410ba688d4884817677ae","c87c76558228bd7db364cc58b1b55879be39f6047501e8685a6a68d5834d47ac"]],
+  [
+    "assets/customer-ui/js/navigation.js",
+    [
+      "e63b4341ad173ba634860f808d932ecf29feae505d632219c36ded5b83677ad5",
+      "e71dc5988a7ffed3b686b77a66059aa028b295c7cc3068662d6d4effe9ed1739"
+    ]
+  ],
+  [
+    "assets/customer-ui/js/shell.js",
+    [
+      "0f23a6dceacdba107fc6f89862c07c7f37eb7d0adb094471f7200dca2f1958d5",
+      "15cf5676830ee43e594b5db8c28032a4f9b2ada922b0c0f10131d0e1512c708d"
+    ]
+  ],
+  [
+    "assets/js/public-shell.js",
+    [
+      "caf32d7b136b5434517c1187056d54f4a21f2a0075ac54c2be1286b524f68733",
+      "6c9ccd50af0fe7fdf12816310be929fdd5a51feac63210a33be585f6eedb0748"
+    ]
+  ],
+  [
+    "assets/customer-ui/js/surfaces/knowledge.js",
+    [
+      "0c1323ae3027888199798fe84330f2fb5a20ae1a25a2c946bf5265d46ea93e29",
+      "b5a6a4f272ead3226ecec1e2f4877729a94c26498ecdc7a9f2cf0efd7d844694"
+    ]
+  ]
+]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ const discovery=discoveryPins.get(path);
+ if(discovery){
+  const [before,after]=discovery;
+  assert.equal(sha(readPhysical(path)),after,'DISCOVERY_PHYSICAL_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),before,'DISCOVERY_BASE_DRIFT:'+path);
+  if(sha(bytes)===after)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?prior:physical(file);
+ }
  if(path==='assets/customer-ui/js/surfaces/account-persons.js'){
   const successor='456117437169f25f9cdeeefc138e61972ee9d01b08d04af4ffae4a2ab71ec5e7';
   assert.equal(sha(readPhysical(path)),successor,'ACCOUNT_EDITOR_PHYSICAL_DRIFT:'+path);

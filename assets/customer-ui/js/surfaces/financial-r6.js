@@ -57,7 +57,7 @@ export function installR6(main,nav,records,groups){
    ['Review expenses against your receipts and export your records. Private receipt uploads and tax filing are unavailable.','用收据核对支出并导出记录。私人收据上传与报税尚未开放。'],
    ['Explore money, planning and family decisions.','了解财务、规划与家庭决策。']
   ];
-  note.innerHTML='<h3>'+tr(...areas[area].slice(1,3))+'</h3><p>'+tr(...hints[area])+'</p>'+(area===5?'<a class="cx-button" href="/knowledge/articles/?locale='+tr('en','zh-Hans')+'">'+tr('Read articles','阅读文章')+'</a>':'');
+  note.innerHTML='<h3>'+tr(...areas[area].slice(1,3))+'</h3><p>'+tr(...hints[area])+'</p>'+(area===5?'<a class="cx-button" href="/articles/?locale='+tr('en','zh-Hans')+'">'+tr('Read articles','阅读文章')+'</a>':'');
  }
  function sync(reset){
   if(!records.isConnected)return;
