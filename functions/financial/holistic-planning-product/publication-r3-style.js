@@ -3,6 +3,16 @@ export const FINANCE_R3_CSS=`
 [data-page-id="reserves"] .r3-kpi{min-height:76px;padding:9px 10px}[data-page-id="reserves"] .r3-kpi small{min-height:22px}[data-page-id="reserves"] .r3-kpi strong{font-size:18px}
 [data-page-id="cover"] .r3-footer{top:auto;bottom:2%;border:0;background:#fffdf1b0;padding:2px 5px}
 [data-finance-appendix] .r3-table{font-size:10px}[data-finance-appendix] .r3-table td{padding:6px 3px}[data-finance-appendix] .r3-table th{padding:6px 3px}
-@page{size:A4 portrait;margin:0}@media print{html,body{background:white}.r3-page{margin:0;width:210mm;height:297mm;box-shadow:none;break-after:page;page-break-after:always}.r3-page:last-child{break-after:auto;page-break-after:auto}.r3-print-controls{display:none}}
+.r3-title-details{position:absolute;top:43%;left:10%;right:10%;text-align:center;overflow-wrap:anywhere}
+.r3-title-details strong{font-size:20px}.r3-title-details h1{font:26px Georgia,serif}
+.r3-amount,.r3-front-text{position:absolute;overflow-wrap:anywhere;line-height:1.35}
+.r3-amount{width:39%;font-variant-numeric:tabular-nums}
+.r3-front-text{margin:0;left:5%;right:5%;font-size:16px}
+.ledger-review,.ledger-nav{max-width:210mm;margin:auto;background:white;padding:5%;overflow-wrap:anywhere;color:#103653;box-sizing:border-box}
+.ledger-nav{display:flex;flex-wrap:wrap;gap:1em;padding:1em}.ledger-nav a,.ledger-review h2{color:#006861}
+.ledger-review table{width:100%;table-layout:fixed}.ledger-review th{text-align:left}.ledger-review td{text-align:right}.ledger-review tr>*{padding:.35em;border-bottom:1px solid #d8e6ea}
+.ledger-review label{display:block}.ledger-review meter{width:65%}
+@media print{.ledger-nav{display:none}.ledger-review{break-before:page;break-after:page;padding:16mm;font-size:11pt}.ledger-review section{break-inside:avoid}}
+.goal-review table{font-size:9pt}.goal-review .goal-block{break-inside:auto}.goal-review tr,.goal-review h2{break-inside:avoid}.goal-review h2{break-after:avoid}.goal-review tr>*{padding:.18em}@media screen and (max-width:700px){.goal-block{overflow:auto}.goal-block table{min-width:650px}}@page{size:A4 portrait;margin:0}@media print{html,body{background:white}.r3-page{margin:0;width:210mm;height:297mm;box-shadow:none;break-after:page;page-break-after:always}.r3-page:last-child{break-after:auto;page-break-after:auto}.r3-print-controls{display:none}}
 @media screen and (max-width:820px){html{overflow-x:hidden}.r3-page{margin:12px auto;zoom:calc((100vw - 24px) / 794px)}.r3-print-controls{padding:0 12px}}
 `;

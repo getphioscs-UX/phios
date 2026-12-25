@@ -213,6 +213,9 @@ function normalizeEvidenceBoundary(
     {};
 
   return {
+    statements: arrayValue(boundary.statements),
+    counterEvidence: arrayValue(boundary.counterEvidence),
+    window: boundary.window,
     observedEvidence:
       arrayValue(
         boundary.observedEvidence
@@ -665,6 +668,10 @@ export function createReadingInput(
     ) ||
     'formation';
 
+  // A legacy raw carrier copy is not an authorized Reconstruction source.
+  const publicEntry={...runtimeEntry};
+  for (const key of ['carrierSources','carrierConfiguration','carrierGrants','carrierPlan']) delete publicEntry[key];
+
   const readingInput = {
   schemaVersion:
     SCHEMA_IDS.READING_INPUT,
@@ -690,7 +697,7 @@ export function createReadingInput(
       options.readingMode ||
       'initial_integrated_reading',
 
-    runtimeEntry,
+    runtimeEntry:publicEntry,
 
     reconstruction: {
       schemaVersion:
@@ -789,6 +796,9 @@ export function createReadingInput(
     },
 
     evidenceBoundary: {
+      statements: evidenceBoundary.statements,
+      counterEvidence: evidenceBoundary.counterEvidence,
+      window: evidenceBoundary.window,
       observedEvidence:
         uniqueTextList(
           evidenceBoundary.observedEvidence

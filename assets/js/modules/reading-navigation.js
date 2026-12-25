@@ -41,54 +41,6 @@ function list(value) {
     : [];
 }
 
-function itemText(value) {
-  if (typeof value === 'string') {
-    return cleanText(value);
-  }
-
-  if (!isObject(value)) {
-    return '';
-  }
-
-  return cleanText(
-    value.statement ||
-    value.normalizedStatement ||
-    value.rawStatement ||
-    value.summary ||
-    value.question ||
-    value.label ||
-    value.name ||
-    value.domain ||
-    value.sourceText
-  );
-}
-
-function uniqueText(
-  values,
-  maximum = Infinity
-) {
-  const seen = new Set();
-  const output = [];
-
-  for (const value of list(values)) {
-    const text = itemText(value);
-    const key = text.toLocaleLowerCase();
-
-    if (!text || seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    output.push(text);
-
-    if (output.length >= maximum) {
-      break;
-    }
-  }
-
-  return output;
-}
-
 function normalizeOutputLanguage(value) {
   const language = cleanText(value)
     .toLowerCase()
@@ -158,162 +110,6 @@ function resolveLanguageContract(response) {
   };
 }
 
-function readingEvidenceBoundary(
-  reading
-) {
-  return isObject(
-    reading?.evidenceBoundary
-  )
-    ? reading.evidenceBoundary
-    : {
-        observedEvidence: [],
-        reportedExperience: [],
-        interpretation: [],
-        professionalAssessment: [],
-        unknownReality: []
-      };
-}
-
-function transitionFromReading(
-  reading
-) {
-  const integrated =
-    isObject(
-      reading?.integratedReading
-    )
-      ? reading.integratedReading
-      : {};
-
-  return {
-    currentRuntime:
-      cleanText(
-        integrated.currentRuntime
-      ),
-
-    currentTransition:
-      cleanText(
-        integrated.currentTransition
-      ),
-
-    evidenceWatch:
-      list(
-        integrated.evidenceWatch
-      )
-  };
-}
-
-function navigationContextFromResponse(
-  response,
-  reading,
-  evidenceBoundary
-) {
-  const readingInput =
-    isObject(response?.readingInput)
-      ? response.readingInput
-      : {};
-
-  const runtimeEntry =
-    isObject(readingInput.runtimeEntry)
-      ? readingInput.runtimeEntry
-      : {};
-
-  const reconstruction =
-    isObject(readingInput.reconstruction)
-      ? readingInput.reconstruction
-      : {};
-
-  const integrated =
-    isObject(reading?.integratedReading)
-      ? reading.integratedReading
-      : {};
-
-  const competingForces =
-    uniqueText(
-      runtimeEntry
-        ?.emergingTension
-        ?.competingForces,
-      4
-    );
-
-  const currentSituation =
-    itemText(
-      runtimeEntry.realityChange
-    ) ||
-    itemText(
-      evidenceBoundary.observedEvidence?.[0]
-    ) ||
-    cleanText(
-      integrated.currentRuntime
-    );
-
-  const currentTension =
-    itemText(
-      runtimeEntry.emergingTension
-    ) ||
-    competingForces[0] ||
-    cleanText(
-      integrated.currentTransition
-    );
-
-  /*
-   * Entry currently preserves the Desired Transition as either an explicit
-   * field or the second competing force. Keep the original user wording.
-   */
-  const desiredDirection =
-    itemText(
-      runtimeEntry.desiredTransition
-    ) ||
-    cleanText(
-      runtimeEntry
-        ?.extractedFields
-        ?.desiredTransition
-    ) ||
-    competingForces[1] ||
-    itemText(
-      reconstruction.desiredDirection
-    ) ||
-    cleanText(
-      integrated.currentTransition
-    );
-
-  const activeConstraints =
-    uniqueText([
-      ...list(integrated.constraints),
-      ...list(reading?.constraints),
-      ...list(reconstruction.constraints),
-      ...list(integrated.risks),
-      currentTension
-    ], 8);
-
-  return {
-    currentSituation,
-    currentTension,
-    desiredDirection,
-    activeConstraints,
-
-    priorityEvidence:
-      uniqueText([
-        ...list(integrated.evidenceWatch),
-        ...list(
-          reconstruction
-            ?.direction
-            ?.priorityEvidence
-        ),
-        ...list(
-          runtimeEntry
-            ?.reconstructionDirection
-            ?.priorityEvidence
-        )
-      ], 8),
-
-    handoffComplete:
-      Boolean(
-        currentSituation &&
-        desiredDirection
-      )
-  };
-}
-
 export function createNavigationInput(
   response
 ) {
@@ -322,6 +118,8 @@ export function createNavigationInput(
 
   if (
     !isObject(reading) ||
+    reading.navigationHandoff?.readingSchemaVersion !== reading.schemaVersion ||
+    !reading.navigationHandoff?.revision || !(reading.navigationHandoff.expiresAt > Date.now()) ||
     reading
       ?.navigationReadiness
       ?.ready !==
@@ -358,23 +156,9 @@ export function createNavigationInput(
     );
   }
 
-  const evidenceBoundary =
-    readingEvidenceBoundary(
-      reading
-    );
-
-  const languageContract =
-    resolveLanguageContract(
-      response
-    );
-
-  const navigationContext =
-    navigationContextFromResponse(
-      response,
-      reading,
-      evidenceBoundary
-    );
-
+  // Send references, not the Reading report, reflection or cached summaries.
+  const h = reading.navigationHandoff;
+  const languageContract = resolveLanguageContract(response);
   const storageAllowed =
     response
       ?.readingInput
@@ -403,24 +187,24 @@ export function createNavigationInput(
       ) ||
       'individual',
 
-    reading,
-
-    /*
-     * Preserve the Reading Evidence Boundary exactly.
-     * Navigation may reference it but may not rewrite it.
-     */
-    evidenceBoundary,
-
-    transition:
-      transitionFromReading(
-        reading
-      ),
-
-    /*
-     * Formal Reading → Navigation handoff. This prevents Navigation from
-     * receiving only an abstract Runtime label and a generic transition.
-     */
-    navigationContext,
+    reading: {
+      schemaVersion:reading.schemaVersion,runtimeEntityId,runtimeEntryId,
+      status:reading.status,expiresAt:reading.expiresAt,
+      navigationReadiness:{ready:true},
+      navigationHandoff:{
+        schemaVersion:h.schemaVersion,readingSchemaVersion:h.readingSchemaVersion,
+        runtimeEntityId:h.runtimeEntityId,runtimeEntryId:h.runtimeEntryId,
+        navigationReady:h.navigationReady,revision:h.revision,expiresAt:h.expiresAt,
+        carrierRevision:h.carrierRevision,
+        carrierRefs:list(h.carrierRefs).map(({id,sourceId,version})=>({id,sourceId,version})),
+        reconstructionVersion:h.reconstructionVersion,evidenceVersion:h.evidenceVersion,
+        desiredDirection:h.desiredDirection, evidenceBoundary:h.evidenceBoundary,
+        blockers:h.blockers,advisories:h.advisories,selectedPath:h.selectedPath,
+        availablePaths:list(h.availablePaths).map(({id})=>({id})),
+        recommendedPriority:h.recommendedPriority,runtimeCapabilities:[],driverPriority:[]
+      }
+    },
+    evidenceBoundary:h.evidenceBoundary,
 
     interpretationPolicy: {
       evidenceBeforeInterpretation:

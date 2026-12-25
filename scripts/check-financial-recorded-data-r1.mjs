@@ -21,5 +21,10 @@ const imported=parseRecordedFinancialCsv(csv);assert.equal(imported[1].label,'Kn
 assert.throws(()=>parseRecordedFinancialCsv(csv+csv.split('\r\n')[1]+'\r\n'),/CSV_ROW/);assert.throws(()=>parseRecordedFinancialCsv(csv.replace('10000.00','-10000')),/CSV_ROW/);assert.throws(()=>parseRecordedFinancialCsv(csv.replace('2026-12-02','2026-02-30')),/CSV_ROW/);
 assert(recordedFinancialCsv([{...imported[0],label:'=HYPERLINK("untrusted")'}]).includes("'=HYPERLINK"));
 const expenseOnly=structuredClone(base);expenseOnly.entries=[row('only','EXPENSE',1)];assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).incomeMinor,null);expenseOnly.reviewedPeriods=['MYR:2026-12'];assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).reviewState,'PARTIAL');expenseOnly.entries[0].reviewed=true;assert.equal(recordedFinancialSnapshot(expenseOnly,{asOfDate:'2026-12-31'}).incomeMinor,0);
-globalThis.document={documentElement:{lang:'en'}};const cents=structuredClone(base);cents.entries=[row('one','INCOME',10000),row('two','EXPENSE',9999)];const rendered=renderRecordedFinancialSnapshot(recordedFinancialSnapshot(cents,{asOfDate:'2026-12-31'}),{version:1});assert(rendered.includes('99.99')&&rendered.includes('0.01'),'customer display must preserve actual minor units');delete globalThis.document;
+globalThis.document={documentElement:{lang:'en'}};const cents=structuredClone(base);cents.entries=[row('one','INCOME',10000),row('two','EXPENSE',9999)];const rendered=renderRecordedFinancialSnapshot(recordedFinancialSnapshot(cents,{asOfDate:'2026-12-31'}),{version:1});assert(rendered.includes('99.99')&&rendered.includes('0.01'),'customer display must preserve actual minor units');for(const lang of ['en','zh-Hans']){
+ globalThis.document.documentElement.lang=lang;
+ const html=renderRecordedFinancialSnapshot(recordedFinancialSnapshot(cents,{asOfDate:'2026-12-31'}),{version:3});
+ assert(html.includes('?service=financial-consultation')&&html.includes(lang==='en'?'Saved version':'已保存版本'));
+}
+delete globalThis.document;
 console.log('PASS recorded financial sources: RM10000 outflow, RM2000 surplus, dated RM30000 stock, transfer/plan/currency isolation, immutable prior view, unknowns, summary overlap, references and scope rejection. No storage or Provider calls.');

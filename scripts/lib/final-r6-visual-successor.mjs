@@ -4,7 +4,22 @@ import sourceFs from 'node:fs';const fs={...sourceFs,readFileSync:auditPublicRea
 import {execFileSync} from 'node:child_process';
 import {r6VisualOwnerBytes} from './final-health-route-successor.mjs';
 import {methodVisualIds} from '../../assets/customer-ui/js/surfaces/journey-method-visual-model-r1.js';
-const sha=p=>crypto.createHash('sha256').update(r6VisualOwnerBytes(p)).digest('hex');
+// Reconstruct the R6 input from the exact, separately approved CX R4.1 entry.
+// No checkout, permissions or visual registry state is inherited from the design.
+export function professionalJourneyPredecessor(file,bytes){
+ if(file!=='reality/index.html')return bytes;
+ const digest=b=>crypto.createHash('sha256').update(b).digest('hex');
+ assert.equal(digest(bytes),'6785f5d9504cfb26a06ff4bed0577e8eef33c4996301c37edee442ec7388c0ba','R4.1 journey source drift');
+ const html=bytes.toString('utf8');
+ const start=html.indexOf('<section class="cx-container cx-stack" data-professional-journey');
+ const end=html.indexOf('<div class="cx-container" data-reality-load-feedback>',start);
+ const script='<script type="module" src="/assets/customer-ui/js/surfaces/appointment-request.js"></script>';
+ assert(start>=0&&end>start&&html.includes(script+'</body>'));
+ const prior=Buffer.from(html.slice(0,start)+html.slice(end).replace(script,''));
+ assert.equal(digest(prior),'f922c5f42104553f717c4379a03e202badec2a00e7afb97164eccdd5c8905907','R6 journey predecessor drift');
+ return prior;
+}
+const sha=p=>crypto.createHash('sha256').update(professionalJourneyPredecessor(p,r6VisualOwnerBytes(p))).digest('hex');
 export function finalR6VisualSuccessor(r=JSON.parse(fs.readFileSync('content/production-closure/live-customer-commercial-convergence/final-unified-production-r1/R6-VISUAL-ALLOCATION-SUCCESSOR.json'))){
  assert.equal(r.status,'ENGINEERING_SUCCESSOR_PENDING_OWNER_RELEASE_ACCEPT');assert.equal(r.ownerGitRevision,'39176d2f1a2f97e28cd17096fcc62efd5764daf2');for(const k of ['humanAcceptanceGranted','productionActivated','createsVisualAuthority','historicalRecordsRewritten'])assert.equal(r[k],false);
  assert.equal(r.allocation.path,'content/web/index-surfaces/public-index-visual-allocation-v1.json');assert.equal(r.predecessor.path,'content/web-production/registries/client-visual-asset-registry-v1.8.json');assert.equal(r.registry.path,'content/web-production/registries/client-visual-asset-registry-v1.9.json');assert.equal(r.pointer.path,'content/web-production/registries/current-client-visual-registry.json');
@@ -20,7 +35,7 @@ export function finalR6VisualSuccessor(r=JSON.parse(fs.readFileSync('content/pro
  return {record:r,predecessor:old,current,allocation:{...allocation,assets:[...allocation.assets,...r.assets]}};
 }
 export function finalR6ConsolidationBytes(file,expected){
- const current=fs.readFileSync(file);if(crypto.createHash('sha256').update(current).digest('hex')===expected)return current;
+ const current=professionalJourneyPredecessor(file,fs.readFileSync(file));if(crypto.createHash('sha256').update(current).digest('hex')===expected)return current;
  if(isConvergenceCurrent(file))return convergencePredecessor(file,expected);
  const s=finalR6VisualSuccessor().record.surfaces.find(s=>s.path===file);assert(s,'Unregistered consolidation successor '+file);assert.equal(s.previousSha256,expected);
  const before=execFileSync('git',['show',s.predecessorGitRevision+':'+file]),owner=s.relation==='EXACT_OWNER_R6'?current:Buffer.from(s.ownerBytesBase64,'base64');assert.equal(crypto.createHash('sha256').update(before).digest('hex'),expected);assert.equal(crypto.createHash('sha256').update(owner).digest('hex'),s.ownerSha256,'Pinned R6 Owner bytes must be self-contained; local-only commits are not CI dependencies');return before;

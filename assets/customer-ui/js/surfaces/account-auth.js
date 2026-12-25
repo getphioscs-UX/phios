@@ -1,5 +1,5 @@
 import {publishAccountView} from '../account-view-state.js';
-import {notifyAccountLogout} from '../account-session-signal.js';
+import {notifyAccountLogout,notifySessionCheck} from '../account-session-signal.js';
 const host=document.createElement('section');host.dataset.r5AccountAuth='';
 host.className='cx-card cx-stack';host.setAttribute('aria-live','polite');
 const authSlot=document.querySelector('[data-account-auth-slot]');if(authSlot)authSlot.append(host);else document.querySelector('#main .cx-container')?.prepend(host);
@@ -36,7 +36,7 @@ host.addEventListener('submit',async event=>{
   status.textContent=zh()?'暂时无法完成退出，请重试。':'Sign-out could not finish. Please try again.';
  }
 });
-async function loadSession(){const generation=++sessionEpoch;try{const r=await fetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'}),next=r.ok?await r.json():null;if(generation!==sessionEpoch)return;session=next&&typeof next.authenticated==='boolean'?next:null;render();}catch{if(generation===sessionEpoch){session=null;render();}}}
+async function loadSession(){const generation=++sessionEpoch;try{const r=await fetch('/api/auth/session',{cache:'no-store',credentials:'same-origin'}),next=r.ok?await r.json():null;if(generation!==sessionEpoch)return;session=next&&typeof next.authenticated==='boolean'?next:null;if(session?.verified===true)notifySessionCheck();render();}catch{if(generation===sessionEpoch){session=null;render();}}}
 loadSession();window.addEventListener('pageshow',e=>{if(e.persisted)loadSession();});
 window.addEventListener('phios:localechange',render);
 

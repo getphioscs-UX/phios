@@ -35,9 +35,16 @@ function validateLineItems(lines,product,order){
   const surcharge=presentation?.surchargeAmountMinor||0;
   assert(lines?.has_more!==true&&lines?.data?.length===(surcharge?2:1));
   const line=lines.data[0],price=line.price||line.pricing?.price_details?.price;
-  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR'&&product.qaPriceId)assert(line.quantity===1&&id(price)===product.qaPriceId&&typeof price==='object'&&price.unit_amount===product.amountMinor&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
+  else if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===8900&&price.currency==='myr'&&id(price.product)===product.qaProductId&&!price.recurring);
   else if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL')assert(line.quantity===1&&typeof price==='object'&&price.unit_amount===product.amountMinor&&price.currency===product.currency.toLowerCase()&&id(price.product)===product.qaProductId&&!price.recurring);
   else assert(id(price)===product.qaPriceId&&line.quantity===1);
+  if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&product.billingType==='RECURRING'&&typeof price==='object'){
+    if(price.currency!=null)assert(price.currency===product.currency.toLowerCase());
+    if(price.unit_amount!=null)assert(price.unit_amount===product.amountMinor);
+    if(price.product!=null)assert(id(price.product)===product.qaProductId);
+    if(price.recurring!==undefined)assert(price.recurring?.interval==='month'&&(price.recurring.interval_count??1)===1);
+  }
   if(product.currency==='USD')assert(typeof price==='object'&&price.currency==='usd'&&price.unit_amount===product.amountMinor&&id(price.product)===product.qaProductId&&Boolean(price.recurring)===(product.billingType==='RECURRING'));
   if(surcharge){const modifier=lines.data[1];assert(modifier.quantity===1&&modifier.price?.unit_amount===surcharge&&modifier.price.currency===product.currency.toLowerCase()&&id(modifier.price.product)===product.qaProductId&&!modifier.price.recurring);}
 }
@@ -92,7 +99,16 @@ export async function processCommerceStripeEvent({env,event,fetcher,origin,clock
       let invoice=null;
       if(event.type==='invoice.paid'){
         assert(object.status==='paid'&&object.paid!==false&&object.amount_paid===product.amountMinor&&object.currency===product.currency.toLowerCase()&&id(object.customer)===id(subscription.customer));
-        validateLineItems(object.lines,product);
+        // Dahlia invoice lines reference a Price by ID. Resolve only against the
+        // expanded Price of this already authenticated and validated subscription.
+        let invoiceLines=object.lines;
+        const line=invoiceLines?.data?.[0],ref=line?.pricing?.price_details?.price;
+        if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&product.currency==='USD'&&line?.price==null&&typeof ref==='string'){
+          const expanded=subscription.items.data[0].price;
+          assert(invoiceLines.data.length===1&&ref===expanded.id&&ref===product.qaPriceId);
+          invoiceLines={...invoiceLines,data:[{...line,price:expanded}]};
+        }
+        validateLineItems(invoiceLines,product);
         assert(Number.isSafeInteger(object.lines.data[0].period?.end));
         if(product.productId==='COM-SUBSCRIPTION-MONTHLY'&&env.PHIOS_CONTINUITY_QUOTA_ENABLED==='true')assert(Number.isSafeInteger(object.lines.data[0].period?.start)&&object.lines.data[0].period.start<object.lines.data[0].period.end);
         invoice=object;

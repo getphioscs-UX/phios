@@ -8,7 +8,10 @@ import {arr,esc,installTabs,locale,postJson,reRenderOnLocale,setStatus,tr,valueT
 import {renderRealityNavigationNetwork,renderNavigationFormationConcept} from '../reality-navigation-network.js';
 let currentView=null;
 let restoreWorkspaceTab=()=>{};
-let loadingCurrent=null;
+let personalSignal=null,personalRequest=null;
+let pendingRead=null;
+let submission=0;
+const inPersonal=()=>personalSignal && !personalSignal.aborted && !new URL(location.href).searchParams.has('subjectId');
 let currentLoadState="loading";
 const sessionObservations=[];
 const empty=message=>`<div class="cx-p1-empty">${esc(message)}</div>`;
@@ -141,7 +144,7 @@ function renderHistory(view){
 function renderReports(view){
   const readings=arr(view.history?.items).filter(r=>r.methodCode==='TAROT'&&r.readingId);
   const target=document.querySelector('[data-canonical-navigation-handoffs]');
-  if(target)for(const reading of readings){const card=document.createElement('article'),title=document.createElement('h3');title.textContent=reading.label;card.append(title);target.append(card);installNavigationHandoff(card,{productFamily:'TAROT',objectId:reading.readingId});}
+  if(target)for(const reading of readings){const card=document.createElement('article'),title=document.createElement('h3');title.textContent=reading.label;card.append(title);target.append(card);installNavigationHandoff(card,{productFamily:'TAROT',objectId:reading.readingId},personalRequest);}
   const items=arr(view.reports?.items);
   document.querySelector('[data-cx-reality-reports]').innerHTML=items.length?items.map(r=>`<article class="cx-p1-source"><strong>${esc(r.title||r.label||tr('Report','报告'))}</strong>${r.state?`<div class="cx-meta">${esc(r.state)}</div>`:''}${r.downloadHref||r.href?`<a href="${esc(r.downloadHref||r.href)}">${esc(tr('Open report','打开报告'))}</a>`:''}</article>`).join(''):empty(tr('No released report is connected here yet.','这里尚未连接已发布报告。'));
 }
@@ -165,10 +168,15 @@ function renderSide(view){
 }
 
 export function render(input){
+  if(!inPersonal())return;
+  paint(input);
+}
+function paint(input){
   renderRealityNavigationNetwork(document.querySelector('[data-reality-network]'),input?.graphProjection,{locale:locale()});
   renderNavigationFormationConcept(document.querySelector('[data-network-formation]'),{locale:locale()});
   const view=normalizeWorkspace(input);currentView=view;setWorkspaceLoadState('ready');restoreWorkspaceTab();renderContextSummary(view);renderOverview(view);renderCurrent(view);renderPerspectives(view);renderReading(view);renderNavigation(view);renderActions(view);renderObservations();renderReview(view);renderHistory(view);renderReports(view);renderContinuity(view);renderSide(view);
 }
+let refreshLivingReality;
 function setWorkspaceLoadState(state){
  currentLoadState=state;document.body.dataset.realityLoadState=state;
  const loading=state==='loading',blocked=!currentView&&state!=='ready';
@@ -177,15 +185,24 @@ function setWorkspaceLoadState(state){
  if(retry){retry.hidden=state!=='error';retry.disabled=loading;}
  for(const e of document.querySelectorAll('[data-cx-tab],[data-reality-structure-tab]')){e.disabled=blocked;e.setAttribute('aria-busy',String(loading));}
  document.querySelector('[data-cx-workspace]')?.setAttribute('aria-busy',String(loading));
+ refreshLivingReality?.();
 }
 async function loadCurrent(){
- if(loadingCurrent)return loadingCurrent;
+ if(!inPersonal()||pendingRead)return;
+ const signal=personalSignal;
+ const request={};
+ pendingRead=request;
  setWorkspaceLoadState('loading');
- loadingCurrent=(async()=>{try{
-  const response=await fetch(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{cache:'no-store',credentials:'same-origin'});
+ try{
+  const response=await personalRequest(`/api/customer-my-reality?locale=${encodeURIComponent(locale())}${new URLSearchParams(location.search).get('externalContextRef')==='WORLD_PUBLIC_CONTEXT'?'&externalContextRef=WORLD_PUBLIC_CONTEXT':''}`,{signal,cache:'no-store',credentials:'same-origin'});
+  if(response.status===401 && request===pendingRead && !signal.aborted){
+    window.dispatchEvent(new Event('phios:account-logout'));
+    return;
+  }
   const payload=await response.json();if(!response.ok||!payload?.ok)throw Error('REALITY_LOAD_FAILED');
-  render(payload.workspace||payload.view);
- }catch{setWorkspaceLoadState('error');}finally{loadingCurrent=null;}})();return loadingCurrent;
+  if(request===pendingRead&&!signal.aborted)render(payload.workspace||payload.view);
+ }catch{if(request===pendingRead&&!signal.aborted)setWorkspaceLoadState('error');}
+ finally{if(request===pendingRead)pendingRead=null;}
 }
 function boot(){
   installTabs();
@@ -198,14 +215,43 @@ function boot(){
   window.addEventListener('hashchange',restoreTab);window.addEventListener('popstate',restoreTab);restoreTab();
   const dialog=document.getElementById('cx-reality-intake');
   document.querySelector('[data-cx-start-reality]')?.addEventListener('click',()=>dialog?.showModal());
-  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true});render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>dialog?.close(),450)}catch{setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
-  document.querySelector('[data-cx-observe-form]')?.addEventListener('submit',event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget).entries());const whatHappened=String(data.whatHappened||'').trim();if(!whatHappened)return;sessionObservations.push({whatHappened,newEvidence:String(data.newEvidence||'').trim(),change:String(data.change||'').trim()});event.currentTarget.reset();renderObservations()});
-  const handoffRequested=new URLSearchParams(location.search).get('handoff')==='1';
+  document.querySelector('[data-cx-reality-form]')?.addEventListener('submit',async event=>{event.preventDefault();if(!inPersonal())return;const form=event.currentTarget,status=form.querySelector('[data-cx-reality-form-status]');if(!form.elements.consent.checked)return;const version=++submission;pendingRead=null;setStatus(status,tr('Building your temporary current view…','正在建立你的临时当前视图…'));const data=Object.fromEntries(new FormData(form).entries());try{const payload=await postJson('/api/customer-my-reality',{...data,locale:locale(),consent:true},{request:personalRequest});if(version!==submission)return;render(payload.workspace||payload.view);setStatus(status,tr('Current view ready. Nothing was saved automatically.','当前视图已建立，没有任何内容被自动保存。'),'success');setTimeout(()=>{if(version===submission)dialog?.close();},450)}catch{if(version!==submission)return;setStatus(status,tr('This view could not be created right now.','目前无法建立这个视图。'),'error')}});
+  document.querySelector('[data-cx-observe-form]')?.addEventListener('submit',event=>{event.preventDefault();if(!inPersonal())return;const data=Object.fromEntries(new FormData(event.currentTarget).entries());const whatHappened=String(data.whatHappened||'').trim();if(!whatHappened)return;sessionObservations.push({whatHappened,newEvidence:String(data.newEvidence||'').trim(),change:String(data.change||'').trim()});event.currentTarget.reset();renderObservations()});
+  let handoffRequested=new URLSearchParams(location.search).get('handoff')==='1' && !new URL(location.href).searchParams.has('subjectId');
   const nonce=location.hash.slice(1);let received=false;
   window.addEventListener('phios:reality-handoff-request',()=>{if(received&&currentView)window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:currentView}}));});
-  const receive=event=>{if(received||!handoffRequested||!window.opener||event.source!==window.opener||event.origin!==location.origin||event.data?.type!=='PHIOS_CX_REALITY_HANDOFF'||event.data?.nonce!==nonce||!event.data?.viewModel)return;received=true;render(event.data.viewModel);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_RECEIVED',nonce},location.origin);window.removeEventListener('message',receive);window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:event.data.viewModel}}));history.replaceState(null,'',location.pathname+location.search);};
-  if(handoffRequested&&window.opener&&/^[0-9a-f-]{36}$/i.test(nonce)){window.addEventListener('message',receive);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_READY',nonce},location.origin);}
-  else loadCurrent();reRenderOnLocale(()=>{const loadState=currentLoadState;if(currentView)render(currentView);setWorkspaceLoadState(loadState)})
+  const receive=event=>{if(!inPersonal()||received||!window.opener||event.source!==window.opener||event.origin!==location.origin||event.data?.type!=='PHIOS_CX_REALITY_HANDOFF'||event.data?.nonce!==nonce||!event.data?.viewModel)return;received=true;render(event.data.viewModel);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_RECEIVED',nonce},location.origin);window.removeEventListener('message',receive);window.dispatchEvent(new CustomEvent('phios:reality-handoff-received',{detail:{workspace:event.data.viewModel}}));history.replaceState(null,'',location.pathname+location.search);};
+  function open(signal,request,verified){
+    personalRequest=request;
+    personalSignal=signal;
+    setWorkspaceLoadState('loading');
+    if(verified)void installSelfSourcePicker(signal,request);
+    if(handoffRequested&&window.opener&&/^[0-9a-f-]{36}$/i.test(nonce)){window.addEventListener('message',receive);window.opener.postMessage({type:'PHIOS_CX_MY_REALITY_READY',nonce},location.origin);}
+    else void loadCurrent();
+    handoffRequested=false;
+  }
+  function clear(){
+    personalSignal=null;
+    personalRequest=null;
+    pendingRead=null;
+    ++submission;
+    received=false;
+    window.removeEventListener('message',receive);
+    sessionObservations.length=0;
+    dialog?.close();
+    for(const form of document.querySelectorAll('[data-cx-reality-form],[data-cx-observe-form]')){
+      form.autocomplete='off';
+      form.reset();
+    }
+    setStatus(document.querySelector('[data-cx-reality-form-status]'),'');
+    // Rewrite every personal projection, including inactive panels and graph handlers.
+    paint({});
+    currentView=null;
+    document.querySelector('[data-cx-continuation-cta]')?.removeAttribute('href');
+    setWorkspaceLoadState('loading');
+  }
+  void installSubjectWorkspace({open,clear});
+  reRenderOnLocale(()=>{const loadState=currentLoadState;if(currentView)render(currentView);setWorkspaceLoadState(loadState)})
 }
 boot();
 
@@ -215,9 +261,51 @@ for(const button of document.querySelectorAll('[data-reality-structure-tab]'))bu
 
 document.addEventListener('click',event=>{const button=event.target.closest('[data-external-ignore]');if(!button||!currentView?.externalReality)return;const id=button.dataset.externalIgnore;const graph=currentView.graphProjection;const graphProjection=graph?{...graph,G1:{...graph.G1,nodes:graph.G1.nodes.filter(n=>!(n.type==='EXTERNAL_CURRENT'&&n.id.endsWith(':external:'+id)))}}:graph;currentView={...currentView,graphProjection,externalReality:{...currentView.externalReality,items:currentView.externalReality.items.filter(i=>i.eventId!==id)},currentReality:{...currentView.currentReality,evidence:arr(currentView.currentReality?.evidence).filter(i=>i.eventId!==id)}};render(currentView);});
 
-window.addEventListener('phios:account-logout',()=>{render({state:'EMPTY',overview:{},currentReality:{},perspectives:{items:[]}});location.reload();});
+// A public perspective only supplies a reading prompt. Never select an account or subject from it.
+{
+ const prompts={
+ "personal": [
+  ["Personal", "个人"],
+  ["What matters to me now?", "现在对我最重要的是什么？"]
+ ],
+ "family": [
+  ["Family", "家庭"],
+  ["What needs to be discussed together?", "有哪些事情需要一起讨论？"]
+ ],
+ "team": [
+  ["Team", "团队"],
+  ["What must be delivered, for whom, and by when? Describe what a usable result looks like. Finishing individual tasks does not by itself show that the shared goal was reached.", "要为谁、在什么时候交付什么？先描述怎样才算可以使用的成果。个人任务完成，不等于共同目标已经达成。"]
+ ],
+ "business": [
+  ["Business", "企业"],
+  ["Where does value actually come from?", "价值从哪里产生？"]
+ ],
+ "institution": [
+  ["Institution", "机构"],
+  ["Who needs the service?", "服务对象与需要"]
+ ],
+ "country": [
+  ["Country", "国家"],
+  ["Which country and year are we discussing?", "正在讨论哪个国家与年份？"]
+ ]
+};
+ const key=new URL(location.href).searchParams.get('perspective');
+ const journey=document.querySelector('[data-professional-journey]');
+ if(journey&&Object.hasOwn(prompts,key)){
+  const [name,question]=prompts[key];
+  const panel=document.createElement('aside');
+  panel.dataset.perspectivePrompt=key;
+  const back=document.createElement('a'),prompt=document.createElement('p'),scope=document.createElement('p');
+  function renderPrompt(){
+   back.href='/subjects/'+key+'/?locale='+locale();
+   back.textContent='← '+tr(...name);
+   prompt.textContent=tr(...question);
+   scope.textContent=tr('This question is for reflection. Your workspace and permissions stay unchanged. Only use information you may access.','此问题仅供思考。当前工作区和权限保持不变，请仅使用获授权的资料。');
+  }
+  panel.append(back,prompt,scope);journey.prepend(panel);
+  renderPrompt();reRenderOnLocale(renderPrompt);
+ }
+}
 
-void installSubjectWorkspace();
-
-
-void installSelfSourcePicker();
+import {installLivingReality} from './living-reality-r4.js';
+refreshLivingReality=installLivingReality(inPersonal,()=>currentView,()=>currentLoadState==='ready');

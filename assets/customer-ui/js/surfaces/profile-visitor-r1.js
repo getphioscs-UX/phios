@@ -104,7 +104,7 @@ function createDimensionCards(){
  const grid=create('div','prf-visitor-dimensions__grid');
  for(const lens of lenses){
   const card=create('button','prf-visitor-dimension-card');
-  card.type='button';card.dataset.prfDimension=lens.id;
+  card.type='button';card.dataset.prfDimension=lens.id;card.id='profile-lens-'+lens.id;
   card.setAttribute('aria-label',pair('Explore '+lens.en,'了解'+lens.zh));
   const visual=create('span','prf-visitor-dimension-card__image');
   visual.dataset.photoState='loading';
@@ -160,7 +160,7 @@ function decorateChoices(){
   if(!button||button.querySelector('.prf-visitor-method-icon'))continue;
   const icon=image(m.icon);icon.className='prf-visitor-method-icon';
   button.insertBefore(icon,button.firstChild);
-  button.dataset.prfVisitorMode=m.id;
+  button.dataset.prfVisitorMode=m.id;button.id='profile-mode-'+m.id;
  }
  const grid=document.querySelector('#profile-modes .prf-mode-grid');
  if(grid&&!grid.querySelector('[data-prf-group]')){
@@ -263,6 +263,10 @@ function heroCopy(){
  'Begin with a short assessment or information you choose to share. Understand your results, then revisit them as your life changes.',
  '用简短测评、你选择提供的资料与生活观察，整理一份能随着经历持续更新的个人画像。');
  const links=grid.querySelectorAll('.pm-actions > a');
+ const home=create('a','cx-button cx-button--secondary');
+ localized(home,'My Reality · Self-observation','我的现实 · 自我观察');
+ home.href='/reality/?locale='+pair('en','zh-Hans')+'#my-profile';
+ grid.querySelector('.pm-actions')?.prepend(home);
  if(links[0]){localized(links[0],'Try a short assessment','开始一个简单测评');links[0].href='#profile-modes';}
  if(links[1]){localized(links[1],'View saved records','查看已保存记录');links[1].href='#profile-saved-evidence';}
  if(links[2]){localized(links[2],'Continue without an assessment','不做测评，继续个人阅读');}
@@ -317,3 +321,11 @@ function initialize(){
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialize,{once:true});
 else initialize();
+
+// Share display labels and approved image paths only, never assessment responses.
+document.addEventListener('phios:profile-display',event=>{
+ const request=event.detail;
+ if(request?.version==='RR-07.2-R4'&&typeof request.receive==='function'){
+  request.receive(structuredClone({modes,lenses,photoFiles,PHOTO_BASE}));
+ }
+});

@@ -48,3 +48,71 @@ body[data-articles-cx-r1] {
   [data-articles-cx-r1] .cx-knowledge-subhero__visual { width: 100%; opacity: .45; }
   [data-articles-cx-r1] .cx-knowledge-subhero::after { background: #153b3570; }
 }
+
+[data-articles-cx-r1] .knowledge-article--illustrated {
+  overflow-wrap: anywhere;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-article__header-layout {
+  display: flex;
+  flex-direction: column;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-article__hero-visual {
+  order: 1;
+  width: min(100%, 75rem);
+  margin: 0 auto;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-article__hero-visual img {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  height: auto;
+  max-height: none;
+  object-fit: cover;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated :is(.article-opening, .article-abstract, .knowledge-article__layout) {
+  width: min(47.5rem, 100% - 2.5rem);
+  margin: 1.5rem auto;
+  display: block;
+  line-height: 1.9;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated :is(.article-abstract, .knowledge-block--transition) {
+  padding: 1rem 1.25rem;
+  border-inline-start: 3px solid #678875;
+  background: #eff5ef;
+  color: #19392e;
+  box-sizing: border-box;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-block--figure {
+  margin: 2rem 0 1rem;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-block--figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: none;
+  object-fit: contain;
+}
+
+[data-articles-cx-r1] .knowledge-article--illustrated [data-article-enlarge] {
+  margin-block: .75rem;
+  padding: .65rem 1rem;
+  background: var(--article-paper);
+  color: var(--article-forest);
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  cursor: zoom-in;
+}
+
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-article__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .8rem 1rem;
+  margin-block: 1rem;
+}
+[data-articles-cx-r1] .knowledge-article--illustrated .knowledge-article__actions button {
+  background: var(--article-forest);
+  color: white;
+  padding: .65rem 1rem;
+  border: 0;
+  border-radius: .5rem;
+}

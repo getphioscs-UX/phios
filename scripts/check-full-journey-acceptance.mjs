@@ -1,3 +1,5 @@
+import {fixture as comparisonFixture} from './lib/reading-r94-acceptance.mjs';
+import {resolveComparison} from '../functions/runtime/reading/navigation-readiness.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -167,7 +169,12 @@ for (const fixture of fixtures) {
       grammarStates: reconstruction.grammarStates,
       languageContract: { locale: scenario.ui, outputLanguage: lang }
     };
-    const reading = readRuntimeRuleFirst(readingInput, { outputLanguage: lang });
+    const scope = comparisonFixture(readingInput);
+    const comparison = await resolveComparison({resolveReadingScope:()=>scope},null,scope.input);
+    assert.ok(comparison,fixture.id);
+    assert.equal(readRuntimeRuleFirst(readingInput,{outputLanguage:lang}).navigationReadiness.ready,false);
+    const reading = readRuntimeRuleFirst(comparison.input, { outputLanguage: lang, comparison });
+    assert.equal(reading.navigationReadiness.ready,true,JSON.stringify([fixture.id,scenario.id,reading.navigationReadiness.blockers]));
     assert.equal(reading.schemaVersion, 'phi-os.reality-reading.v1');
     assert.equal(reading.runtimeEntryId, entryContract.runtimeEntryId);
 
@@ -179,7 +186,7 @@ for (const fixture of fixtures) {
       evidenceBoundary: reading.evidenceBoundary,
       transition: { desiredDirection: lang === 'zh' ? fixture.desiredDirectionZh : fixture.desiredDirection },
       languageContract: { locale: scenario.ui, outputLanguage: lang }
-    });
+    }, {outputLanguage:lang,comparison});
     assert.ok(Array.isArray(navigation.availablePaths));
     assert.ok(navigation.availablePaths.length > 0, `${fixture.id}/${scenario.id}: Navigation paths missing.`);
 

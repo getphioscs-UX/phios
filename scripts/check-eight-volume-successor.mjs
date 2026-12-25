@@ -1,3 +1,4 @@
+import {originalBookScope} from './lib/book-language-successor-r3.mjs';
 import {releaseR5Predecessor,validateReleaseR5} from './lib/pr22-release-r5-exact-successor-r1.mjs';
 import {postPr26CurrentSourcePredecessor} from './lib/post-pr26-publication-visual-audit-input-r1.mjs';
 import assert from 'node:assert/strict';
@@ -81,7 +82,7 @@ for(let n=1;n<=8;n++)assert.equal(home.split(`data-cx-seven-volume-asset="BOOK-$
 assert.equal((home.match(/data-cx-home-section="H\d{2}"/g)||[]).length,9);
 for(const p of ['books/index.html','knowledge/index.html','library.html','explore/index.html'])assert(!/\bseven books\b|七册书/i.test(text(p)),p);
 assert(isPublicKnowledgeContextRef('BOOK:BOOK-8'));assert(!isPublicKnowledgeContextRef('BOOK:BOOK-9'));
-const allBookProducts=STRIPE_PRODUCT_REGISTRY.filter(p=>p.category==='BOOK');
+const allBookProducts=originalBookScope(STRIPE_PRODUCT_REGISTRY).filter(p=>p.category==='BOOK');
 const products=allBookProducts.filter(p=>!p.baseProductId);
 assert.equal(products.length,8);assert.equal(new Set(products.map(p=>p.publicationBookCode)).size,8);
 const languageProducts=allBookProducts.filter(p=>p.baseProductId);

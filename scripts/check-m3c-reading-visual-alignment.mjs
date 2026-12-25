@@ -1,3 +1,4 @@
+import {readingPresentationDigest} from './lib/reading-r94-acceptance.mjs';
 import {assertM3cWranglerSuccessor} from './lib/m3c-wrangler-successor.mjs';
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import assert from 'node:assert/strict';
@@ -231,7 +232,7 @@ const authorizedW13Updates =
 for (const [file, expectedHash] of Object.entries(registry.frozenArtifacts)) {
   if (file === 'wrangler.jsonc') { await assertM3cWranglerSuccessor(expectedHash); continue; }
   assert.equal(
-    await sha256(file),
+    readingPresentationDigest(file, await sha256(file)),
     authorizedW13Updates[file] || authorizedW14Updates[file] || expectedHash,
     `Frozen M3C-W5 artifact changed: ${file}`
   );

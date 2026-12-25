@@ -67,6 +67,12 @@ export function createReadingNavigationContract(source = {}) {
     runtimeEntryId: cleanText(input.runtimeEntryId),
     readingSchemaVersion: cleanText(input.readingSchemaVersion),
     readingStatus: cleanText(input.readingStatus) || 'partial',
+    carrierRevision: readiness.carrierRevision ?? input.carrierRevision,
+    carrierRefs: list(input.carrierConfiguration).map(({id,sourceId,version})=>({id,sourceId,version})),
+    revision: cleanText(readiness.revision ?? input.revision),
+    evidenceVersion: readiness.evidenceVersion ?? input.evidenceVersion,
+    reconstructionVersion: readiness.reconstructionVersion ?? input.reconstructionVersion,
+    expiresAt: readiness.expiresAt ?? input.expiresAt,
     navigationReady: readiness.ready === true,
     readinessScore: Number.isFinite(Number(readiness.score))
       ? Number(Number(readiness.score).toFixed(2))
@@ -141,6 +147,13 @@ export function validateReadingNavigationContract(value) {
     errors.push('schemaVersion is invalid.');
   }
 
+  if (value.readingSchemaVersion !== 'phi-os.reality-reading.v1') errors.push('Invalid Reading version.');
+  if (value.navigationReady && (!cleanText(value.revision) || !Number.isSafeInteger(value.expiresAt) ||
+      value.expiresAt <= Date.now() || !Number.isSafeInteger(value.evidenceVersion) ||
+      !Number.isSafeInteger(value.reconstructionVersion) || !cleanText(value.desiredDirection) ||
+      value.blockers?.length || !(value.evidenceBoundary?.observedEvidenceCount >= 2))) {
+    errors.push('Invalid comparison handoff.');
+  }
   if (!cleanText(value.runtimeEntityId)) errors.push('runtimeEntityId is required.');
   if (!cleanText(value.runtimeEntryId)) errors.push('runtimeEntryId is required.');
   if (!Array.isArray(value.blockers)) errors.push('blockers must be an array.');

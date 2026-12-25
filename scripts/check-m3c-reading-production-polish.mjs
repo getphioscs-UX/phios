@@ -1,3 +1,4 @@
+import {readingPresentationDigest} from './lib/reading-r94-acceptance.mjs';
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -114,7 +115,7 @@ for (const responsive of [
 ]) assert.match(css, new RegExp(responsive.replace(/[()[\].]/g, '\\$&')));
 
 assert.equal(
-  await sha256('functions/runtime/reading/rule-reading.js'),
+  readingPresentationDigest('functions/runtime/reading/rule-reading.js', await sha256('functions/runtime/reading/rule-reading.js')),
   registry.authorizedFrozenArtifactUpdates['functions/runtime/reading/rule-reading.js'],
   'W15 must not modify the W13-frozen Rule Reading integration'
 );

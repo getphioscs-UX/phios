@@ -1,3 +1,4 @@
+import {beginReadingRequest} from './reading-session.js';
 /*
  * PHI OS Reality Navigation Loader
  * File: assets/js/modules/navigation-loader.js
@@ -17,7 +18,6 @@ import {
   getSession,
   safeJSON,
   setSession,
-  postJSON,
   qs,
   cleanText,
   escapeHTML
@@ -177,7 +177,9 @@ export function canReuseStoredNavigation(
   if (
     !isObject(input) ||
     !isObject(response) ||
-    !isObject(response.navigation)
+    !isObject(response.navigation) ||
+    // Rebuild personalized Navigation only after a fresh server decision.
+    input.reading || response.navigation.availablePaths?.length || response.navigation.recommendedDirection
   ) {
     return false;
   }
@@ -317,7 +319,7 @@ export function showNavigationRecoveryState() {
 
 export async function requestRealityNavigation(
   navigationInput,
-  options = {}
+  options = {}, send = beginReadingRequest(NAVIGATION_INPUT_KEY,options.signal).post
 ) {
   const contract = languageContract(options);
   const localizedInput = withLanguageContract(
@@ -325,7 +327,7 @@ export async function requestRealityNavigation(
     contract
   );
 
-  const response = await postJSON(API_ENDPOINT, {
+  const response = await send(API_ENDPOINT, {
     navigationInput: localizedInput,
     options: contract
   });
@@ -352,7 +354,7 @@ export async function loadRealityNavigation(options = {}) {
 
   const contract = languageContract(options);
   const localizedInput = withLanguageContract(input, contract);
-  const storedResponse = readStoredNavigationResponse();
+  sessionStorage.removeItem(NAVIGATION_RESPONSE_KEY);
   const fingerprint = requestFingerprint(
     localizedInput,
     contract
@@ -362,24 +364,6 @@ export async function loadRealityNavigation(options = {}) {
   setSession(NAVIGATION_INPUT_KEY, localizedInput);
   showNavigationWorkspace();
 
-  if (
-    options.forceRefresh !== true &&
-    canReuseStoredNavigation(
-      localizedInput,
-      storedResponse,
-      contract
-    )
-  ) {
-    hide(qs('#navigationLoadingState'));
-    show(qs('#navigationSections'));
-
-    return {
-      success: true,
-      source: 'session_cache',
-      navigationInput: localizedInput,
-      response: storedResponse
-    };
-  }
 
   if (
     options.forceRefresh !== true &&
@@ -401,6 +385,7 @@ export async function loadRealityNavigation(options = {}) {
     options.loadingTitle,
     options.loadingMessage
   );
+  const scope = beginReadingRequest(NAVIGATION_INPUT_KEY,options.signal);
   setSession(NAVIGATION_REQUEST_KEY, {
     status: 'pending',
     fingerprint,
@@ -408,11 +393,10 @@ export async function loadRealityNavigation(options = {}) {
     automaticRetry: false
   });
 
+  const stale = {success:false,reason:'stale_response'};
   try {
-    const result = await requestRealityNavigation(
-      localizedInput,
-      contract
-    );
+    const result = await requestRealityNavigation(localizedInput,contract,scope.post);
+    if (!scope.current()) return stale;
 
     if (!isObject(result.response?.navigation)) {
       throw new Error(
@@ -433,11 +417,13 @@ export async function loadRealityNavigation(options = {}) {
 
     return {
       success: true,
+      current: scope.current,
       source: 'runtime_api',
       navigationInput: result.localizedInput,
       response: result.response
     };
   } catch (error) {
+    if (!scope.current()) return stale;
     setSession(NAVIGATION_REQUEST_KEY, {
       status: 'failed',
       fingerprint,

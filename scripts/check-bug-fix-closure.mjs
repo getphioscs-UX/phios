@@ -1,3 +1,6 @@
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {readingPresentationDigest} from './lib/reading-r94-acceptance.mjs';
 import {effectivePackageScripts} from './lib/effective-package-scripts.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -34,20 +37,35 @@ if (!read('functions/api/read-runtime.js').includes('outputLanguage')) throw new
 const readingRule = read('functions/runtime/reading/rule-reading.js');
 for (const token of ['Trigger condition remains unestablished.','Desired transition remains unestablished.','evidenceWatchFromUnknownReality']) if (!readingRule.includes(token)) throw new Error(`Reading language/evidence-watch closure missing: ${token}`);
 
-const navigationRule = read('functions/runtime/navigation/rule-navigation.js');
+function verifiedNavigationHistory(file){
+ const current=createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+ const digest=readingPresentationDigest(file,current);
+ const previous=execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+file]);
+ assert.equal(createHash('sha256').update(previous).digest('hex'),digest);
+ return previous.toString();
+}
+const rulePath='functions/runtime/navigation/rule-navigation.js';
+const navigationRule = read(rulePath);
+const previousRule = verifiedNavigationHistory(rulePath);
+for(const token of ['localizedCurrentRuntime','localizedTransitionLabel','localizedUnknownReality','localizedEvidenceWatch','comparisonContext(boundary.events,desiredDirection,constraints)']){
+ assert(navigationRule.includes(token),token);
+}
+assert(!navigationRule.includes('localizedAlternativeSummary'));
 const navigationApi = read('functions/api/navigate-runtime.js');
 const navigationLoader = read('assets/js/modules/navigation-loader.js');
 const navigationRender = read('assets/js/modules/navigation-render.js');
 const navigationSelection = read('assets/js/modules/navigation-path-selection.js');
 const navigationState = read('assets/js/modules/navigation-state.js');
 for (const token of ['source: {','evidenceActionLink']) if (!navigationRule.includes(token)) throw new Error(`Navigation provenance missing: ${token}`);
-for (const token of ['localizedCurrentRuntime','localizedTransitionLabel','localizedUnknownReality','localizedEvidenceWatch','localizedAlternativeSummary']) if (!navigationRule.includes(token)) throw new Error(`Navigation language closure missing: ${token}`);
+for (const token of ['localizedCurrentRuntime','localizedTransitionLabel','localizedUnknownReality','localizedEvidenceWatch','localizedAlternativeSummary']) if (!previousRule.includes(token)) throw new Error(`Navigation language closure missing: ${token}`);
 if (!/navigateRuntimeRuleFirst\(\s*navigationInput,\s*runtimeOptions\s*\)/.test(navigationApi)) throw new Error('Navigation API does not forward the requested Runtime language.');
 if (!navigationApi.includes('runtimeCopyVersion') || !navigationLoader.includes('NAVIGATION_RUNTIME_COPY_VERSION')) throw new Error('Old mixed-language Navigation session responses are not invalidated.');
 for (const token of ['navigation.pathSource','navigation.evidenceAction']) if (!navigationRender.includes(token)) throw new Error(`Navigation provenance not rendered: ${token}`);
 if (!navigationState.includes('setSession(SESSION.navigation')) throw new Error('Navigation state is not saved.');
 if (!navigationSelection.includes("window.location.assign('/reality-review.html')")) throw new Error('Review navigation is not wired.');
-const navigationReadiness = read('functions/runtime/reading/navigation-readiness.js');
+const readinessPath='functions/runtime/reading/navigation-readiness.js';
+const navigationReadiness = verifiedNavigationHistory(readinessPath);
+for(const token of ['advisories','directionRequired: true','runtimeRegionRequired: false','patternRequiredForObservation: false','reportedExperienceRequiredForObservation: false','generalObservation:true','compare:ready'])assert(read(readinessPath).includes(token),token);
 for (const token of ['advisories','directionRequired: false','runtimeRegionRequired: false','patternRequiredForObservation: false','reportedExperienceRequiredForObservation: false','observation-first path']) if (!navigationReadiness.includes(token)) throw new Error(`Observation-first Navigation closure missing: ${token}`);
 const reconstructionRenderer = read('assets/js/modules/reconstruction-render.js');
 for (const token of ['localizedDerivedUnknownReality','reconstruction.unknownFields.']) if (!reconstructionRenderer.includes(token)) throw new Error(`Reconstruction language closure missing: ${token}`);

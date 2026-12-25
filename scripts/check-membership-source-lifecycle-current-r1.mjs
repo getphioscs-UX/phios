@@ -37,20 +37,24 @@ await A.applyRuntimeMigrations({db,migrations:[...loaded.migrations,...candidate
 const now=Math.floor(Date.now()/1000),clock=()=>now*1000,end=now+2592000,stamp=new Date(clock()).toISOString();
 const env={RUNTIME_DB:db,STRIPE_ENVIRONMENT:'QA',STRIPE_SECRET_KEY:'sk_test_SYNTHETIC_NOT_A_SECRET',PHIOS_CONTINUITY_QUOTA_ENABLED:'true',PHIOS_CONTINUITY_DISPATCHER:'CREDIT_V1'};
 await A.ensureCommerceProducts(env,clock);await A.bindCommerceCustomer(env,'lifecycle-owner','cus_lifecycle');
-const product=A.commerceProduct('COM-SUBSCRIPTION-MONTHLY');
+const product={...A.commerceProduct('COM-SUBSCRIPTION-MONTHLY')};if(process.argv.includes('--legacy-monthly'))product.qaPriceId='price_1UGr3lBEKXJyHMkKOuDD7NVR';
+const monthlyAmount=process.argv.includes('--legacy-monthly')?1900:2900;
+assert.equal(product.amountMinor,2900);
 function seedOrder(id,productId,locale='en'){
- const p=A.commerceProduct(productId);
- sqlite.prepare("INSERT INTO commerce_checkout_attempts(checkout_attempt_id,customer_id,product_id,idempotency_key_hash,order_state,amount_minor,currency,qa_price_id,review_required,environment,context_json,status,locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,'lifecycle-owner',productId,id,'FULFILLED',p.amountMinor,'MYR',p.qaPriceId,0,'QA','{}','paid',locale,stamp,stamp);
- sqlite.prepare("INSERT INTO commerce_purchases(purchase_id,customer_id,product_id,checkout_attempt_id,stripe_checkout_session_id,stripe_payment_intent_id,stripe_customer_id,currency,amount_minor,purchase_state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run('pur_'+id,'lifecycle-owner',productId,id,'cs_test_'+id,'pi_'+id,'cus_lifecycle','MYR',p.amountMinor,'purchased',stamp,stamp);
+ const p={...A.commerceProduct(productId)};if(productId===product.productId&&monthlyAmount===1900)p.qaPriceId='price_1UGr3lBEKXJyHMkKOuDD7NVR';
+ // Replay both original and current monthly invoices against their recorded orders.
+ const recordedAmount=productId===product.productId?monthlyAmount:p.amountMinor;
+ sqlite.prepare("INSERT INTO commerce_checkout_attempts(checkout_attempt_id,customer_id,product_id,idempotency_key_hash,order_state,amount_minor,currency,qa_price_id,review_required,environment,context_json,status,locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(id,'lifecycle-owner',productId,id,'FULFILLED',recordedAmount,'MYR',p.qaPriceId,0,'QA','{}','paid',locale,stamp,stamp);
+ sqlite.prepare("INSERT INTO commerce_purchases(purchase_id,customer_id,product_id,checkout_attempt_id,stripe_checkout_session_id,stripe_payment_intent_id,stripe_customer_id,currency,amount_minor,purchase_state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run('pur_'+id,'lifecycle-owner',productId,id,'cs_test_'+id,'pi_'+id,'cus_lifecycle','MYR',recordedAmount,'purchased',stamp,stamp);
 }
 seedOrder('ord_Lifecycle',product.productId);
 const sub={id:'sub_lifecycle',customer:'cus_lifecycle',status:'active',livemode:false,current_period_end:end,items:{data:[{price:product.qaPriceId,quantity:1,current_period_end:end}]},metadata:{order_id:'ord_Lifecycle',schema_version:'COM-STRIPE-R1',environment:'QA',customer_id:'lifecycle-owner',commerce_product_id:product.productId}};
-const invoice=(id,start,periodEnd)=>({id,subscription:sub.id,customer:sub.customer,livemode:false,status:'paid',paid:true,amount_paid:1900,currency:'myr',lines:{data:[{price:product.qaPriceId,quantity:1,period:{start,end:periodEnd}}]}});
+const invoice=(id,start,periodEnd)=>({id,subscription:sub.id,customer:sub.customer,livemode:false,status:'paid',paid:true,amount_paid:monthlyAmount,currency:'myr',lines:{data:[{price:product.qaPriceId,quantity:1,period:{start,end:periodEnd}}]}});
 let syntheticGets=0,modernGets=0,modernMode='happy';
 const fetcher=async url=>{
  const u=new URL(url);if(u.pathname==='/v1/subscriptions/sub_lifecycle'){syntheticGets++;return Response.json(sub);}
  assert.equal(u.pathname,'/v1/invoice_payments');assert.equal(u.searchParams.get('payment[type]'),'payment_intent');assert.equal(u.searchParams.get('limit'),'2');modernGets++;
- const pi=u.searchParams.get('payment[payment_intent]'),row={id:'inpay_Modern1',object:'invoice_payment',status:'paid',payment:{type:'payment_intent',payment_intent:modernMode==='wrongPI'?'pi_Wrong':pi},invoice:modernMode==='happy'?'in_ModernCurrent':'in_ModernOld',livemode:false,currency:'myr',amount_paid:1900,amount_requested:1900};
+ const pi=u.searchParams.get('payment[payment_intent]'),row={id:'inpay_Modern1',object:'invoice_payment',status:'paid',payment:{type:'payment_intent',payment_intent:modernMode==='wrongPI'?'pi_Wrong':pi},invoice:modernMode==='happy'?'in_ModernCurrent':'in_ModernOld',livemode:false,currency:'myr',amount_paid:monthlyAmount,amount_requested:monthlyAmount};
  const data=modernMode==='empty'?[]:modernMode==='many'?[row,{...row,id:'inpay_Modern2'}]:[row];return Response.json({object:'list',data,has_more:modernMode==='more'});
 };
 globalThis.fetch=()=>{throw Error('NETWORK_NOT_ALLOWED_IN_SOURCE_LIFECYCLE_CHECK');};
@@ -62,7 +66,7 @@ const checks=[];const check=async(name,fn)=>{await fn();checks.push({name,status
 async function modernProtocolCases(){
  await event('evt_moderncurrent','invoice.paid',invoice('in_ModernCurrent',now,end));await event('evt_modernold','invoice.paid',invoice('in_ModernOld',now-2592000,now));
  await A.applyRuntimeMigrations({db,migrations:[...loaded.migrations,...candidates]});env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION=A.SOURCE_REVOCATION_SCHEMA_VERSION;
- const charge={id:'ch_Modern1',customer:sub.customer,payment_intent:'pi_Modern1',livemode:false,currency:'myr',amount:1900,amount_refunded:1900,refunded:true},signed=JSON.stringify(charge);
+ const charge={id:'ch_Modern1',customer:sub.customer,payment_intent:'pi_Modern1',livemode:false,currency:'myr',amount:monthlyAmount,amount_refunded:monthlyAmount,refunded:true},signed=JSON.stringify(charge);
  await check('modern no-invoice exact PI lookup gated by admitted schema and isolated source',async()=>{
   delete env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION;await assert.rejects(()=>A.refundCommerceOrder(env,charge,{fetcher}),/SCHEMA_NOT_ADMITTED/);assert.equal(modernGets,0);env.PHIOS_CONTINUITY_SOURCE_REVOCATION_VERSION=A.SOURCE_REVOCATION_SCHEMA_VERSION;
   await event('evt_modernrefund','charge.refunded',charge);assert.equal(JSON.stringify(charge),signed);assert(!Object.hasOwn(charge,'invoice'));
@@ -116,7 +120,7 @@ await check('original reserve/claim succeeds before revocation without a second 
 const allocation=sqlite.prepare('SELECT a.*,q.grant_source_id,q.envelope_id FROM continuity_ask_allocations a JOIN continuity_quota_units q ON q.quota_unit_id=a.quota_unit_id WHERE a.task_id=?').get('running');
 assert.equal(allocation.grant_source_id,'in_current');
 const quotaBefore=sqlite.prepare('SELECT * FROM continuity_quota_units ORDER BY quota_unit_id').all();
-const charge={id:'ch_lifecycle',invoice:allocation.grant_source_id,customer:sub.customer,payment_intent:'pi_renewal_only',livemode:false,currency:'myr',amount:1900,amount_refunded:1900,refunded:true};
+const charge={id:'ch_lifecycle',invoice:allocation.grant_source_id,customer:sub.customer,payment_intent:'pi_renewal_only',livemode:false,currency:'myr',amount:monthlyAmount,amount_refunded:monthlyAmount,refunded:true};
 const pendingBefore=JSON.stringify(sqlite.prepare('SELECT * FROM continuity_ask_allocations WHERE task_id=?').all('pending'));
 sqlite.prepare("INSERT INTO provider_product_cost_entries(request_id,envelope_id,cost_class,context_id,reserved_micro_usd,measured_micro_usd,state,cost_basis,payload_json,created_at) VALUES(?,?,'MODEL','historical',100,50,'METERED','SYNTHETIC_PRIOR_RECEIPT','{}',?)").run('prior_spent',allocation.envelope_id,stamp);
 const spentBefore=JSON.stringify(sqlite.prepare('SELECT * FROM provider_product_cost_entries WHERE request_id=?').get('prior_spent'));

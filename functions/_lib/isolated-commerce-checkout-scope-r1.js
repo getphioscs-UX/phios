@@ -1,3 +1,5 @@
+import {commerceStripeProduct} from '../commerce/commerce-environment.js';
+import {bindSandboxBillingProbe} from '../personal-reading/continuity/membership-storage-contract.js';
 import {bindMembershipCheckoutReadiness} from '../personal-reading/continuity/membership-production-gate.js';
 import {onRequest as accountPaidReportSetupApi} from '../api/account-paid-report-setup.js';
 import {hasQaReportPurchaseOwner,bindQaReportPurchaseCheckout,bindQaReportSourceReadiness} from '../report-delivery/qa-report-purchase-scope-r1.js';
@@ -24,7 +26,45 @@ const previousCourseTitles=[
  'Zi Wei Dou Shu Chart Reading','Bazi Chart Reading','Astrology Chart Reading'
 ];
 async function previousIsolatedCatalog(){
- const catalog=STRIPE_PRODUCT_REGISTRY;
+ // Verify the exact current registry first, then reconstruct both admitted
+ // predecessors for their original isolated-catalogue assertions.
+ // Freeze the complete R3 set before verifying each historical projection.
+ if(await sha256Hex(JSON.stringify(STRIPE_PRODUCT_REGISTRY))!=='a56eaac8f820f3dd1af51bbe61f8c2e70a9df8b611adc55ab21fd9ab283744fd')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const originalLocaleCatalog=STRIPE_PRODUCT_REGISTRY.filter(p=>!(p.baseProductId&&p.publicationVolume>4)).map(p=>{
+  if(p.productId===MEMBER){
+   const bindings=p.currencyPriceBindings;
+   return {...p,qaPriceId:'price_1UGr3lBEKXJyHMkKOuDD7NVR',currencyPriceBindings:{...bindings,QA:{USD:{
+    ...bindings.QA.USD,priceId:'price_1UnF0aBEKXJyHMkKYcOyEYee',amountMinor:500,evidenceRef:'GLOBAL_QA_MEMBERSHIP_USD_PRICE_20261216'}}}};
+  }
+  if(p.category==='BOOK'&&p.baseProductId){
+   const {liveCommerceCode,currencyPriceBindings,...row}=p;
+   return {...row,liveProductId:null,livePriceId:null};
+  }
+  if(!p.courseLocalePriceBindings)return p;
+  const prior=JSON.parse(JSON.stringify(p.courseLocalePriceBindings));
+  if(p.courseId==='AC-BZR-BASIC')delete prior.LIVE['zh-Hans'].USD;
+  for(const locale of Object.values(prior.LIVE))for(const entry of Object.values(locale))entry.activeForNewPurchases=false;
+  return {...p,courseLocalePriceBindings:prior};
+ });
+ if(await sha256Hex(JSON.stringify(originalLocaleCatalog))!=='0908d39b2b85c6443f6d2642980b016459c78079479f08010bd3ac1e0f3884e9')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const monthly=originalLocaleCatalog.map(({courseLocaleParents,courseLocalePriceBindings,...row})=>row);
+ if(await sha256Hex(JSON.stringify(monthly))!=='09b499a8314d0a0d16cbafd23ea5a7a4b09dd2b9cf92297ee1290cef45caa032')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const closure=monthly.map(p=>{
+  if(p.productId==='COM-REPORT-ECR-FULL'){
+   const {checkoutBlockedReason,catalogVisible,...row}=p;return row;
+  }
+  if(p.productId==='COM-ACADEMY-ECR-BASIC')return {...p,catalogVisible:true,checkoutBlockedReason:'ACADEMY_VIDEO_RELEASE_REQUIRED'};
+  if(p.productId!==MEMBER)return p;
+  const {pricingVersion,interval,intervalCount,includedCapabilities,...row}=p;
+  const bindings=row.currencyPriceBindings;
+  return {...row,amountMinor:1900,currencyPrices:{MYR:1900,USD:500},currencyPriceBindings:{...bindings,LIVE:{USD:{
+   ...bindings.LIVE.USD,amountMinor:500,evidenceRef:'GLOBAL_MULTILINGUAL_COMPLETE_CATALOGUE_READBACK_20261216'}}}};
+ });
+ if(await sha256Hex(JSON.stringify(closure))!=='eb7bac7e9967f750b5a99106ca8120878d586bd3fc12594785eabce39b984210')fail('QA_COMMERCE_REGISTRY_DRIFT');
+ const catalog=closure.map(p=>{
+  if(p.currencyPriceBindings?.LIVE?.USD?.evidenceRef!=='R3_CATALOGUE_READBACK_20261222')return p;
+  const {currencyPriceBindings,...row}=p;return row;
+ });
  if(await sha256Hex(JSON.stringify(catalog))!==globalCatalogDigest)fail('QA_COMMERCE_REGISTRY_DRIFT');
  const business=catalog.filter(p=>p.category==='BUSINESS_ANALYSIS');
  if(business.length!==3||business.some(p=>p.catalogVisible!==false||p.qaPriceId!==null||p.qaProductId!==null||
@@ -100,7 +140,9 @@ const SQL={
  attach:"UPDATE commerce_checkout_attempts SET stripe_checkout_session_id=?2,stripe_checkout_url=?3,status='payment_pending',order_state='CHECKOUT_CREATED',expires_at=?4,updated_at=?5 WHERE checkout_attempt_id=?1 AND order_state IN ('PENDING','CHECKOUT_CREATED')"
 };
 function capability(db,s){
+ const usd=s.probe&&s.product.currency==='USD';
  const membershipReads=new Map([
+  ...(usd?[["SELECT sql FROM sqlite_master WHERE type='table' AND name='commerce_purchases'",0]]:[]),
   ["SELECT name FROM sqlite_master WHERE type='table'",0],
   ['SELECT version,name,file_name,checksum FROM runtime_migration_history WHERE version=?',1],
   ['SELECT version FROM runtime_migration_history WHERE version=?',1],
@@ -112,9 +154,12 @@ function capability(db,s){
   const verify=()=>{s.alive();if((s.product.productId!==MEMBER&&!(s.book&&norm(q)==="SELECT name FROM sqlite_master WHERE type='table'"))||values.length!==count||(count===1&&values[0]!==22))fail('QA_CHECKOUT_MEMBERSHIP_METADATA_SCOPE');};
   const entry=Object.freeze({bind:(...v)=>{values=v;verify();return entry;},async first(){verify();const row=await db.prepare(q).bind(...values).first();s.alive();return row;},async all(){verify();const rows=await db.prepare(q).bind(...values).all();s.alive();return rows;}});return entry;
  }
- const entries=new WeakMap();function check(k,v){s.alive();if(v.length>12||v.some(x=>x!==null&&typeof x!=='string'&&!(typeof x==='number'&&Number.isFinite(x))))fail('QA_CHECKOUT_SQL_BINDING');
+ const entries=new WeakMap();function check(k,v){s.alive();if(v.length>(usd&&k==='order'?13:12)||v.some(x=>x!==null&&typeof x!=='string'&&!(typeof x==='number'&&Number.isFinite(x))))fail('QA_CHECKOUT_SQL_BINDING');
   if(k==='catalog'){const p=STRIPE_PRODUCT_REGISTRY.find(x=>x.productId===v[0]);if(!p||p.category==='ACADEMY'||v.length!==11||[p.title,p.fulfillmentType,p.amountMinor,p.category,p.billingType,p.qaPriceId,p.qaProductId,p.active?1:0,p.language||'bilingual'].some((x,i)=>x!==v[[1,2,3,5,6,7,8,9,10][i]])||!Number.isFinite(Date.parse(v[4])))fail('QA_CHECKOUT_CATALOG_BINDING');}
-  else if(k==='order'){if(v.length!==12||v[1]!==s.product.productId||v[5]!==s.actor.userId||v[6]!==JSON.stringify([s.product.productId])||v[7]!==(s.presentation?.amountMinor??s.product.amountMinor)||v[8]!==s.product.qaPriceId||v[11]!=='QA'||!/^ord_[A-Za-z0-9]+$/.test(v[0])||!/^[a-f0-9]{64}$/.test(v[2])||!/^[a-f0-9]{64}$/.test(v[9]))fail('QA_CHECKOUT_ORDER_BINDING');const c=JSON.parse(v[10]);if(s.book){if(JSON.stringify(c)!==JSON.stringify({bookPdf:s.book}))fail('QA_CHECKOUT_SOURCE_CHANGED');}else if(s.report){const d=s.report,subject=paidReportSubjectSnapshot(d),expected={reportPresentation:s.presentation,reportIntentId:d.readinessId,reportSubject:subject,qaReportPurchase:{version:'QA_THREE_REPORT_PURCHASE_V1',preparedDigest:d.preparedDigest,sourceDigest:d.sourceDigest,finalHead:d.finalHead,fullCiReceiptDigest:d.fullCiReceiptDigest,publicationPreflightDigest:d.publicationPreflightDigest}};if(JSON.stringify(c)!==JSON.stringify(expected))fail('QA_CHECKOUT_REPORT_SOURCE_CHANGED');}else if(v[10]!=='{}')fail('QA_CHECKOUT_CONTEXT_DENIED');s.key=v[2];}
+  else if(k==='order'){if((usd?v.length!==13||v[12]!=='USD':v.length!==12)||v[1]!==s.product.productId||v[5]!==s.actor.userId||v[6]!==JSON.stringify([s.product.productId])||v[7]!==(s.presentation?.amountMinor??s.product.amountMinor)||v[8]!==s.product.qaPriceId||v[11]!=='QA'||!/^ord_[A-Za-z0-9]+$/.test(v[0])||!/^[a-f0-9]{64}$/.test(v[2])||!/^[a-f0-9]{64}$/.test(v[9]))fail('QA_CHECKOUT_ORDER_BINDING');const c=JSON.parse(v[10]);if(s.book){if(JSON.stringify(c)!==JSON.stringify({bookPdf:s.book}))fail('QA_CHECKOUT_SOURCE_CHANGED');}else if(s.report){const d=s.report,subject=paidReportSubjectSnapshot(d),expected={reportPresentation:s.presentation,reportIntentId:d.readinessId,reportSubject:subject,qaReportPurchase:{version:'QA_THREE_REPORT_PURCHASE_V1',preparedDigest:d.preparedDigest,sourceDigest:d.sourceDigest,finalHead:d.finalHead,fullCiReceiptDigest:d.fullCiReceiptDigest,publicationPreflightDigest:d.publicationPreflightDigest}};if(JSON.stringify(c)!==JSON.stringify(expected))fail('QA_CHECKOUT_REPORT_SOURCE_CHANGED');}else if(usd){
+    const p=s.product;
+    if(v[10]!==JSON.stringify({salesPricing:{version:p.salesPricingVersion,currency:'USD',baseMyrAmountMinor:p.baseMyrAmountMinor,priceId:p.qaPriceId,stripeProductId:p.qaProductId}}))fail('QA_CHECKOUT_CONTEXT_DENIED');
+   }else if(v[10]!=='{}')fail('QA_CHECKOUT_CONTEXT_DENIED');s.key=v[2];}
   else if(k==='read'){if(v[0]!==s.key||v.length!==1)fail('QA_CHECKOUT_OWNER_SCOPE');}
   else if(k==='customer'){if(v[0]!==s.actor.userId||v[1]!=='QA'||v.length!==2)fail('QA_CHECKOUT_OWNER_SCOPE');}
   else if(k==='bind'){if(v[0]!==s.actor.userId||v[1]!==s.customer||v[3]!=='QA'||v.length!==4)fail('QA_CHECKOUT_CUSTOMER_SCOPE');}
@@ -122,8 +167,8 @@ function capability(db,s){
   else if(k==='person'){if(!s.report||v[0]!==s.actor.userId||v[1]!==s.report.personId||v.length!==2)fail('QA_CHECKOUT_REPORT_SOURCE_SCOPE');}
   else if(k==='attach'){if(v[0]!==s.order?.checkout_attempt_id||v[1]!==s.session?.id||v[2]!==s.session?.url||v[3]!==new Date(s.session.expires_at*1000).toISOString()||v.length!==5)fail('QA_CHECKOUT_SESSION_SCOPE');}
  }
- function project(k,st,v=[]){const p=Object.create(null);p.bind=(...v)=>{check(k,v);return project(k,st.bind(...v),v);};p.first=async()=>{check(k,v);if(!['read','customer','readiness','person'].includes(k))fail('QA_CHECKOUT_SQL_METHOD');const r=await st.first();s.alive();if(!r&&k==='read'&&s.report)fail('QA_REPORT_ONE_TIME_PURCHASE_ALREADY_BOUND');if(r&&k==='read'){if(r.customer_id!==s.actor.userId||r.product_id!==s.product.productId||r.environment!=='QA'||r.amount_minor!==(s.presentation?.amountMinor??s.product.amountMinor)||r.qa_price_id!==s.product.qaPriceId)fail('QA_CHECKOUT_ORDER_SCOPE');s.order=r;}if(r&&k==='customer')s.customer=r.stripe_customer_id;return r;};p.run=async()=>{await s.actorCurrent();check(k,v);if(k==='order'&&s.report){const q=SQL.order.replace("VALUES (?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,'MYR',?9,?10,?12,?11)","SELECT ?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,'MYR',?9,?10,?12,?11 WHERE NOT EXISTS(SELECT 1 FROM commerce_checkout_attempts WHERE customer_id=?6 AND product_id=?2 AND environment='QA' AND json_extract(context_json,'$.reportIntentId')=?13)");return db.prepare(q).bind(...v,s.report.readinessId).run();}if(!['order','bind','attach'].includes(k))fail('QA_CHECKOUT_SQL_METHOD');return st.run();};entries.set(p,{k,st,v});return Object.freeze(p);}
- const cap=Object.create(null);cap.prepare=q=>{s.alive();if(membershipReads.has(norm(q)))return metadata(q);const k=Object.keys(SQL).find(k=>SQL[k]===norm(q));if(!k)fail('QA_CHECKOUT_SQL_UNKNOWN');return project(k,db.prepare(q));};cap.batch=async ss=>{await s.actorCurrent();s.alive();if(!Array.isArray(ss)||ss.length!==STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY').length)fail('QA_CHECKOUT_SQL_BATCH');const rows=ss.map(x=>entries.get(x));if(rows.some(r=>!r||r.k!=='catalog')||new Set(rows.map(r=>r.v[0])).size!==STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY').length)fail('QA_CHECKOUT_SQL_BATCH');for(const r of rows)check(r.k,r.v);return db.batch(rows.map(r=>r.st));};for(const k of ['exec','dump','withSession'])cap[k]=()=>fail('QA_CHECKOUT_SQL_METHOD');return Object.freeze(cap);
+ function project(k,st,v=[]){const p=Object.create(null);p.bind=(...v)=>{check(k,v);return project(k,st.bind(...v),v);};p.first=async()=>{check(k,v);if(!['read','customer','readiness','person'].includes(k))fail('QA_CHECKOUT_SQL_METHOD');const r=await st.first();s.alive();if(!r&&k==='read'&&s.report)fail('QA_REPORT_ONE_TIME_PURCHASE_ALREADY_BOUND');if(r&&k==='read'){if((s.probe&&r.currency!==s.product.currency)||r.customer_id!==s.actor.userId||r.product_id!==s.product.productId||r.environment!=='QA'||r.amount_minor!==(s.presentation?.amountMinor??s.product.amountMinor)||r.qa_price_id!==s.product.qaPriceId)fail('QA_CHECKOUT_ORDER_SCOPE');s.order=r;}if(r&&k==='customer')s.customer=r.stripe_customer_id;return r;};p.run=async()=>{await s.actorCurrent();check(k,v);if(k==='order'&&s.report){const q=SQL.order.replace("VALUES (?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,'MYR',?9,?10,?12,?11)","SELECT ?1,?2,?3,'creating',?4,?5,?5,?6,?7,'PENDING',?8,'MYR',?9,?10,?12,?11 WHERE NOT EXISTS(SELECT 1 FROM commerce_checkout_attempts WHERE customer_id=?6 AND product_id=?2 AND environment='QA' AND json_extract(context_json,'$.reportIntentId')=?13)");return db.prepare(q).bind(...v,s.report.readinessId).run();}if(!['order','bind','attach'].includes(k))fail('QA_CHECKOUT_SQL_METHOD');return st.run();};entries.set(p,{k,st,v});return Object.freeze(p);}
+ const cap=Object.create(null);cap.prepare=q=>{s.alive();if(membershipReads.has(norm(q)))return metadata(q);const k=Object.keys(SQL).find(k=>(usd&&k==='order'?SQL.order.replace("'PENDING',?8,'MYR',?9","'PENDING',?8,?13,?9"):SQL[k])===norm(q));if(!k)fail('QA_CHECKOUT_SQL_UNKNOWN');return project(k,db.prepare(q));};cap.batch=async ss=>{await s.actorCurrent();s.alive();if(!Array.isArray(ss)||ss.length!==STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY').length)fail('QA_CHECKOUT_SQL_BATCH');const rows=ss.map(x=>entries.get(x));if(rows.some(r=>!r||r.k!=='catalog')||new Set(rows.map(r=>r.v[0])).size!==STRIPE_PRODUCT_REGISTRY.filter(p=>p.category!=='ACADEMY').length)fail('QA_CHECKOUT_SQL_BATCH');for(const r of rows)check(r.k,r.v);return db.batch(rows.map(r=>r.st));};for(const k of ['exec','dump','withSession'])cap[k]=()=>fail('QA_CHECKOUT_SQL_METHOD');return Object.freeze(cap);
 }
 export async function receiveIsolatedCommerceCheckout(context){
  const env=context.env||{},url=new URL(context.request.url);if(env.PHIOS_ISOLATED_COMMERCE_CHECKOUT_ENABLED!=='true'||url.pathname!=='/api/commerce-checkout')return null;
@@ -132,10 +177,20 @@ export async function receiveIsolatedCommerceCheckout(context){
   requireSameOrigin(context.request);if(context.request.headers.get('content-type')?.split(';')[0].trim()!=='application/json')fail('QA_CHECKOUT_JSON_REQUIRED',415);
   const actor=await authenticate(context);if(!actor?.verified||!actor.authenticated)fail('QA_CHECKOUT_NATIVE_ACCOUNT_REQUIRED',401);
   const raw=await limitedText(context.request.body,8192,Date.now()+5000);if(new TextEncoder().encode(raw).length>8192)fail('QA_CHECKOUT_INPUT_TOO_LARGE',413);const body=JSON.parse(raw);
-  if(!body||Object.keys(body).some(k=>!(hasQaReportPurchaseOwner(env,body.productId)?['productId','locale','acceptDigitalPolicy','context','reportLocale','reportLanguageMode']:['productId','locale','acceptDigitalPolicy']).includes(k))||body.acceptDigitalPolicy!==true||!['en','zh-Hans'].includes(body.locale))fail('QA_CHECKOUT_SELECTORS_ONLY',422);
+  // A bounded billing exercise cannot issue a production readiness receipt.
+  const probe=env.PHIOS_ISOLATED_MEMBER_TEST;
+  if(probe){
+   if(body?.productId!==MEMBER||!['USD','MYR'].includes(body.currency)||
+      !/^[a-f0-9]{32}$/.test(probe.run)||context.request.headers.get('idempotency-key')!=='qa-'+probe.run+'-'+body.currency||
+      !Number.isSafeInteger(probe.until)||probe.until<=Date.now()||probe.until>Date.now()+7200000||
+      probe.subject!==await sha256Hex(actor.userId)||!/^([sr]k)_test_/.test(env.STRIPE_SECRET_KEY||'')||
+      env.PHIOS_COMMERCE_LIVE_ENABLED!=='false'||env.OPENAI_API_KEY||env.MANUSCRIPTS||
+      env.PHIOS_CONTINUITY_PROVIDER_ENABLED!=='false'||env.REPORT_PROVIDER_LIVE_ALLOWED!=='false')fail('QA_MEMBER_PROBE_DENIED',403);
+  }
+  if(!body||Object.keys(body).some(k=>!(hasQaReportPurchaseOwner(env,body.productId)?['productId','locale','acceptDigitalPolicy','context','reportLocale','reportLanguageMode']:['productId','locale','acceptDigitalPolicy',...(probe?['currency']:[])]).includes(k))||body.acceptDigitalPolicy!==true||!['en','zh-Hans'].includes(body.locale))fail('QA_CHECKOUT_SELECTORS_ONLY',422);
   if(!/^[A-Za-z0-9._:-]{16,120}$/.test(context.request.headers.get('idempotency-key')||''))fail('QA_CHECKOUT_IDEMPOTENCY_REQUIRED',422);
-  await assertIsolatedCommerceRegistry();const product=isolatedCommerceProduct(env,body.productId),db=bindings.get(env);if(!db)fail('QA_CHECKOUT_BINDING_REQUIRED');if(hasQaReportPurchaseOwner(env,product.productId))reportLease=await bindQaReportPurchaseCheckout(context,body);let active=true;
-  s={actor,product,report:reportLease?.descriptor||null,presentation:reportLease?commerceReportQuote(product,body):null,async actorCurrent(){const current=await authenticate(context);if(current?.userId!==actor.userId||current.sessionId!==actor.sessionId)fail('QA_CHECKOUT_SESSION_REVOKED');},book:null,order:null,customer:null,session:null,key:null,expires:Math.min(Date.now()+20000,context.data.isolatedTestAccess.expiresAt*1000),alive(){if(!active||Date.now()>this.expires||!configured(env)||!isolatedCustomerScope(context))fail('QA_CHECKOUT_SCOPE_REVOKED');},close(){active=false;}};
+  await assertIsolatedCommerceRegistry();const registered=isolatedCommerceProduct(env,body.productId),product=probe?commerceStripeProduct(registered,'QA',body.currency):registered,db=bindings.get(env);if(!db)fail('QA_CHECKOUT_BINDING_REQUIRED');if(hasQaReportPurchaseOwner(env,product.productId))reportLease=await bindQaReportPurchaseCheckout(context,body);let active=true;
+  s={actor,product,probe,report:reportLease?.descriptor||null,presentation:reportLease?commerceReportQuote(product,body):null,async actorCurrent(){const current=await authenticate(context);if(current?.userId!==actor.userId||current.sessionId!==actor.sessionId)fail('QA_CHECKOUT_SESSION_REVOKED');},book:null,order:null,customer:null,session:null,key:null,expires:Math.min(probe?.until??Infinity,Date.now()+20000,context.data.isolatedTestAccess.expiresAt*1000),alive(){if(!active||Date.now()>this.expires||!configured(env)||!isolatedCustomerScope(context))fail('QA_CHECKOUT_SCOPE_REVOKED');},close(){active=false;}};
   if(bookLanguageIdentity(product.productId)){requireIsolatedBookService(env);s.book=await requireBookPdfReadiness(env,product.productId);}
   const cache=new Map();let accountVerified=false,priceVerified=false;
   const scopedFetch=async(target,options={})=>{
@@ -143,7 +198,7 @@ export async function receiveIsolatedCommerceCheckout(context){
    const u=new URL(target),method=options.method||'GET';if(u.origin!=='https://api.stripe.com'||u.search)fail('QA_CHECKOUT_NETWORK_DENIED');let kind;
    if(method==='GET'&&u.pathname==='/v1/account')kind='account';else if(accountVerified&&method==='GET'&&(s.book?u.pathname==='/v1/products/'+product.qaProductId:u.pathname==='/v1/prices/'+product.qaPriceId))kind='price';
    else if(accountVerified&&priceVerified&&method==='POST'&&u.pathname==='/v1/customers'&&!s.customer){kind='customer';const form=new URLSearchParams(options.body);if(options.headers?.['idempotency-key']!==await sha256Hex(`COM-STRIPE-R1/customer/${actor.userId}`)||form.size!==2||form.get('metadata[customer_id]')!==actor.userId||form.get('metadata[environment]')!=='QA')fail('QA_CHECKOUT_CUSTOMER_SCOPE');}
-   else if(accountVerified&&priceVerified&&method==='POST'&&u.pathname==='/v1/checkout/sessions'&&s.order&&s.customer){kind='session';const f=new URLSearchParams(options.body),o=s.order;const expected={mode:product.productId===MEMBER?'subscription':'payment',customer:s.customer,'line_items[0][quantity]':'1',success_url:ORIGIN+'/account?commerce_order='+encodeURIComponent(o.checkout_attempt_id),cancel_url:ORIGIN+'/account?commerce_order='+encodeURIComponent(o.checkout_attempt_id)+'&checkout=cancelled',locale:o.locale==='zh-Hans'?'zh':'en'};const m={order_id:o.checkout_attempt_id,commerce_product_id:product.productId,customer_id:actor.userId,environment:'QA',schema_version:'COM-STRIPE-R1',selected_reports:JSON.stringify([product.productId])};if(s.book){Object.assign(m,{book_code:s.book.bookCode,book_language:s.book.language,book_source_sha256:s.book.sourceSha256});Object.assign(expected,{'line_items[0][price_data][currency]':'myr','line_items[0][price_data][product]':product.qaProductId,'line_items[0][price_data][unit_amount]':'8900','custom_text[submit][message]':`Full PDF · ${s.book.bookCode} · ${s.book.language==='en'?'English':'中文'} · RM89. Other languages sold separately.`});}else expected['line_items[0][price]']=product.qaPriceId;if(s.report){for(const key of ['reportLanguageMode','reportLocale','pricingVersion','modifierRule','surchargeAmountMinor'])m[key]=String(s.presentation[key]);if(s.presentation.surchargeAmountMinor)Object.assign(expected,{'line_items[1][price_data][currency]':'myr','line_items[1][price_data][product]':product.qaProductId,'line_items[1][price_data][unit_amount]':String(s.presentation.surchargeAmountMinor),'line_items[1][quantity]':'1'});}for(const [k,v] of Object.entries(m)){expected['metadata['+k+']']=v;expected[(product.productId===MEMBER?'subscription_data':'payment_intent_data')+'[metadata]['+k+']']=v;}const integration=f.get('integration_identifier');if(!/^phios_commerce_qa_[a-z]{8}$/.test(integration||''))fail('QA_CHECKOUT_SESSION_SCOPE');expected.integration_identifier=integration;if(f.size!==Object.keys(expected).length||Object.entries(expected).some(([k,v])=>f.get(k)!==v)||options.headers?.['idempotency-key']!=='checkout-'+s.key)fail('QA_CHECKOUT_SESSION_SCOPE');}
+   else if(accountVerified&&priceVerified&&method==='POST'&&u.pathname==='/v1/checkout/sessions'&&s.order&&s.customer){kind='session';const f=new URLSearchParams(options.body),o=s.order;const expected={'adaptive_pricing[enabled]':'false',mode:product.productId===MEMBER?'subscription':'payment',customer:s.customer,'line_items[0][quantity]':'1',success_url:ORIGIN+'/account?commerce_order='+encodeURIComponent(o.checkout_attempt_id),cancel_url:ORIGIN+'/account?commerce_order='+encodeURIComponent(o.checkout_attempt_id)+'&checkout=cancelled',locale:o.locale==='zh-Hans'?'zh':'en'};const m={order_id:o.checkout_attempt_id,commerce_product_id:product.productId,customer_id:actor.userId,environment:'QA',schema_version:'COM-STRIPE-R1',selected_reports:JSON.stringify([product.productId])};if(s.book){Object.assign(m,{book_code:s.book.bookCode,book_language:s.book.language,book_source_sha256:s.book.sourceSha256});Object.assign(expected,{'line_items[0][price_data][currency]':'myr','line_items[0][price_data][product]':product.qaProductId,'line_items[0][price_data][unit_amount]':'8900','custom_text[submit][message]':`Full PDF · ${s.book.bookCode} · ${s.book.language==='en'?'English':'中文'} · RM89. Other languages sold separately.`});}else expected['line_items[0][price]']=product.qaPriceId;if(s.report){for(const key of ['reportLanguageMode','reportLocale','pricingVersion','modifierRule','surchargeAmountMinor'])m[key]=String(s.presentation[key]);if(s.presentation.surchargeAmountMinor)Object.assign(expected,{'line_items[1][price_data][currency]':'myr','line_items[1][price_data][product]':product.qaProductId,'line_items[1][price_data][unit_amount]':String(s.presentation.surchargeAmountMinor),'line_items[1][quantity]':'1'});}for(const [k,v] of Object.entries(m)){expected['metadata['+k+']']=v;expected[(product.productId===MEMBER?'subscription_data':'payment_intent_data')+'[metadata]['+k+']']=v;}const integration=f.get('integration_identifier');if(!/^phios_commerce_qa_[a-z]{8}$/.test(integration||''))fail('QA_CHECKOUT_SESSION_SCOPE');expected.integration_identifier=integration;if(f.size!==Object.keys(expected).length||Object.entries(expected).some(([k,v])=>f.get(k)!==v)||options.headers?.['idempotency-key']!=='checkout-'+s.key)fail('QA_CHECKOUT_SESSION_SCOPE');}
    else fail('QA_CHECKOUT_NETWORK_DENIED');
    const key=method+' '+u.href;if(cache.has(key)){const c=cache.get(key);return new Response(c.text,{status:c.status,headers:{'content-type':'application/json'}});}const r=await(context.fetch||fetch)(u.href,{...options,redirect:'manual',signal:AbortSignal.timeout(Math.max(1,s.expires-Date.now()))});const text=await limitedText(r.body,262144,Math.min(s.expires,Date.now()+5000));if(text.length>262144)fail('QA_CHECKOUT_PROVIDER_RESPONSE');s.alive();let p;try{p=JSON.parse(text);}catch{fail('QA_CHECKOUT_PROVIDER_RESPONSE');}if(!r.ok)fail('QA_CHECKOUT_PROVIDER_REJECTED',502);
    if(kind==='account'){if(p.id!==ACCOUNT)fail('QA_CHECKOUT_ACCOUNT_MISMATCH');accountVerified=true;}else if(kind==='price')priceVerified=true;else if(kind==='customer'){if(!/^cus_[A-Za-z0-9]+$/.test(p.id)||p.livemode!==false||p.metadata?.customer_id!==actor.userId||p.metadata?.environment!=='QA')fail('QA_CHECKOUT_CUSTOMER_SCOPE');s.customer=p.id;}else{if(!/^cs_test_[A-Za-z0-9]+$/.test(p.id)||p.livemode!==false||!/^https:\/\/checkout\.stripe\.com\//.test(p.url||'')||!Number.isSafeInteger(p.expires_at))fail('QA_CHECKOUT_SESSION_SCOPE');s.session=p;}
@@ -151,7 +206,8 @@ export async function receiveIsolatedCommerceCheckout(context){
   };
   const scopedEnv={...env,RUNTIME_DB:capability(db,s),ISOLATED_AUTH_DB:undefined,PHIOS_COMMERCE_QA_ENABLED:'true',PHIOS_COMMERCE_LIVE_ENABLED:'false',PHIOS_P9_CHECKOUT_ENABLED:'false',OPENAI_API_KEY:undefined,REPORT_PROVIDER_LIVE_ALLOWED:'false',PHIOS_SHARED_PAID_REPORT_ENABLED:reportLease?'true':'false',PHIOS_CONTINUITY_PROVIDER_ENABLED:'false',PHIOS_MEMBERSHIP_KNOWLEDGE_EXECUTION_ENABLED:'false'};
   reportLease?.bindEnv(scopedEnv);
-  if(product.productId===MEMBER)await bindMembershipCheckoutReadiness(env,scopedEnv,()=>s.alive());
+  if(probe)bindSandboxBillingProbe(scopedEnv,()=>s.alive());
+  else if(product.productId===MEMBER)await bindMembershipCheckoutReadiness(env,scopedEnv,()=>s.alive());
   await verifyStripeQaAccount(scopedEnv,scopedFetch);await verifyCommerceQaPrice(scopedEnv,product,scopedFetch);
   const request=new Request(context.request.url,{method:'POST',headers:context.request.headers,body:raw});return await commerceApi({...context,request,env:scopedEnv,fetch:scopedFetch,data:{...context.data,symbolicAccountIdentity:actor}},'checkout');
  }catch(e){return Response.json({success:false,code:e.code||'QA_CHECKOUT_REJECTED'},{status:Number.isInteger(e.status)?e.status:503,headers:{'Cache-Control':'no-store'}});}finally{s?.close();reportLease?.close();}

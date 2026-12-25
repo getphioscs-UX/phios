@@ -1,3 +1,4 @@
+import {beginReadingRequest} from './reading-session.js';
 /*
  * PHI OS Reality Reading Loader
  * File: assets/js/modules/reading-loader.js
@@ -14,7 +15,6 @@ import {
   getSession,
   safeJSON,
   setSession,
-  postJSON,
   qs,
   cleanText,
   escapeHTML
@@ -91,31 +91,10 @@ function readRequestState() {
   return isObject(state) ? state : null;
 }
 
-export function canReuseStoredReading(input, response, options = {}) {
-  if (!isObject(input) || !isObject(response) || !isObject(response.reading)) {
-    return false;
-  }
-  if (
-    cleanText(response.runtimeEntityId) !== cleanText(input.runtimeEntityId) ||
-    cleanText(response.runtimeEntryId) !== cleanText(input.runtimeEntryId)
-  ) return false;
-  const expectedLocale = normalizeLocale(options.locale);
-  const expectedLanguage = normalizeOutputLanguage(
-    options.outputLanguage,
-    expectedLocale
-  );
-  if (
-    normalizeLocale(response.languageContract?.locale) !== expectedLocale ||
-    normalizeOutputLanguage(
-      response.languageContract?.outputLanguage,
-      response.languageContract?.locale
-    ) !== expectedLanguage
-  ) return false;
-  if (
-    Boolean(response.inference?.deepReadingRequested) !==
-    (options.deepReading === true)
-  ) return false;
-  return JSON.stringify(response.readingInput || null) === JSON.stringify(input);
+// Locale and input equality do not authenticate the active session or
+// revalidate permission. The loader must make a new server decision.
+export function canReuseStoredReading() {
+  return false;
 }
 
 export function validateReadingInput(input) {
@@ -230,14 +209,14 @@ export function showReadingRecoveryState() {
   hide(qs('#readingSections'));
 }
 
-export async function requestRealityReading(readingInput, options = {}) {
+export async function requestRealityReading(readingInput, options = {}, send = beginReadingRequest(READING_INPUT_KEY,options.signal).post) {
   const locale = normalizeLocale(options.locale);
   const outputLanguage = normalizeOutputLanguage(
     options.outputLanguage,
     locale
   );
 
-  return postJSON(API_ENDPOINT, {
+  return send(API_ENDPOINT, {
     readingInput,
     options: {
       provider:
@@ -269,21 +248,8 @@ export async function loadRealityReading(options = {}) {
 
   showReadingWorkspace();
 
-  const storedResponse = readStoredReadingResponse();
-  if (
-    options.forceRefresh !== true &&
-    canReuseStoredReading(readingInput, storedResponse, options)
-  ) {
-    hide(qs('#readingLoadingState'));
-    show(qs('#readingSections'));
-    return {
-      success: true,
-      source: 'session_cache',
-      readingInput,
-      response: storedResponse
-    };
-  }
-
+  // A previous projection must not be readable while revalidating.
+  sessionStorage.removeItem(READING_RESPONSE_KEY);
   const fingerprint = requestFingerprint(readingInput, options);
   const priorRequest = readRequestState();
   if (
@@ -304,6 +270,7 @@ export async function loadRealityReading(options = {}) {
     options.loadingTitle,
     options.loadingMessage
   );
+  const scope = beginReadingRequest(READING_INPUT_KEY,options.signal);
   setSession(READING_REQUEST_KEY, {
     schemaVersion: 'phi-os.runtime-provider-request.v1',
     status: 'pending',
@@ -312,8 +279,10 @@ export async function loadRealityReading(options = {}) {
     automaticRetry: false
   });
 
+  const stale = {success:false,reason:'stale_response'};
   try {
-    const response = await requestRealityReading(readingInput, options);
+    const response = await requestRealityReading(readingInput, options,scope.post);
+    if (!scope.current()) return stale;
 
     if (!isObject(response?.reading)) {
       throw new Error('The Reading API returned no Reality Reading.');
@@ -332,10 +301,12 @@ export async function loadRealityReading(options = {}) {
 
     return {
       success: true,
+      current: scope.current,
       readingInput,
       response
     };
   } catch (error) {
+    if (!scope.current()) return stale;
     setSession(READING_REQUEST_KEY, {
       schemaVersion: 'phi-os.runtime-provider-request.v1',
       status: 'failed',

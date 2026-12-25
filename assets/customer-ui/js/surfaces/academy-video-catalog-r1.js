@@ -8,25 +8,42 @@ const isZh=()=>document.documentElement.lang.startsWith('zh');
 const t=(en,zh)=>isZh()?zh:en;
 const txt=(el,value)=>{el.textContent=String(value??'');return el;};
 const el=(tag,cls,value)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(value!==undefined)txt(e,value);return e;};
-const featured=['AC-FND-03','AC-NAV-01','AC-BOOK-00','AC-FIN-01','AC-AST-BASIC','AC-PERS-01','AC-MET-AST'];
+const featured=['AC-NAV-01','AC-BOOK-08','AC-BOOK-00'];
 const state={access:'ALL',series:'ALL',query:'',page:1,detail:null,catalogScroll:0,videoLocales:{}};
 const academyHero=document.querySelector('[data-approved-visual="PHIOS-HERO-ACADEMY-v1.webp"]')?.cloneNode(true);
 let salesProducts=[];
-let manifest=null,nativeItems=new Map(),coverOverride=null,preview=false,coverAssets=null;
+let manifest=null,nativeItems=new Map(),preview=false,coverAssets=null;
 function getTitle(r){return isZh()?r.titleZh:r.titleEn;}
 function getCover(r,locale=isZh()?'zh-Hans':'en'){
- if(coverOverride?.[r.id]?.[locale])return coverOverride[r.id][locale];
+ if(!['zh-Hans','en'].includes(locale))return null;
  try{const asset=resolveCustomerAssetFromRegistry(coverAssets,r.id+'-COVER-'+locale);
-  if(asset.courseId!==r.id||asset.locale!==locale)throw Error('cover identity');
-  const key=asset.expectedR2ObjectKey;
-  if(coverAssets.r2PublicBase==='https://pub-1967bc5812ee4164b19a806fb1427021.r2.dev'&&/^images\/academy\/video-covers\/[a-z0-9-]+-(?:en|zh)\.webp$/.test(key))return coverAssets.r2PublicBase+'/'+key;
-  const u=new URL(asset.publicUrl,location.origin);if(u.origin===location.origin&&u.pathname.startsWith('/assets/academy/video-covers/'))return asset.publicUrl;
- }catch{}return r.cover[locale];
+  if(!asset.available||asset.status!=='OWNER_FORMAL_R2_VERIFIED'||asset.courseId!==r.id||asset.locale!==locale)throw Error('cover identity');
+  const suffix=locale==='zh-Hans'?'zh':'en';
+  const key='images/academy/video-covers/'+r.id.toLowerCase()+'-'+suffix+'.webp';
+  const url='https://pub-1967bc5812ee4164b19a806fb1427021.r2.dev/'+key;
+  if(asset.expectedR2ObjectKey===key && asset.publicUrl===url && r.cover[locale]===url)return url;
+ }catch{}
+ return null;
 }
-function setCover(img,r,locale=isZh()?'zh-Hans':'en'){const local=r.cover[locale],formal=r.access==='PAID';img.src=getCover(r,locale);img.dataset.courseCover=r.id;img.dataset.coverSource=formal?'formal-r2':img.getAttribute('src')===local?'local':'r2';img.addEventListener('error',()=>{if(formal){img.hidden=true;const note=el('p','av-media-status',t('Course cover is temporarily unavailable. Please reload.','课程封面暂时无法读取，请刷新页面。'));note.setAttribute('role','status');img.after(note);}else if(img.getAttribute('src')!==local){img.dataset.coverSource='local-fallback';img.src=local;}},{once:true});}
+function setCover(img,r,locale=isZh()?'zh-Hans':'en'){
+ const url=getCover(r,locale);
+ img.dataset.courseCover=r.id;
+ img.style.objectFit='contain';
+ const unavailable=()=>{
+  img.hidden=true;
+  const label=el('span','av-cover-unavailable',t('Cover unavailable','封面暂不可用'));
+  img.replaceWith(label);
+ };
+ if(!url){queueMicrotask(unavailable);return;}
+ img.dataset.coverSource=r.access==='PAID'?'formal-r2':'r2';
+ img.addEventListener('error',unavailable,{once:true});
+ img.src=url;
+}
 function courseUrl(id){const u=new URL('/academy/',location.origin);u.searchParams.set('course',id);u.searchParams.set('locale',isZh()?'zh-Hans':'en');return u.pathname+u.search;}
 function syncCourseUrl(id){if(preview)return;const u=new URL(location.href);if(id)u.searchParams.set('course',id);else u.searchParams.delete('course');u.searchParams.set('locale',isZh()?'zh-Hans':'en');history.pushState({},'',u.pathname+u.search+u.hash);}
 function nativeVideo(r){
+ // Native NAV IDs describe different lessons. Never infer a video from a catalog ID.
+ if(r.series==='navigation')return null;
  const v=nativeItems.get(r.videoIdentity);
  if(r.sourceKind!=='EXISTING_NAV_TOPIC'||r.access!=='FREE'||!r.videoIdentity||v?.status!=='AVAILABLE'||v.videoIdentity!==r.videoIdentity||v.moduleId!==r.sourceRef)return null;
  const m=String(v.youtubeVideoId||'');
@@ -64,7 +81,7 @@ function renderCourseCard(r){
 }
 function filtered(){
  const q=state.query.trim().toLowerCase();
- return manifest.items.filter(r=>(state.access==='ALL'||state.access===r.access)&&(state.series==='ALL'||r.series===state.series)&&(!q||[r.titleZh,r.titleEn,r.summaryZh,r.summaryEn,r.sourceTitle?.en,r.sourceTitle?.['zh-Hans'],r.seriesZh,r.seriesEn].join(' ').toLowerCase().includes(q))).sort((a,b)=>{
+ return manifest.items.filter(r=>(state.access==='ALL'||state.access===r.access)&&(state.series==='ALL'||r.series===state.series)&&(!q||[r.titleZh,r.titleEn,r.summaryZh,r.summaryEn,r.id,r.seriesZh,r.seriesEn].join(' ').toLowerCase().includes(q))).sort((a,b)=>{
    if(state.series!=='ALL'||state.query.trim())return manifest.items.indexOf(a)-manifest.items.indexOf(b);
    const fa=featured.indexOf(a.id),fb=featured.indexOf(b.id);if(fa>=0||fb>=0)return (fa<0?100:fa)-(fb<0?100:fb);return (nativeVideo(b)?1:0)-(nativeVideo(a)?1:0)||a.priority-b.priority;
  });
@@ -74,11 +91,14 @@ function render(){
  document.title=t('Academy — PHI OS','学院 — PHI OS');const hero=el('section','av-hero'),figure=el('figure','av-hero-media');figure.dataset.vr2Role='HERO';if(academyHero)figure.append(academyHero.cloneNode(true));hero.append(figure);
  const content=el('div','av-hero-content');content.append(el('p','av-kicker','PHI OS · ACADEMY'),el('h1','',t('Learn at your own pace','按自己的步调学习')),el('p','av-lead',t('Understand the world, explore your own reality, and learn practical skills — one course at a time.','认识世界，探索自己的现实，并学习实际技能——从感兴趣的课程开始。')));
  const actions=el('div','av-hero-actions');for(const [key,en,zh]of [['FREE','Explore free learning','探索免费学习'],['PAID','Explore practical workshops','探索实操课程']])actions.append(button(t(en,zh),()=>{state.access=key;state.series=key==='PAID'?'workshops':'ALL';state.query='';state.page=1;render();root.querySelector('.av-toolbar')?.scrollIntoView({block:'start'});},key==='FREE'?'av-gold':'av-secondary'));content.append(actions);
- const metrics=el('div','av-metrics');metrics.append(el('span','',t('81 courses','81 门课程')),el('span','',t('72 free learning courses','72 门免费课')),el('span','',t('9 paid workshops','9 门付费实操课')));content.append(metrics);hero.append(content);root.append(hero);
+ const metrics=el('div','av-metrics');
+ const total=manifest.items.length,free=manifest.items.filter(x=>x.access==='FREE').length,paid=manifest.items.filter(x=>x.access==='PAID').length;
+ metrics.append(el('span','',total+t(' courses',' 门课程')),el('span','',free+t(' free learning courses',' 门免费课')),el('span','',paid+t(' paid workshops',' 门付费实操课')));
+ content.append(metrics);hero.append(content);root.append(hero);
  const catalog=el('div','av-catalog'),intro=el('div','av-heading');intro.append(el('h2','',t('Find your learning path.','找到适合自己的学习方向。')),el('p','',t('Choose a topic to see all its courses.','选择主题，浏览该分类的全部课程。')));catalog.append(intro);
  const groups=el('div','av-category-grid');for(const g of manifest.series){const n=manifest.items.filter(x=>x.series===g.id).length;const b=button('',()=>{state.series=state.series===g.id?'ALL':g.id;state.access='ALL';state.query='';state.page=1;render();root.querySelector('.av-toolbar')?.scrollIntoView({block:'start'});},'av-category-card');b.dataset.category=g.id;b.setAttribute('aria-pressed',String(state.series===g.id));b.append(el('strong','',isZh()?g.titleZh:g.titleEn),el('span','',n+' '+t('courses','门课程')+' →'));groups.append(b);}catalog.append(groups);
  const title=el('div','av-catalog-heading');title.append(el('h2','',state.series==='ALL'?t('All courses','全部课程'):(isZh()?manifest.series.find(x=>x.id===state.series)?.titleZh:manifest.series.find(x=>x.id===state.series)?.titleEn)),el('p','av-note',t('Browse course covers and learning goals. Videos marked in preparation are not yet available.','浏览课程封面与学习目标。标示筹备中的影片尚未开放。')));catalog.append(title);
- const toolbar=el('div','av-toolbar'),access=el('div','av-filters');for(const [key,en,zh]of [['ALL','All courses','全部课程'],['FREE','Free learning','免费学习'],['PAID','Practical Lessons','实操课程']]){const b=button(t(en,zh),()=>{state.access=key;if(key==='PAID')state.series='workshops';else if(key==='ALL'||state.series==='workshops')state.series='ALL';state.page=1;render();root.querySelector('.av-toolbar')?.scrollIntoView({block:'start'});},'av-pill');b.dataset.access=key;b.setAttribute('aria-pressed',String(state.access===key));access.append(b);}const field=el('label','av-search');field.append(el('span','av-sr',t('Search courses','搜索课程')));const search=el('input');search.type='search';search.placeholder=t('Search titles, topics or learning goals','搜索课程标题、主题或学习目标');search.value=state.query;search.addEventListener('input',()=>{state.query=search.value;state.page=1;renderResults();});field.append(search);toolbar.append(access,field);catalog.append(toolbar);
+ const toolbar=el('div','av-toolbar'),access=el('div','av-filters');for(const [key,en,zh]of [['ALL','All courses','全部课程'],['FREE','Free learning','免费学习'],['PAID','Practical workshops','实操课程']]){const b=button(t(en,zh),()=>{state.access=key;if(key==='PAID')state.series='workshops';else if(key==='ALL'||state.series==='workshops')state.series='ALL';state.page=1;render();root.querySelector('.av-toolbar')?.scrollIntoView({block:'start'});},'av-pill');b.dataset.access=key;b.setAttribute('aria-pressed',String(state.access===key));access.append(b);}const field=el('label','av-search');field.append(el('span','av-sr',t('Search courses','搜索课程')));const search=el('input');search.type='search';search.placeholder=t('Search titles, topics or learning goals','搜索课程标题、主题或学习目标');search.value=state.query;search.addEventListener('input',()=>{state.query=search.value;state.page=1;renderResults();});field.append(search);toolbar.append(access,field);catalog.append(toolbar);
  const results=el('div','av-results');results.dataset.videoResults='';catalog.append(results);root.append(catalog);renderResults();
  const resources=el('section','av-resources');resources.append(el('h2','',t('Continue learning beyond the video.','在影片之外继续学习。')));const grid=el('div','av-resource-grid');for(const [url,en,zh,desc,cn]of [['/books/','Books & Reader','书籍与阅读器','Read the eight-volume overview and available free previews.','浏览八册书籍介绍及已开放的免费试读。'],['/reality/?view=navigation#reality-workspace','Reality Navigation','现实导航','Connect a learning goal to a real decision or situation.','将学习目标联系到真实决定与处境。'],['/knowledge/','Knowledge & articles','知识与文章','Continue with published knowledge and its connected sources.','继续探索已发布知识及其关联来源。']]){const a=routeLink('',url,'av-resource-card');if(a){a.append(el('h3','',t(en,zh)),el('p','',t(desc,cn)),el('strong','',t('Explore','探索')+' →'));grid.append(a);}}resources.append(grid);root.append(resources);
 }
@@ -91,10 +111,10 @@ function renderResults(){
 async function boot(){if(!root)return;try{
  // Inline data is exclusively for the standalone offline review. The repo page has no inline data.
  const inline=document.getElementById('phios-academy-review-data');
- if(inline){const p=JSON.parse(inline.textContent);manifest=p.manifest;coverOverride=p.covers||null;preview=true;}
+ if(inline){const p=JSON.parse(inline.textContent);manifest=p.manifest;preview=true;}
  else{const r=await fetch(manifestUrl,{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('catalog');manifest=await r.json();}
- if(manifest.schemaVersion!=='PHIOS_ACADEMY_VIDEO_CATALOG_PRESENTATION_R1'||!Array.isArray(manifest.items)||manifest.items.length!==81||manifest.series.length!==7||manifest.items.length!==new Set(manifest.items.map(x=>x.id)).size)throw Error('catalog');
- if(!preview){try{const a=await fetch('/content/academy/academy-learning-runtime/registries/video-cover-assets-v1.json',{cache:'no-store'});if(a.ok)coverAssets=await a.json();}catch{}const selected=new URL(location.href).searchParams.get('course');if(manifest.items.some(x=>x.id===selected))state.detail=selected;if(new URL(location.href).searchParams.get('access')==='PAID'){state.access='PAID';state.series='workshops';}}
+ if(manifest.schemaVersion!=='PHIOS_ACADEMY_VIDEO_CATALOG_PRESENTATION_R1'||!Array.isArray(manifest.items)||manifest.items.length!==70||manifest.series.length!==6||manifest.items.length!==new Set(manifest.items.map(x=>x.id)).size)throw Error('catalog');
+ if(!preview){try{const a=await fetch('/content/academy/academy-learning-runtime/registries/video-cover-assets-v1.json',{cache:'no-store'});if(a.ok)coverAssets=await a.json();}catch{}const selected=new URL(location.href).searchParams.get('course');if(manifest.items.some(x=>x.id===selected))state.detail=selected;if(new URL(location.href).searchParams.get('access')==='FREE')state.access='FREE';if(new URL(location.href).searchParams.get('access')==='PAID'){state.access='PAID';state.series='workshops';}}
  render();
  window.addEventListener('popstate',()=>{const selected=new URL(location.href).searchParams.get('course');state.detail=manifest.items.some(x=>x.id===selected)?selected:null;render();});
  new MutationObserver(()=>{if(!preview&&state.detail){const u=new URL(location.href);u.searchParams.set('locale',isZh()?'zh-Hans':'en');history.replaceState({},'',u.pathname+u.search+u.hash);}render();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});

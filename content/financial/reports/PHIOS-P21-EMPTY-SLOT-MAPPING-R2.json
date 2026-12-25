@@ -1,0 +1,289 @@
+{
+  "schema": "PHIOS-P21-EMPTY-SLOT-MAPPING-REVIEW-R2",
+  "status": "MEASURED_GEOMETRY_CANDIDATE_PENDING_OWNER_APPROVAL_AND_RUNTIME_VALIDATION",
+  "createdDate": "2026-12-21",
+  "asset": {
+    "attachmentName": "PHI OS methods, evidence & boundaries.webp",
+    "proposedRepositoryFilename": "RPT-FINANCIAL-P21-METHOD-AND-BOUNDARIES-EMPTY-SLOTS-v2-bilingual.webp",
+    "sha256": "51ecc0ca4101e982c02c242b32ef3bb99f58504076eec029dd9b9c0f79ff227f",
+    "bytes": 290932,
+    "width": 1055,
+    "height": 1491,
+    "format": "WEBP",
+    "libraryFileId": "libfile_e1524121cec88191aad301e87ca7ab93",
+    "version": 0,
+    "approvalStatus": "PENDING_EXPLICIT_OWNER_APPROVAL",
+    "approxA4Dpi": 127.6
+  },
+  "coordinateSystem": {
+    "origin": "top-left of full source image",
+    "units": "normalized percent with pixel reference",
+    "aspectRatio": "preserve original; no cropping/stretching",
+    "rounding": "pixel rect authoritative for this exact image; normalized rect for scaled rendering"
+  },
+  "stylePolicy": "Use existing approved private-report font registry. Reference sizes only; validate actual PDF font metrics. No runtime mask or artwork replacement. For bilingual follow-ups use a short separately validated zh + en line; never truncate or invent. Fewer than 3 leave unused slots blank. Long text must be approved concise equivalent or fail closed. Do not force synthetic P21 folio; use actual final pagination.",
+  "approval": {
+    "ownerApprovalRecord": null,
+    "status": "PENDING",
+    "newFolioApprovalRequired": true,
+    "note": "Asset and map digest must be explicitly approved together; this file is not an admission decision nor existing runtime schema."
+  },
+  "slots": [
+    {
+      "id": "P21.REPORT_DATE",
+      "rectPx": {
+        "x": 136,
+        "y": 547,
+        "width": 138,
+        "height": 39
+      },
+      "rectPercent": {
+        "x": 12.890995,
+        "y": 36.686787,
+        "width": 13.080569,
+        "height": 2.615694
+      },
+      "logicalBinding": "report_as_of_date",
+      "bindingNote": "已授权同一报告截至日期，非生成时间；缺失必要身份须拒绝",
+      "text": {
+        "align": "center",
+        "maxLines": 1,
+        "fontSizePxAtSource": 19,
+        "minFontSizePxAtSource": 17,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 5382
+      }
+    },
+    {
+      "id": "P21.DATA_VERSION",
+      "rectPx": {
+        "x": 369,
+        "y": 547,
+        "width": 146,
+        "height": 39
+      },
+      "rectPercent": {
+        "x": 34.976303,
+        "y": 36.686787,
+        "width": 13.838863,
+        "height": 2.615694
+      },
+      "logicalBinding": "authorized_saved_version",
+      "bindingNote": "显示已保存报告的版本；不暴露内部ID或digest",
+      "text": {
+        "align": "center",
+        "maxLines": 1,
+        "fontSizePxAtSource": 18,
+        "minFontSizePxAtSource": 16,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 5694
+      }
+    },
+    {
+      "id": "P21.CURRENCY",
+      "rectPx": {
+        "x": 610,
+        "y": 547,
+        "width": 129,
+        "height": 39
+      },
+      "rectPercent": {
+        "x": 57.819905,
+        "y": 36.686787,
+        "width": 12.227488,
+        "height": 2.615694
+      },
+      "logicalBinding": "actual_report_currency",
+      "bindingNote": "实际报告币种，不默认MYR/USD",
+      "text": {
+        "align": "center",
+        "maxLines": 1,
+        "fontSizePxAtSource": 20,
+        "minFontSizePxAtSource": 17,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 5031
+      }
+    },
+    {
+      "id": "P21.SCENARIO_BASIS",
+      "rectPx": {
+        "x": 837,
+        "y": 547,
+        "width": 158,
+        "height": 39
+      },
+      "rectPercent": {
+        "x": 79.336493,
+        "y": 36.686787,
+        "width": 14.976303,
+        "height": 2.615694
+      },
+      "logicalBinding": "selected_scenario_basis",
+      "bindingNote": "同一报告实际采用的情景；明确未提供时使用获准中性状态，不推定为Base",
+      "text": {
+        "align": "center",
+        "maxLines": 2,
+        "fontSizePxAtSource": 15.5,
+        "minFontSizePxAtSource": 15.5,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 6162
+      }
+    },
+    {
+      "id": "P21.FOLLOW_UP_1",
+      "rectPx": {
+        "x": 163,
+        "y": 1271,
+        "width": 200,
+        "height": 44
+      },
+      "rectPercent": {
+        "x": 15.450237,
+        "y": 85.244802,
+        "width": 18.957346,
+        "height": 2.95104
+      },
+      "logicalBinding": "authorized_ranked_review_item_1",
+      "bindingNote": "仅获授权、证据关联的第一项复核重点；不足留空",
+      "text": {
+        "align": "left",
+        "maxLines": 2,
+        "fontSizePxAtSource": 16,
+        "minFontSizePxAtSource": 15.5,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 8800
+      }
+    },
+    {
+      "id": "P21.FOLLOW_UP_2",
+      "rectPx": {
+        "x": 475,
+        "y": 1271,
+        "width": 186,
+        "height": 44
+      },
+      "rectPercent": {
+        "x": 45.023697,
+        "y": 85.244802,
+        "width": 17.630332,
+        "height": 2.95104
+      },
+      "logicalBinding": "authorized_ranked_review_item_2",
+      "bindingNote": "仅获授权、证据关联的第二项复核重点；不足留空",
+      "text": {
+        "align": "left",
+        "maxLines": 2,
+        "fontSizePxAtSource": 16,
+        "minFontSizePxAtSource": 15.5,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 8184
+      }
+    },
+    {
+      "id": "P21.FOLLOW_UP_3",
+      "rectPx": {
+        "x": 778,
+        "y": 1271,
+        "width": 218,
+        "height": 44
+      },
+      "rectPercent": {
+        "x": 73.744076,
+        "y": 85.244802,
+        "width": 20.663507,
+        "height": 2.95104
+      },
+      "logicalBinding": "authorized_ranked_review_item_3",
+      "bindingNote": "仅获授权、证据关联的第三项复核重点；不足留空",
+      "text": {
+        "align": "left",
+        "maxLines": 2,
+        "fontSizePxAtSource": 16,
+        "minFontSizePxAtSource": 15.5,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 9592
+      }
+    },
+    {
+      "id": "P21.FOLIO",
+      "rectPx": {
+        "x": 993,
+        "y": 1449,
+        "width": 35,
+        "height": 28
+      },
+      "rectPercent": {
+        "x": 94.123223,
+        "y": 97.183099,
+        "width": 3.317536,
+        "height": 1.877934
+      },
+      "logicalBinding": "actual_final_page_index",
+      "bindingNote": "最终物理分页清单，非固定21；需要Owner批准新增槽位",
+      "text": {
+        "align": "center",
+        "maxLines": 1,
+        "fontSizePxAtSource": 18,
+        "minFontSizePxAtSource": 15.5,
+        "lineHeight": 1.12,
+        "color": "#102F49",
+        "paddingPxAtSource": 2,
+        "overflow": "REJECT_OR_APPROVED_CONCISE_LABEL",
+        "background": "transparent"
+      },
+      "inspection": {
+        "darkPixelsThresholdRGB120_120_145": 0,
+        "areaPixels": 980
+      }
+    }
+  ]
+}

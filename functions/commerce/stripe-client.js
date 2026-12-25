@@ -57,6 +57,15 @@ async function stripeRequest(env, path, options = {}) {
   return payload;
 }
 
+export async function verifyMonthlyLivePrice(env,product,fetcher){
+ if(commerceEnvironment(env)!=='LIVE'||product.productId!=='COM-SUBSCRIPTION-MONTHLY'||product.billingType!=='RECURRING')throw Error('MONTHLY_SCOPE_INVALID');
+ requireStripeCommerce(env);
+ const p=await stripeRequest(env,'/prices/'+encodeURIComponent(product.qaPriceId),{fetcher});
+ if(p.id!==product.qaPriceId||p.product!==product.liveProductId||p.livemode!==true||p.active!==true||
+    p.currency!==product.currency.toLowerCase()||p.unit_amount!==product.amountMinor||
+    p.type!=='recurring'||p.recurring?.interval!=='month'||p.recurring.interval_count!==1)
+   throw Object.assign(Error('MONTHLY_LIVE_PRICE_MISMATCH'),{code:'MONTHLY_LIVE_PRICE_MISMATCH',status:503});
+}
 export async function verifyCommerceQaPrice(env,product,fetcher){
  if(commerceEnvironment(env)!=='QA')throw Object.assign(Error('QA price verification only.'),{status:503,code:'stripe_qa_required'});
  requireStripeCommerce(env);
@@ -160,8 +169,8 @@ export async function createCommerceCheckoutSession({env,product,order,customerI
   const body=new URLSearchParams({mode,customer:customerId,'line_items[0][price]':product.qaPriceId,'line_items[0][quantity]':'1',success_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}`,cancel_url:`${origin}/account?commerce_order=${encodeURIComponent(order.checkout_attempt_id)}&checkout=cancelled`,locale:locale==='zh-Hans'?'zh':'en'});
   // Fixed Owner prices must not be converted again by session-local Adaptive Pricing.
   body.set('adaptive_pricing[enabled]','false');
-  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'){const b=JSON.parse(order.context_json||'{}').bookPdf;if(!b||b.productId!==product.productId||b.language!==product.language)throw Error('BOOK_PDF_METADATA_REQUIRED');Object.assign(metadata,{book_code:b.bookCode,book_language:b.language,book_source_sha256:b.sourceSha256});body.set('custom_text[submit][message]',`Full PDF · ${b.bookCode} · ${b.language==='en'?'English':'中文'} · ${product.currency==='USD'?'USD29':'RM89'}. Other languages sold separately.`);}
-    if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR'){
+  if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'){const b=JSON.parse(order.context_json||'{}').bookPdf;if(!b||b.productId!==product.productId||b.language!==product.language)throw Error('BOOK_PDF_METADATA_REQUIRED');Object.assign(metadata,{book_code:b.bookCode,book_language:b.language,book_source_sha256:b.sourceSha256});body.set('custom_text[submit][message]',`Full PDF · ${b.bookCode} · ${b.language==='en'?'English':'中文'} · ${(product.currency==='USD'?'USD':'RM')+(product.amountMinor/100)}. Other languages sold separately.`);}
+    if(product.deliveryFormat==='FULL_PDF_DOWNLOAD'&&product.currency==='MYR'&&!product.qaPriceId){
       body.delete('line_items[0][price]');body.set('line_items[0][price_data][currency]','myr');body.set('line_items[0][price_data][product]',product.qaProductId);body.set('line_items[0][price_data][unit_amount]','8900');
     }
     if(product.fulfillmentType==='CONTINUITY_QUOTA_REFILL'){

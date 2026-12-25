@@ -49,6 +49,11 @@ const state = {
   removeViewListener: null
 };
 
+window.addEventListener('phios:reading-invalidated',()=>{
+  state.response = null;
+  state.input = null;
+});
+
 async function runNavigation({
   forceRefresh = false
 } = {}) {
@@ -63,6 +68,7 @@ async function runNavigation({
       forceRefresh
     });
 
+    if (result.current && !result.current()) return;
     state.input = result.navigationInput || null;
 
     if (result.success) {

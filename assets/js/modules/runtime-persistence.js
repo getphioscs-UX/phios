@@ -56,6 +56,71 @@ function getAvailableStorage(name) {
   }
 }
 
+// A restored draft never restores permission, generated rankings, or request bodies.
+const readingInputKey = 'phiOSRealityReadingInput';
+const projections = new Set(['phiOSRealityReading','phiOSReadingRequestState',
+  'phiOSNavigationInput','phiOSRealityNavigation','phiOSNavigationRequestState',
+  'phiOSNavigationReviewHandoff']);
+function filterReading(contracts,discard=false) {
+  const input = safeParse(contracts[readingInputKey],null);
+  const response = safeParse(contracts.phiOSRealityReading,null);
+  const allowed = !discard && input?.persistence?.storageAllowed === true &&
+    response?.readingInput?.persistence?.storageAllowed !== false;
+  for (const key of Object.keys(contracts)) {
+    if (projections.has(key) || (key===readingInputKey && !allowed)) delete contracts[key];
+  }
+  // Transition history stores nested contracts. Revision history stores
+  // Reading objects directly. Never resurrect a ranking from either copy.
+  const historyKey = 'phiOSRuntimeHistory', revisionKey = 'phiOSReadingRevisionHistory';
+  for (const key of [historyKey,revisionKey]) {
+    if (!(key in contracts)) continue;
+    const records = safeParse(contracts[key],null);
+    if (!Array.isArray(records)) { delete contracts[key]; continue; }
+    const safe = [];
+    for (const row of records) {
+      if (key === revisionKey) {
+        if (row?.readingInput?.persistence?.storageAllowed === true &&
+            row.reading?.readingInput?.persistence?.storageAllowed !== false) {
+          const {reading,downstreamContracts,...draft} = row;
+          safe.push(draft);
+        }
+      } else if (row?.contracts) {
+        for (const projection of projections) delete row.contracts[projection];
+        if (row.contracts[readingInputKey]?.persistence?.storageAllowed !== true) {
+          delete row.contracts[readingInputKey];
+        }
+        safe.push(row);
+      }
+    }
+    if (safe.length) contracts[key] = JSON.stringify(safe);
+    else delete contracts[key];
+  }
+  return contracts;
+}
+
+export function discardReadingSnapshot() {
+  const local = getAvailableStorage('localStorage');
+  if (local) sanitizeStored(local,true);
+}
+
+function sanitizeStored(local,discard=false) {
+  const snapshot = safeParse(local.getItem(SNAPSHOT_KEY),null);
+  if (!snapshot?.contracts) return snapshot;
+  const valid = validateRuntimeSnapshot(snapshot).valid;
+  const previous = JSON.stringify(snapshot.contracts);
+  filterReading(snapshot.contracts,discard);
+  if (JSON.stringify(snapshot.contracts) !== previous) {
+    snapshot.contractCount = Object.keys(snapshot.contracts).length;
+    // Never upgrade a corrupt snapshot into a valid one.
+    if (valid) {
+      const identity = activeRuntimeIdentity(snapshot.contracts);
+      snapshot.integrity.checksum = hashText(JSON.stringify({contracts:snapshot.contracts,identity}));
+    }
+    local.setItem(SNAPSHOT_KEY,JSON.stringify(snapshot));
+  }
+  return snapshot;
+}
+
 function collectContracts(session = getAvailableStorage('sessionStorage')) {
   const contracts = {};
   if (!session) return contracts;
@@ -63,7 +128,7 @@ function collectContracts(session = getAvailableStorage('sessionStorage')) {
     const value = session.getItem(key);
     if (value !== null) contracts[key] = value;
   });
-  return contracts;
+  return filterReading(contracts);
 }
 
 function activeRuntimeIdentity(contracts) {
@@ -129,7 +194,10 @@ export function saveRuntimeSnapshot(reason = 'contract_change') {
   const local = getAvailableStorage('localStorage');
   if (!local) return null;
   const snapshot = createRuntimeSnapshot(reason);
-  if (!snapshot.contractCount) return null;
+  if (!snapshot.contractCount) {
+    if (getAvailableStorage('sessionStorage')?.getItem(readingInputKey)) discardReadingSnapshot();
+    return null;
+  }
   local.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
   local.setItem(RECOVERY_KEY, JSON.stringify({
     schemaVersion: 'phi-os.runtime-recovery-state.v1',
@@ -146,7 +214,7 @@ export function saveRuntimeSnapshot(reason = 'contract_change') {
 export function loadRuntimeSnapshot() {
   const local = getAvailableStorage('localStorage');
   if (!local) return null;
-  return safeParse(local.getItem(SNAPSHOT_KEY), null);
+  return sanitizeStored(local);
 }
 
 export function hasActiveRuntimeSession() {
@@ -166,6 +234,9 @@ export function restoreRuntimeSnapshot({ force = false } = {}) {
   if (!validation.valid) return { restored: false, reason: validation.reason };
 
   Object.entries(snapshot.contracts).forEach(([key, value]) => {
+    // Local drafts require an explicit recovery choice. Never auto-open
+    // them in another browser session or restore stale generated output.
+    if (key === readingInputKey || key === 'phiOSReadingRevisionHistory') return;
     if (RUNTIME_PERSISTENCE_KEYS.includes(key)) session.setItem(key, value);
   });
 
@@ -221,6 +292,7 @@ export function scheduleRuntimeSnapshot(reason = 'contract_change') {
 export function initializeRuntimePersistence() {
   if (initialized || typeof window === 'undefined') return;
   initialized = true;
+  loadRuntimeSnapshot();
   restoreRuntimeSnapshot();
   window.addEventListener('pagehide', () => saveRuntimeSnapshot('pagehide'));
   document.addEventListener('visibilitychange', () => {

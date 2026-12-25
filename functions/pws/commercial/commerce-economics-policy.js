@@ -3,6 +3,14 @@
 // Caps cover BOTH languages, defects/recovery and four report follow-ups.
 import {BUSINESS_PRODUCTS,BUSINESS_POLICY_VERSION,businessProduct} from './business-commercial-policy-r1.js';
 export const COMMERCE_ECONOMICS_VERSION = 'PHIOS-COMMERCE-2026-10-27';
+// Owner R3, 2026-12-23. One shared allowance per paid period, never per task.
+export const MONTHLY_MEMBERSHIP = Object.freeze({
+ productId:'COM-SUBSCRIPTION-MONTHLY',version:'OWNER-MONTHLY-2026-12-23',
+ prices:Object.freeze({USD:900,MYR:2900}),periodCapMicroUSD:3000000,
+ interval:'month',intervalCount:1,
+ included:Object.freeze(['REALITY_NAVIGATION','REALITY_RECONFIGURATION','MEMBER_ASK',
+  'AUTHORISED_CONTEXT_REFERENCE','MY_REALITY','ANALYSIS_ACTION_FEEDBACK'])
+});
 const rows = [
  ['COM-REPORT-BAZI-FULL',8900,4,false,'BZR'],
  ['COM-REPORT-ZIWEI-FULL',8900,3,false,'ZWR'],

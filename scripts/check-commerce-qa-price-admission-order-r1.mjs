@@ -22,7 +22,19 @@ async function check(productId,{patch={},flag='false',status=409,error,body={},d
 }
 const num='COM-REPORT-NUMEROLOGY-FULL',bzr='COM-REPORT-BAZI-FULL';
 for(const patch of [{id:'price_wrong'},{product:'prod_wrong'},{unit_amount:1},{currency:'usd'},{active:false},{livemode:true},{recurring:{interval:'month'}}])await check(num,{patch,status:503,error:'stripe_qa_price_binding_mismatch'});
-await check(num,{flag:'true',error:'SHARED_ADAPTER_ABSENT'});
+// f3f000040 added the read-only Numerology adapter. Neither registry may sell it.
+const numState=fiveMethodReportCapability(num,env);
+if(numState.sharedAdapterPresent){
+ const {readFileSync}=await import('node:fs'),{createHash}=await import('node:crypto');
+ const registry=readFileSync(new URL('../functions/report-delivery/paid-report-method-registry.js',import.meta.url));
+ assert.equal(createHash('sha256').update(registry).digest('hex'),'20f423f2dcb6e57f8427445faab742c07d5ade069238f8c7d2131c76ab4872c3');
+ assert.equal(numState.admitted,false);
+ assert.equal(numState.privateQaPurchase,false);
+ assert.equal(fiveMethodReportCapability(num,env,{}).blockedReason,'SHARED_ADAPTER_ABSENT');
+ await check(num,{flag:'true',error:'METHOD_ADMISSION_CLOSED'});
+}else{
+ await check(num,{flag:'true',error:'SHARED_ADAPTER_ABSENT'});
+}
 await check(bzr,{error:'SHARED_REPORT_SETUP_DISABLED'});
 await check(bzr,{flag:'true',error:'PAID_REPORT_READINESS_REQUIRED'});
 await check(num,{data:{},status:401,gets:0});

@@ -1,3 +1,6 @@
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {readingPresentationDigest} from './lib/reading-r94-acceptance.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -230,7 +233,26 @@ for (const key of [
   );
 }
 
-const readingLoader = read('assets/js/modules/reading-loader.js');
+// M2-W5 documented cached responses. R9.4C invalidates them before
+// recovery and requires the current session scope on both response paths.
+function recoveryPredecessor(stage){
+  const file='assets/js/modules/'+stage+'-loader.js';
+  const current=read(file);
+  const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
+  const prior=execFileSync('git',['show','9a14314485d876d7d5a07b950dcf68f5afb35775:'+file]);
+  assert.equal(readingPresentationDigest(file,digest(current)),digest(prior));
+  const clear=current.indexOf('sessionStorage.removeItem('+stage.toUpperCase()+'_RESPONSE_KEY)');
+  const interrupted=current.indexOf("reason: '"+stage+"_request_interrupted'");
+  const post=current.indexOf('scope.post');
+  const guard=current.indexOf('if (!scope.current()) return stale;',post);
+  const save=current.indexOf('setSession('+stage.toUpperCase()+'_RESPONSE_KEY',post);
+  assert(clear>=0 && interrupted>clear && post>interrupted && guard>post && save>guard,stage);
+  assert(!current.includes("source: 'session_cache'"));
+  assert(current.includes('automaticRetry: false'));
+  assert.equal(current.split('if (!scope.current()) return stale;').length,3);
+  return prior.toString();
+}
+const readingLoader = recoveryPredecessor('reading');
 for (const token of [
   'canReuseStoredReading',
   "source: 'session_cache'",
@@ -243,9 +265,7 @@ for (const token of [
   );
 }
 
-const navigationLoader = read(
-  'assets/js/modules/navigation-loader.js'
-);
+const navigationLoader = recoveryPredecessor('navigation');
 for (const token of [
   'canReuseStoredNavigation',
   "source: 'session_cache'",
