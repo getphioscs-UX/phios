@@ -1,8 +1,25 @@
+import {icon} from './surfaces/financial-r6.js';
+function refineSubject(page){
+ const subjects=['personal','family','team','business','institution','country'];
+ const subject=subjects.indexOf(page.dataset.sixPerspective);
+ if(subject<0)return;
+ for(const figure of page.querySelectorAll('.visual-section > .feature-figure,.service-example > .feature-figure')){
+  const block=figure.parentElement;
+  if([...block.children].every(n=>n===figure||n.matches('.visual-copy'))&&!block.querySelector('form,canvas,table,[data-field-open],[data-case]'))block.remove();
+ }
+ const badges=[3,0,9,1,4,7];
+ page.querySelectorAll('.sow-tool,.hero-actions a,#subject-reality a.button,.connections .card').forEach((el,i)=>{
+  const destination=el.querySelector('h3')||el;
+  if(destination.querySelector('.r6-icon'))return;
+  destination.insertAdjacentHTML('afterbegin',icon(i?i%10:badges[subject]));
+ });
+}
 // Accepted customer presentation on the original routes. No account, storage,
 // scoring, model call or replacement institutional network.
 const root=document.querySelector('main.spx-r2');
 if(root){
  integratePerspectives();
+ refineSubject(root);
  const zh=()=>document.documentElement.lang.startsWith('zh'),locale=()=>zh()?'zh-Hans':'en';
  function localize(){
   const heading=root.querySelector('h1');if(heading){document.title=heading.textContent+' — PHI OS';document.querySelector('meta[property="og:title"]')?.setAttribute('content',document.title);}

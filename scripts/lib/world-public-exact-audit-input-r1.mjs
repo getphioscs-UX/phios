@@ -373,6 +373,12 @@ function perspectivePrior(file,input){
   assert.equal(sha(prior),'33ab66cbf9f7e6a58ce38ca76bb2d50b76523dc67332c5ce5b1a6cfa0105ae3f');
   input=exactObject('ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file);
  }
+ if(file==='assets/customer-ui/js/six-perspectives-cx-r2.js'){
+  assert.equal(sha(input),'0c98f868633fae1acf6e8887e54cb647da718b687c285af3338cb3729e0084bc','INTEGRATED_PERSPECTIVE_DRIFT:'+file);
+  const baseline=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+file);
+  assert.equal(sha(baseline),perspectivePins.get(file)[1],'INTEGRATED_PERSPECTIVE_BASE_DRIFT:'+file);
+  input=baseline;
+ }
  const pins=perspectivePins.get(file)||closurePins.get(file);
  if(!pins)return input;
  assert.equal(sha(input),pins[1],(file===realityAnchor?'REALITY_PHYSICAL_DRIFT:':'INTEGRATED_PERSPECTIVE_DRIFT:')+file);

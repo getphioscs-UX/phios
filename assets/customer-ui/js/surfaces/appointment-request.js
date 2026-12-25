@@ -1,3 +1,4 @@
+import {icon} from './financial-r6.js';
 import {installNavigationHandoff} from '../navigation-handoff.js';
 // CX R4.1 public service copy only. The server validates all request terms.
 const categories=[["consult","Consultation & Review","咨询与复核"],["estate","Estate & Continuity","传承与延续"],["simulation","Experiential Learning","体验式学习"],["spiritual","Complementary & Spiritual Practices","补充性及灵性实践"]];
@@ -175,8 +176,29 @@ export function installProfessionalDirectory(host){
   host.prepend(directory);
   function draw(){
     const content=document.createDocumentFragment();
+    const filters=make('div',null,'r6-filters');
+    const search=make('input'),filter=make('select'),count=make('output');
+    search.type='search';search.placeholder=local('Search services','搜索服务');search.setAttribute('aria-label',search.placeholder);
+    filter.setAttribute('aria-label',local('Service category','服务类别'));
+    filter.add(new Option(local('All services','全部服务'),''));
+    for(const [id,en,cn] of categories)filter.add(new Option(local(en,cn),id));
+    count.setAttribute('aria-live','polite');filters.append(search,filter);content.append(filters,count);
+    function apply(){
+      let visible=0;
+      for(const group of directory.querySelectorAll('[data-category]')){
+        let found=0;
+        for(const card of group.querySelectorAll('article')){
+          card.hidden=!!((filter.value&&filter.value!==group.dataset.category)||!card.textContent.toLowerCase().includes(search.value.trim().toLowerCase()));
+          if(!card.hidden)found++;
+        }
+        group.hidden=!found;visible+=found;
+      }
+      count.textContent=visible+local(' services',' 项服务');
+    }
+    filter.onchange=search.oninput=apply;
     for(const [id,en,cn] of categories){
       const group=make('section',null,'cx-stack');
+      group.dataset.category=id;
       group.append(make('h2',local(en,cn),'cx-heading-2'));
       const grid=make('div');
       grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem';
@@ -191,6 +213,9 @@ export function installProfessionalDirectory(host){
           (item.hours.length===1?' · '+item.hours[0]+local(' h',' 小时'):'')+
           (item.id==='quantum-hypnosis'?local(' · Total USD 105 / MYR 300',' · 总计 USD 105 / MYR 300'):'');
         card.append(title,make('p',local(item.desc,item.zhdesc)),make('strong',price));
+        const badge=make('span');badge.innerHTML=icon(categories.findIndex(x=>x[0]===id));
+        const action=make('a',item.unit==='quote'?local('Request a quote','申请报价'):local('Request an appointment','申请预约'),'cx-button');
+        link.href+='&locale='+local('en','zh-Hans');action.href=link.href;card.prepend(badge);card.append(action);
         grid.append(card);
       }
       group.append(grid);
@@ -211,7 +236,7 @@ export function installProfessionalDirectory(host){
       row.append(link);list.append(row);
     }
     referrals.append(list);content.append(referrals);
-    directory.replaceChildren(content);
+    directory.replaceChildren(content);apply();
   }
   draw();
   new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
@@ -280,12 +305,33 @@ if(form){
     if(visible)label.style.removeProperty('display');
     else label.style.setProperty('display','none','important');
   }
+  const review=make('section',null,'r6-review');
+  const timeLabel=make('label',copy('Preferred local time (optional)','首选当地时间（可选）'));
+  const slot=make('input');slot.type='datetime-local';slot.className='cx-input';
+  timeLabel.append(slot);fields.preferences.closest('label').before(timeLabel);
+  form.querySelector('[type="submit"]').before(review);
+  function summary(){
+    const service=current();if(!service)return;
+    const option=el=>el.selectedOptions?.[0]?.textContent||el.value;
+    const info=[local(service.en,service.zh),form.querySelector('[data-estimate]').textContent,option(fields.modality),fields.country.value,option(fields.language),slot.value,fields.timezone.value].filter(Boolean);
+    review.replaceChildren(make('strong',copy('Review your request','核对预约申请')),make('p',info.join(' · ')),make('p',copy('This is a request. Time and scope require confirmation. Nothing is paid or shared automatically.','这是预约申请。时间及范围仍待确认，不会自动付款或共享资料。')));
+  }
+  form.addEventListener('input',e=>{if(e.target.type!=='checkbox')fields.consent.checked=fields.retentionConsent.checked=false;summary();});
+  form.addEventListener('change',summary);
+  slot.onchange=()=>{
+    if(slot.value){
+      const at=new Date(slot.value);
+      slot.setCustomValidity(at.getTime()<=Date.now()?copy('Choose a future time.','请选择未来时间。'):'');
+    }else slot.setCustomValidity('');
+    summary();
+  };
   function estimate(){
     const item=current(),q=Number(units.value);
     showField('[data-units]',!quote());
     form.querySelector('[data-estimate]').textContent=quote()?copy('Quote after review','审核后报价'):
       copy('Estimate','预计费用')+' · USD '+item.usd*q+' / MYR '+item.myr*q+
       (item.unit==='participant'?copy(' · 120 minutes',' · 120 分钟'):'');
+    summary();
   }
   function details(reset){
     const item=current(),group=item.unit==='participant',practice=['reiki','quantum-hypnosis'].includes(item.id);
@@ -386,14 +432,15 @@ if(form){
     if(request.status!=='CANCELLED')installNavigationHandoff(article,{productFamily:'APPOINTMENT',objectId:request.appointmentRequestId});
   };
   form.addEventListener('submit',async event=>{
-    event.preventDefault();if(!form.reportValidity())return;
+    event.preventDefault();slot.onchange();if(!form.reportValidity())return;
+    if([slot.value,fields.preferences.value].filter(Boolean).join(' · ').length>500){message('Shorten your time preferences.','请缩短时间偏好说明。');return;}
     const button=form.querySelector('[type="submit"]');button.disabled=true;const id=++generation;
     try{
       const response=await fetch('/api/account-appointment-requests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({serviceType:type(),serviceId:choose.value,termsVersion:'R4.1',jurisdiction:fields.jurisdiction.value,
         ...(choose.value==='business-organisation'?{businessScope:fields.businessScope.value}:{}),
         quantity:quote()?null:Number(units.value),privateGroup:fields.privateGroup.checked,
         country:fields.country.value.toUpperCase(),language:fields.language.value,adultConsent:fields.adultConsent.checked,
-        question:form.elements.question.value,timezone:form.elements.timezone.value,preferences:form.elements.preferences.value,modality:form.elements.modality.value,consent:form.elements.consent.checked,retentionConsent:form.elements.retentionConsent.checked,requestToken:token,expiresAt})});
+        question:form.elements.question.value,timezone:form.elements.timezone.value,preferences:[slot.value,form.elements.preferences.value].filter(Boolean).join(' · '),modality:form.elements.modality.value,consent:form.elements.consent.checked,retentionConsent:form.elements.retentionConsent.checked,requestToken:token,expiresAt})});
       const body=await response.json();if(id!==generation)return;if(!response.ok){list.replaceChildren();message(response.status===401?'Sign in to save a request.':response.status===503?'Account request storage is not enabled in this environment.':body.code,response.status===401?'请登录后保存申请。':response.status===503?'本环境尚未启用账户申请存储。':body.code);return;}
       token=crypto.randomUUID();expiresAt=new Date(Date.now()+30*86400000).toISOString();
       fields.consent.checked=fields.retentionConsent.checked=fields.adultConsent.checked=false;
