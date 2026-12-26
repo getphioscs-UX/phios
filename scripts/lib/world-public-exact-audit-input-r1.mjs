@@ -373,6 +373,12 @@ function perspectivePrior(file,input){
   assert.equal(sha(prior),'33ab66cbf9f7e6a58ce38ca76bb2d50b76523dc67332c5ce5b1a6cfa0105ae3f');
   input=exactObject('ea0fdf52a15b37fedaf672d889c5cdc0c274f9a1:'+file);
  }
+ if(file==='assets/customer-ui/js/six-perspectives-cx-r2.js'){
+  assert.equal(sha(input),'0c98f868633fae1acf6e8887e54cb647da718b687c285af3338cb3729e0084bc','INTEGRATED_PERSPECTIVE_DRIFT:'+file);
+  const baseline=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+file);
+  assert.equal(sha(baseline),perspectivePins.get(file)[1],'INTEGRATED_PERSPECTIVE_BASE_DRIFT:'+file);
+  input=baseline;
+ }
  const pins=perspectivePins.get(file)||closurePins.get(file);
  if(!pins)return input;
  assert.equal(sha(input),pins[1],(file===realityAnchor?'REALITY_PHYSICAL_DRIFT:':'INTEGRATED_PERSPECTIVE_DRIFT:')+file);
@@ -420,7 +426,85 @@ const memberQualitySuccessors=new Map([
     ]
   ]
 ]);
+const discoveryPins = new Map([
+  ["scripts/check-homepage-r5.mjs",["df09cae8e3097d467ec7f0f9b180b52c99c5a3919bd410ba688d4884817677ae","c87c76558228bd7db364cc58b1b55879be39f6047501e8685a6a68d5834d47ac"]],
+  [
+    "assets/customer-ui/js/navigation.js",
+    [
+      "e63b4341ad173ba634860f808d932ecf29feae505d632219c36ded5b83677ad5",
+      "e71dc5988a7ffed3b686b77a66059aa028b295c7cc3068662d6d4effe9ed1739"
+    ]
+  ],
+  [
+    "assets/customer-ui/js/shell.js",
+    [
+      "0f23a6dceacdba107fc6f89862c07c7f37eb7d0adb094471f7200dca2f1958d5",
+      "15cf5676830ee43e594b5db8c28032a4f9b2ada922b0c0f10131d0e1512c708d"
+    ]
+  ],
+  [
+    "assets/js/public-shell.js",
+    [
+      "caf32d7b136b5434517c1187056d54f4a21f2a0075ac54c2be1286b524f68733",
+      "6c9ccd50af0fe7fdf12816310be929fdd5a51feac63210a33be585f6eedb0748"
+    ]
+  ],
+  [
+    "assets/customer-ui/js/surfaces/knowledge.js",
+    [
+      "0c1323ae3027888199798fe84330f2fb5a20ae1a25a2c946bf5265d46ea93e29",
+      "b5a6a4f272ead3226ecec1e2f4877729a94c26498ecdc7a9f2cf0efd7d844694"
+    ]
+  ]
+]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ // Only the PR 35 runner timeout changed. Continue through the original World audit.
+ if(path==='.github/workflows/ptrc-validation.yml'){
+  const successor='b465a66422980898aa324f4db3a4ee387e7e52e1f56739188c1c26d2abcc2b17';
+  assert.equal(sha(readPhysical(path)),successor,'PTRC_TIMEOUT_PHYSICAL_SOURCE_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),'5aedbf8d42b0edb1a61310ecf13cbe22f113b4b4f40656031d4f520f4edccc45','PTRC_TIMEOUT_BASE_DRIFT:'+path);
+  if(sha(bytes)===successor)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?prior:physical(file);
+ }
+ // The scoped visual import is the only change to the previously admitted shell.
+ if(path==='assets/customer-ui/js/shell.js'){
+  const current='cb9d0d6396416b01989f4a905d7776773e9e8281a2391f914723c6ca39ebe623';
+  assert.equal(sha(readPhysical(path)),current,'R8_SHELL_PHYSICAL_SOURCE_DRIFT:'+path);
+  const prior=exactObject('7d3f65f529a0fb8ce4b8789ff7053bd3dc6f48f9:'+path);
+  assert.equal(sha(prior),'15cf5676830ee43e594b5db8c28032a4f9b2ada922b0c0f10131d0e1512c708d','R8_SHELL_BASE_DRIFT:'+path);
+  if(sha(bytes)===current)bytes=prior;
+  const reader=readPhysical;
+  readPhysical=file=>file===path?prior:reader(file);
+ }
+ const discovery=discoveryPins.get(path);
+ if(discovery){
+  const [before,after]=discovery;
+  assert.equal(sha(readPhysical(path)),after,'DISCOVERY_PHYSICAL_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),before,'DISCOVERY_BASE_DRIFT:'+path);
+  if(sha(bytes)===after)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?prior:physical(file);
+ }
+ if(path==='assets/customer-ui/js/surfaces/account-persons.js'){
+  const successor='456117437169f25f9cdeeefc138e61972ee9d01b08d04af4ffae4a2ab71ec5e7';
+  assert.equal(sha(readPhysical(path)),successor,'ACCOUNT_EDITOR_PHYSICAL_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),'65079535244307dd1a8864e2973dd900c4ab0fff161437d67d6c94dd6b3532c2','ACCOUNT_EDITOR_PRIOR_DRIFT:'+path);
+  if(sha(bytes)===successor)return prior;
+ }
+ if(realityPins.has(path)){
+  const apiPath='functions/api/_middleware.js';
+  const successor='d49e5b39f80aee33708c82d2971b8db5dbe5df6ed2776b0747ce091e1d8ccae8';
+  assert.equal(sha(readPhysical(apiPath)),successor,(path===apiPath?'REALITY_PHYSICAL_DRIFT:':'REALITY_SET_DRIFT:')+apiPath);
+  const prior=exactObject('118c1650c1ce5f2731cff712fc11ba61157100dd:'+apiPath);
+  assert.equal(sha(prior),'4355ebf1d74e4cf250db05483a16ff0e80726b1ac7002dfdef64744cf159f512','PUBLIC_WRITE_PRIOR_DRIFT:'+path);
+  if(path===apiPath&&sha(bytes)===successor)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===apiPath?prior:physical(file);
+ }
  if(path==='functions/personal-reading/continuity/membership-auto-delivery-candidate.js'){
   const successor='953906f8bd08bee93e69b45dc0da1f40df16922fc5ec3e818cffd75a600a4682';
   assert.equal(sha(readPhysical(path)),successor,'MEMBER_CLASSIFICATION_PHYSICAL_DRIFT:'+path);

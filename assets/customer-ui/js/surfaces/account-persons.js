@@ -48,7 +48,7 @@ function render(){
  for(const report of reports.filter(r=>r.method==='BZR')){const link=[...host.querySelectorAll('a[href*="/api/account-method-reports?"]')].find(a=>new URL(a.href,location.href).searchParams.get('reportId')===report.reportId);if(link)installNavigationHandoff(link.closest('article'),{productFamily:'BAZI',objectId:report.reportId});}
  const reportSection=host.querySelector('[data-released-reports]');
  const editor=host.querySelector('.cx-account-editor');
- if(reportSection&&editor)host.insertBefore(reportSection,editor);
+ if(reportSection&&editor&&editor.parentElement===host)host.insertBefore(reportSection,editor);
  host.querySelector('[data-refresh-reports]')?.addEventListener('click',()=>refreshReports());
  host.querySelectorAll('[data-method-pdf]').forEach(button=>button.onclick=async()=>{
   const generation=privacyEpoch;let status=button.closest('article').querySelector('[data-method-pdf-status]');if(!status){status=document.createElement('p');status.dataset.methodPdfStatus='';status.setAttribute('role','status');button.after(status);}button.disabled=true;status.textContent=tr('Preparing your PDF…','正在准备 PDF…');

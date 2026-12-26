@@ -1,0 +1,42 @@
+.r6-zone,.r6-will,#professional-directory{color:#17372f;scroll-margin-top:7rem;padding-block:1.5rem;overflow-wrap:anywhere}
+.r6-zone h2,.r6-zone h3,.r6-will h3,#professional-directory h2{font-family:Georgia,'Noto Serif SC',serif;line-height:1.22;margin:0 0 1rem;color:#123a33}
+.r6-zone h2{font-size:clamp(1.75rem,3vw,2.6rem)}
+.r6-zone h3{margin-top:1.6rem}
+.r6-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+.r6-daily{grid-template-columns:repeat(3,minmax(0,1fr))}
+.r6-tile,#professional-directory article{--accent:#176954;--wash:#e4f2e9;display:flex;flex-direction:column;align-items:flex-start;gap:.8rem;padding:clamp(1rem,2vw,1.6rem);border-radius:16px;border:1px solid #d9dcd3;background:linear-gradient(138deg,var(--wash),#fffefa 90%);text-decoration:none;color:#123a33;min-width:0;transition:border-color .16s,box-shadow .16s}
+:is(.r6-tile,#professional-directory article):nth-child(2n){--accent:#285d94;--wash:#e4eefb}
+:is(.r6-tile,#professional-directory article):nth-child(3n){--accent:#8c5518;--wash:#faefd9}
+:is(.r6-tile,#professional-directory article):nth-child(4n){--accent:#7b4989;--wash:#f4eafa}
+.r6-tile:nth-child(5){--accent:#9d4437;--wash:#fcebe5}
+.r6-tile:nth-child(6){--accent:#15646b;--wash:#ddf2f3}
+.r6-tile:hover,.r6-tile:focus-visible,.r6-tile[aria-current]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.r6-icon{display:grid;place-items:center;width:3rem;height:3rem;border-radius:14px;background:#fffefa;color:var(--accent)}
+.r6-icon svg{width:1.65rem;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7}
+.r6-tile strong{font-size:1.12rem}.r6-tile small{font-size:.96rem;color:#445e55;line-height:1.55}
+.r6-daily .r6-tile{flex-direction:row;align-items:center}
+.r6-will,.r6-review,.r6-filters{padding:1.35rem;border-radius:14px;background:#f3f1eb;margin-block:1.2rem}
+.r6-will summary,.r6-will label,.r6-will a{display:block;padding:.75rem;cursor:pointer;line-height:1.6}
+.r6-will details{background:#fffefa;border-bottom:1px solid #d9dcd3;padding-inline:.6rem}
+.r6-will h4,.r6-will [role=alert]{color:#8c321a}
+.r6-filters{display:flex;gap:.7rem;flex-wrap:wrap}.r6-filters>*{flex:1;min-inline-size:min(14rem,100%);padding:.8rem;border:1px solid #bccac0;border-radius:10px;background:#fffefa;color:#123a33}
+#professional-directory article a.cx-button{margin-top:auto}
+#professional-directory [hidden],#financial-records [hidden],#financial-records[hidden],#financial-tools[hidden]{display:none!important}
+@media(max-width:850px){.r6-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}.r6-daily .r6-tile{flex-direction:column;align-items:flex-start}.r6-tile strong{font-size:1rem}.cx-financial-workspaces .cx-button{padding:.65rem .9rem;font-size:.9rem}.r6-will{padding:.9rem}}
+@media(max-width:360px){.r6-grid{grid-template-columns:1fr}}
+
+main.spx-r2[data-six-perspective=personal]{--subject-ink:#176348;--subject-tint:#e3f1e8}
+main.spx-r2[data-six-perspective=family]{--subject-ink:#9d4258;--subject-tint:#fbe8e9}
+main.spx-r2[data-six-perspective=team]{--subject-ink:#724b99;--subject-tint:#efe8fa}
+main.spx-r2[data-six-perspective=business]{--subject-ink:#895711;--subject-tint:#fbefd6}
+main.spx-r2[data-six-perspective=institution]{--subject-ink:#205596;--subject-tint:#e6effc}
+main.spx-r2[data-six-perspective=country]{--subject-ink:#096a70;--subject-tint:#ddf3f0}
+main.spx-r2 .r6-icon{color:var(--subject-ink);background:var(--subject-tint);flex:none;display:inline-grid;width:2.45rem;height:2.45rem;margin-inline-end:.65rem;vertical-align:middle}
+main.spx-r2 .r6-icon svg{width:1.36rem}
+main.spx-r2 .hero-actions .r6-icon{width:1.85rem;height:1.85rem;border-radius:50%}
+main.spx-r2 .sow-tool{border-radius:var(--radius,16px);padding:clamp(1rem,2vw,1.45rem);border:1px solid var(--line,#d9dcd3);background:linear-gradient(145deg,var(--subject-tint),#fffefa 70%)}
+main.spx-r2 .sow-tool h3{display:flex;align-items:center;color:var(--subject-ink);line-height:1.32;margin:0}
+main.spx-r2 .sow-tool h3 a{color:inherit}
+main.spx-r2 .sow-tool .r6-icon{background:white}
+main.spx-r2 .sow-tool p{font-size:1rem;line-height:1.55;margin:.65rem 0 0}
+main.spx-r2 .main-content>.wrap.section{padding-block:clamp(1.5rem,3vw,2.75rem)}
