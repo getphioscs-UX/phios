@@ -458,6 +458,16 @@ const discoveryPins = new Map([
   ]
 ]);
 export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readFileSync(p)}={}){
+ // Only the PR 35 runner timeout changed. Continue through the original World audit.
+ if(path==='.github/workflows/ptrc-validation.yml'){
+  const successor='b465a66422980898aa324f4db3a4ee387e7e52e1f56739188c1c26d2abcc2b17';
+  assert.equal(sha(readPhysical(path)),successor,'PTRC_TIMEOUT_PHYSICAL_SOURCE_DRIFT:'+path);
+  const prior=exactObject('b955019c939aeacf575dece9cf1caa092bf8c18f:'+path);
+  assert.equal(sha(prior),'5aedbf8d42b0edb1a61310ecf13cbe22f113b4b4f40656031d4f520f4edccc45','PTRC_TIMEOUT_BASE_DRIFT:'+path);
+  if(sha(bytes)===successor)bytes=prior;
+  const physical=readPhysical;
+  readPhysical=file=>file===path?prior:physical(file);
+ }
  const discovery=discoveryPins.get(path);
  if(discovery){
   const [before,after]=discovery;
