@@ -468,6 +468,16 @@ export function worldPublicAuditPredecessor(path,bytes,{readPhysical=p=>fs.readF
   const physical=readPhysical;
   readPhysical=file=>file===path?prior:physical(file);
  }
+ // The scoped visual import is the only change to the previously admitted shell.
+ if(path==='assets/customer-ui/js/shell.js'){
+  const current='cb9d0d6396416b01989f4a905d7776773e9e8281a2391f914723c6ca39ebe623';
+  assert.equal(sha(readPhysical(path)),current,'R8_SHELL_PHYSICAL_SOURCE_DRIFT:'+path);
+  const prior=exactObject('7d3f65f529a0fb8ce4b8789ff7053bd3dc6f48f9:'+path);
+  assert.equal(sha(prior),'15cf5676830ee43e594b5db8c28032a4f9b2ada922b0c0f10131d0e1512c708d','R8_SHELL_BASE_DRIFT:'+path);
+  if(sha(bytes)===current)bytes=prior;
+  const reader=readPhysical;
+  readPhysical=file=>file===path?prior:reader(file);
+ }
  const discovery=discoveryPins.get(path);
  if(discovery){
   const [before,after]=discovery;

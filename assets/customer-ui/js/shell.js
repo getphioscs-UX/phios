@@ -212,3 +212,8 @@ initializeCustomerShell().then(async () => {
     return import('./surfaces/iching-casting.js');
   }
 }).catch(error => console.error('CX_SHELL_INITIALIZATION_FAILED', error));
+
+// The approved layouts apply only to these customer routes, never the homepage.
+if (/^\/(?:perspectives\/personal(?:\/(?:astrology|bazi|ziwei|human-design|numerology))?|professional(?:\/(?:financial|appointments))?|subjects\/(?:personal|family|team|business|institution|country)|reality)\/?(?:index\.html)?$/.test(location.pathname)) {
+  import('./surfaces/approved-cx.js').catch(error=>console.error('CUSTOMER_LAYOUT_FAILED', error));
+}
